@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import 'downloads.dart';
 import 'nav.dart';
 import 'pages.dart';
 import 'player_ui.dart';
@@ -66,6 +67,7 @@ NavEntry section(AppState app, String id) => switch (id) {
       'tracks' => NavEntry(id, (_) => TracksScreen(app: app)),
       'favorites' => NavEntry(id, (_) => FavoritesScreen(app: app)),
       'albums' => NavEntry(id, (_) => AlbumsScreen(app: app)),
+      'downloads' => NavEntry(id, (_) => DownloadsScreen(app: app)),
       'settings' => NavEntry(id, (_) => SettingsPage(app: app)),
       _ => NavEntry('home', (_) => HomeScreen(app: app)),
     };
@@ -81,6 +83,7 @@ class Sidebar extends StatelessWidget {
     ('home', 'Home', Icons.home_outlined),
     ('favorites', 'Favorites', Icons.favorite_border),
     ('albums', 'Albums', Icons.album_outlined),
+    ('downloads', 'Downloads', Icons.download_outlined),
     ('settings', 'Settings', Icons.settings_outlined),
   ];
 
@@ -410,6 +413,7 @@ class _LibraryMenu extends StatelessWidget {
           onChanged: (q) => searchAsYouType(nav, app, 'library', q),
         ),
       ),
+      ListTile(leading: const Icon(Icons.download_outlined), title: const Text('Downloads'), onTap: () => nav.open(section(app, 'downloads'))),
       ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Settings'), onTap: () => nav.open(section(app, 'settings'))),
     ]);
   }

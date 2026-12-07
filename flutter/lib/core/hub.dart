@@ -19,15 +19,17 @@ class Hub {
   /// After a failure, stay quiet for a while instead of hammering a missing server.
   DateTime _quietUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        'X-Subsonic-Auth': subsonic.credential,
+        if (token != null && token!.isNotEmpty) 'X-Token': token!,
+      };
+
   Future<dynamic> _req(String method, String path, [Object? body]) async {
     if (DateTime.now().isBefore(_quietUntil)) return null;
     try {
       final req = http.Request(method, Uri.parse('$base$path'))
-        ..headers.addAll({
-          'Content-Type': 'application/json',
-          'X-Subsonic-Auth': subsonic.credential,
-          if (token != null && token!.isNotEmpty) 'X-Token': token!,
-        });
+        ..headers.addAll(_headers);
       if (body != null) req.body = jsonEncode(body);
       final res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 10)));
       if (res.statusCode != 200) throw Exception('hub $path: HTTP ${res.statusCode}');
@@ -36,6 +38,27 @@ class Hub {
       _quietUntil = DateTime.now().add(const Duration(minutes: 5));
       return null;
     }
+  }
+
+  /// Queue a YouTube/SoundCloud download. Throws with the server's reason when it refuses.
+  Future<void> download(String url, String mode) async {
+    final res = await _http
+        .post(Uri.parse('$base/download'), headers: _headers, body: jsonEncode({'url': url, 'mode': mode}))
+        .timeout(const Duration(seconds: 15));
+    if (res.statusCode >= 300) {
+      String? why;
+      try {
+        why = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['error']?.toString();
+      } catch (_) {}
+      throw Exception(why ?? 'HTTP ${res.statusCode}');
+    }
+  }
+
+  /// Download jobs, newest first: {id, url, mode, status (queued|running|done|failed), title, progress, error}.
+  Future<List<Map<String, dynamic>>> jobs() async {
+    final res = await _http.get(Uri.parse('$base/jobs'), headers: _headers).timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    return [for (final j in (jsonDecode(utf8.decode(res.bodyBytes))['jobs'] as List)) j as Map<String, dynamic>];
   }
 
   Future<void> putDevice(String id, Map<String, dynamic> state) => _req('PUT', '/devices/${Uri.encodeComponent(id)}', state);
