@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
@@ -165,6 +167,13 @@ class SettingsPage extends StatelessWidget {
           ),
           _quality('Quality on Wi-Fi', app.wifiBitRate, (v) => app.setBitRate(wifi: v)),
           _quality('Quality on mobile data', app.mobileBitRate, (v) => app.setBitRate(mobile: v)),
+          if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
+            SwitchListTile(
+              title: const Text('Close to tray'),
+              subtitle: const Text('Closing the window keeps the music playing; quit from the tray icon'),
+              value: app.get<bool>('closeToTray'),
+              onChanged: (v) => app.set('closeToTray', v),
+            ),
           SwitchListTile(
             title: const Text('Your devices'),
             subtitle: const Text('Music follows you: the last device you play on has it'),

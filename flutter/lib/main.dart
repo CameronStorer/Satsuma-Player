@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/app_state.dart';
+import 'core/desktop.dart';
 import 'core/media_controls.dart';
 import 'ui/pages.dart';
 import 'ui/shell.dart';
@@ -14,9 +16,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   final app = await AppState.load();
-  MediaControls? controls;
-  if (Platform.isAndroid || Platform.isMacOS) {
-    controls = await AudioService.init(
+  final desktop = DesktopIntegration.supported ? DesktopIntegration(app) : null;
+  if (Platform.isLinux) AudioServiceMpris.init(dBusName: 'satsuma', identity: 'Satsuma Player', onRaiseRequest: desktop?.show);
+  // OS media controls everywhere: Android notification, macOS Now Playing, Windows SMTC, Linux MPRIS.
+  try {
+    final controls = await AudioService.init(
       builder: MediaControls.new,
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.finsuma.flutter.playback',
@@ -25,9 +29,16 @@ Future<void> main() async {
       ),
     );
     controls.bind(app.engine);
-    app.addListener(() => controls!.bind(app.engine));
+    app.addListener(() => controls.bind(app.engine));
+  } catch (e) {
+    debugPrint('Media controls unavailable: $e');
   }
   runApp(SatsumaApp(app: app));
+  try {
+    await desktop?.start();
+  } catch (e) {
+    debugPrint('Tray unavailable: $e');
+  }
 }
 
 class SatsumaApp extends StatefulWidget {

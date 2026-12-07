@@ -1,0 +1,86 @@
+import 'dart:io';
+
+import 'package:tray_manager/tray_manager.dart';
+import 'package:window_manager/window_manager.dart';
+
+import 'app_state.dart';
+import 'player.dart';
+
+/// Desktop extras from the 1.2 app: a tray icon with playback controls, and closing the window
+/// to the tray (setting). Media keys come from audio_service (SMTC on Windows, MPRIS on Linux).
+class DesktopIntegration {
+  DesktopIntegration(this.app);
+  final AppState app;
+  TrayIcon? _tray;
+  MenuItem? _playPause;
+
+  static bool get supported => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  Future<void> start() async {
+    // Closing the window hides it to the tray when that setting is on.
+    _window?.addListener((event) {
+      if (event is WindowCloseRequestedEvent && !_quitting && _tray != null && app.get<bool>('closeToTray')) {
+        event.request.cancel();
+        _window?.hide();
+      }
+    });
+
+    final tray = _tray = TrayIcon.create();
+    if (tray == null) return; // no tray host (e.g. GNOME without the AppIndicator extension)
+    tray.icon = ImageAsset.fromAsset('assets/tray.png');
+    tray.setTooltip('Satsuma Player');
+    final menu = Menu.create()!;
+    MenuItem item(String label, void Function() onClick) {
+      final i = MenuItem.createWithLabelAndType(label, MenuItemType.normal)!;
+      i.addListener((e) {
+        if (e is MenuItemClickedEvent) onClick();
+      });
+      menu.addItem(i);
+      return i;
+    }
+
+    item('Show Satsuma Player', show);
+    menu.addSeparator();
+    _playPause = item('Play', () => app.engine?.toggle());
+    item('Next', () => app.engine?.next());
+    item('Previous', () => app.engine?.previous());
+    menu.addSeparator();
+    item('Quit', quit);
+    tray.setContextMenu(menu);
+    tray.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
+    tray.addListener((e) {
+      if (e is TrayIconClickedEvent) show();
+    });
+    tray.setVisible(true);
+    _bindEngine();
+    app.addListener(_bindEngine);
+  }
+
+  PlayerEngine? _engine;
+  void _bindEngine() {
+    if (identical(_engine, app.engine)) return;
+    _engine?.removeListener(_updateMenu);
+    _engine = app.engine;
+    app.engine?.addListener(_updateMenu);
+    _updateMenu();
+  }
+
+  void _updateMenu() {
+    final label = app.engine?.playing == true ? 'Pause' : 'Play';
+    if (_playPause?.label != label) _playPause?.label = label;
+  }
+
+  Window? get _window => WindowManager.instance.getCurrent();
+  bool _quitting = false;
+
+  void show() {
+    _window
+      ?..show()
+      ..focus();
+  }
+
+  void quit() {
+    _quitting = true;
+    _window?.close();
+  }
+}

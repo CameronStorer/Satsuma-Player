@@ -53,7 +53,10 @@ class AppState extends ChangeNotifier {
     'theme': ('appearance', 'theme', 'dark'),
   };
 
-  T get<T>(String key) => (_prefs.get(key) ?? shared[key]!.$3) as T;
+  /// Settings that stay on this device.
+  static const local = <String, Object>{'closeToTray': false};
+
+  T get<T>(String key) => (_prefs.get(key) ?? shared[key]?.$3 ?? local[key]!) as T;
 
   bool get autoDj => get('autoDj');
   bool get smoothTransitions => get('smoothTransitions');
@@ -72,7 +75,7 @@ class AppState extends ChangeNotifier {
         await _prefs.setString(key, v);
     }
     _applyEngine();
-    if (share) _share(shared[key]!.$1);
+    if (share && shared.containsKey(key)) _share(shared[key]!.$1);
     notifyListeners();
   }
 
