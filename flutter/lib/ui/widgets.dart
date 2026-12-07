@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import 'nav.dart';
+import 'screens.dart';
 import 'theme.dart';
 
 String fmtTime(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -130,18 +132,23 @@ class PlayPills extends StatelessWidget {
 /// Right-click / long-press menu for a song.
 Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at, {VoidCallback? onChanged}) async {
   final engine = app.engine!;
+  final nav = NavScope.of(context);
+  final h = MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
   final v = await showMenu<String>(
     context: context,
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
     items: [
-      const PopupMenuItem(value: 'play', child: Text('Play')),
-      const PopupMenuItem(value: 'next', child: Text('Play next')),
-      const PopupMenuItem(value: 'queue', child: Text('Add to queue')),
-      const PopupMenuItem(value: 'playlist', child: Text('Add to playlist...')),
-      PopupMenuItem(value: 'star', child: Text(s.starred ? 'Remove from favorites' : 'Add to favorites')),
+      PopupMenuItem(value: 'play', height: h, child: const Text('Play')),
+      PopupMenuItem(value: 'next', height: h, child: const Text('Play next')),
+      PopupMenuItem(value: 'queue', height: h, child: const Text('Add to queue')),
+      PopupMenuItem(value: 'playlist', height: h, child: const Text('Add to playlist...')),
+      PopupMenuItem(value: 'star', height: h, child: Text(s.starred ? 'Remove from favorites' : 'Add to favorites')),
+      if (s.albumId != null) PopupMenuItem(value: 'album', height: h, child: const Text('Go to album')),
+      if (s.artistId != null) PopupMenuItem(value: 'artist', height: h, child: const Text('Go to artist')),
       PopupMenuItem(
         value: 'rate',
         enabled: false,
+        height: h,
         child: StatefulBuilder(
           builder: (context, set) => Stars(
             rating: s.rating,
@@ -169,6 +176,10 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       await app.subsonic!.star(s.id, s.starred);
     case 'playlist':
       await addToPlaylistDialog(context, app, [s]);
+    case 'album':
+      nav.open(albumEntry(app, Album(id: s.albumId!, name: s.album, artist: s.artist, coverArt: s.coverArt)));
+    case 'artist':
+      nav.open(artistEntry(app, s.artistId!, s.artist));
   }
 }
 
@@ -268,3 +279,6 @@ class PageTitle extends StatelessWidget {
         ]),
       );
 }
+
+/// "1 track", "12 tracks".
+String count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';

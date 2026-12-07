@@ -51,7 +51,8 @@ class DeviceSync {
 
   Future<void> report({bool force = false}) async {
     final song = engine.current;
-    final key = '${song?.id}|${engine.playing}|${engine.queue.length}';
+    // While paused the position only moves by seeking (or a restore landing), so it is part of the key.
+    final key = '${song?.id}|${engine.playing}|${engine.queue.length}|${engine.playing ? '' : engine.position.inSeconds ~/ 2}';
     final now = DateTime.now();
     if (!force && key == _lastKey && now.difference(_lastReport) < const Duration(seconds: 15)) return;
     _lastKey = key;
@@ -96,15 +97,22 @@ class DeviceSync {
     try {
       final r = await hub.resume(deviceId);
       final d = r?.device;
-      if (r == null || d?.song == null || d!.id == deviceId || engine.playing) return;
-      if (await _hold(d, r.now)) onMessage?.call('Picked up from ${d.name} at ${_fmt(d.positionAt(r.now))}');
+      if (r != null && d?.song != null && d!.id != deviceId && !engine.playing) {
+        if (await _hold(d, r.now)) onMessage?.call('Picked up from ${d.name} at ${_fmt(d.positionAt(r.now))}');
+        return;
+      }
+      // Nothing newer elsewhere: on a fresh start, bring back this device's own last queue.
+      if (engine.queue.isNotEmpty) return;
+      final all = await hub.devices();
+      final me = all?.devices.where((x) => x.id == deviceId && x.song != null).firstOrNull;
+      if (me != null && !engine.playing) await _hold(me, all!.now, own: true);
     } finally {
       _busy = false;
     }
   }
 
-  Future<bool> _hold(HubDevice d, double now) async {
-    _followed = d.id;
+  Future<bool> _hold(HubDevice d, double now, {bool own = false}) async {
+    if (!own) _followed = d.id;
     if (engine.current?.id == d.song!.id) return false;
     final ids = d.queue.isEmpty ? [d.song!.id] : d.queue;
     final from = (d.index - 50).clamp(0, ids.length);
@@ -116,7 +124,7 @@ class DeviceSync {
     }
     if (songs.isEmpty) return false;
     final at = songs.indexWhere((s) => s.id == d.song!.id);
-    await engine.setQueue(songs, at < 0 ? 0 : at, at: Duration(milliseconds: (d.positionAt(now) * 1000).round()), play: false);
+    await engine.setQueue(songs, at < 0 ? 0 : at, at: Duration(milliseconds: ((own ? d.position : d.positionAt(now)) * 1000).round()), play: false);
     return true;
   }
 

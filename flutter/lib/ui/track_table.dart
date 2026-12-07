@@ -29,6 +29,10 @@ class TrackTable extends StatelessWidget {
               itemCount: songs.length,
               itemBuilder: (context, i) => TrackRow(app: app, songs: songs, index: i, wide: wide, showAlbum: showAlbum && !trackNumbers, cover: !trackNumbers),
             ),
+            if (songs.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(padding: const EdgeInsets.all(32), child: Center(child: Text('No songs here yet', style: mutedText(context, size: 14)))),
+              ),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ]),
         );

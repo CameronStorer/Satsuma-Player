@@ -104,7 +104,7 @@ class PlayerEngine extends ChangeNotifier {
     if (at > Duration.zero) {
       // Seeking before mpv knows the length is ignored, so wait for it.
       await mpv.stream.duration.firstWhere((d) => d > Duration.zero).timeout(const Duration(seconds: 10), onTimeout: () => Duration.zero);
-      await mpv.seek(at);
+      await seek(at);
     }
   }
 
@@ -166,9 +166,11 @@ class PlayerEngine extends ChangeNotifier {
   Future<void> toggle() => mpv.playOrPause();
   Future<void> pause() => mpv.pause();
   Future<void> play() => mpv.play();
-  Future<void> seek(Duration d) {
+  Future<void> seek(Duration d) async {
     _stopCrossfade();
-    return mpv.seek(d);
+    await mpv.seek(d);
+    position = d;
+    onStateChange?.call();
   }
 
   Future<void> next() {

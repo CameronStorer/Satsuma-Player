@@ -94,9 +94,7 @@ class Sidebar extends StatelessWidget {
                 Expanded(
                   child: TextField(
                     decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(Icons.search, size: 18)),
-                    onSubmitted: (q) {
-                      if (q.trim().isNotEmpty) nav.open(NavEntry('search', (_) => SearchScreen(app: app, query: q.trim())));
-                    },
+                    onChanged: (q) => searchAsYouType(nav, app, 'search', q),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -402,9 +400,7 @@ class _LibraryMenu extends StatelessWidget {
         leading: const Icon(Icons.search),
         title: TextField(
           decoration: const InputDecoration(hintText: 'Search'),
-          onSubmitted: (q) {
-            if (q.trim().isNotEmpty) nav.open(NavEntry('library', (_) => SearchScreen(app: app, query: q.trim())));
-          },
+          onChanged: (q) => searchAsYouType(nav, app, 'library', q),
         ),
       ),
       ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Settings'), onTap: () => nav.open(section(app, 'settings'))),

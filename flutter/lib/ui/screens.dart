@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
@@ -198,28 +199,30 @@ class _Featured extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) {
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return InkWell(
         onTap: onTap,
         child: Container(
-          height: 248,
+          height: narrow ? 168 : 248,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: SatsumaColors.surface),
           child: Stack(fit: StackFit.expand, children: [
             Opacity(opacity: 0.55, child: Cover(app, album.coverArt, size: 1200, radius: 0)),
             const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0x00000000), Color(0x88000000)], begin: Alignment.topCenter, end: Alignment.bottomCenter))),
             Padding(
-              padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(narrow ? 16 : 24),
               child: Row(children: [
-                Cover(app, album.coverArt, size: 200),
+                Cover(app, album.coverArt, size: narrow ? 136 : 200),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w800, height: 1.1)),
+                    Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: narrow ? 26 : 44, fontWeight: FontWeight.w800, height: 1.1)),
                     const SizedBox(height: 8),
                     Text(album.artist, style: const TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
                     Text([album.genre, album.year].whereType<Object>().join(' • '), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 24),
+                    SizedBox(height: narrow ? 8 : 24),
                   ]),
                 ),
               ]),
@@ -227,6 +230,7 @@ class _Featured extends StatelessWidget {
           ]),
         ),
       );
+  }
 }
 
 /// Cover, label, big title, a detail line and the play pills: the top of album and playlist pages.
@@ -253,7 +257,7 @@ class DetailHeader extends StatelessWidget {
             const SizedBox(height: 8),
             ...meta,
             const SizedBox(height: 16),
-            Row(children: [Flexible(child: PlayPills(app: app, songs: songs)), const Spacer(), ...trailing]),
+            Row(children: [PlayPills(app: app, songs: songs), const Spacer(), ...trailing]),
           ]);
           return small
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [art, const SizedBox(height: 16), info])
@@ -283,7 +287,7 @@ class AlbumScreen extends StatelessWidget {
               title: album.name,
               songs: songs,
               meta: [
-                Text([if (album.year != null) '${album.year}', '${songs.length} tracks', fmtLength(length)].join(' • '), style: const TextStyle(fontSize: 14)),
+                Text([if (album.year != null) '${album.year}', count(songs.length, 'track'), fmtLength(length)].join(' • '), style: const TextStyle(fontSize: 14)),
                 const SizedBox(height: 6),
                 InkWell(
                   onTap: album.artistId == null ? null : () => NavScope.of(context).open(artistEntry(app, album.artistId!, album.artist)),
@@ -324,7 +328,7 @@ class PlaylistScreen extends StatelessWidget {
             label: 'PLAYLIST',
             title: playlist.name,
             songs: songs,
-            meta: [Text('${songs.length} tracks • ${fmtLength(songs.fold(0, (t, s) => t + s.duration))}', style: const TextStyle(fontSize: 14))],
+            meta: [Text('${count(songs.length, 'track')} • ${fmtLength(songs.fold(0, (t, s) => t + s.duration))}', style: const TextStyle(fontSize: 14))],
             trailing: [
               StatefulBuilder(
                 builder: (context, set) => Stars(
@@ -366,24 +370,32 @@ class PlaylistsScreen extends StatelessWidget {
                   itemCount: items.length,
                   itemBuilder: (context, i) {
                     final p = items[i];
+                    final wide = MediaQuery.sizeOf(context).width >= 600;
                     return InkWell(
                       onTap: () => nav.open(playlistEntry(app, p)),
                       child: SizedBox(
                         height: 66,
                         child: Row(children: [
-                          SizedBox(width: 56, child: Center(child: Text('${i + 1}', style: mutedText(context, size: 14)))),
+                          if (wide) SizedBox(width: 56, child: Center(child: Text('${i + 1}', style: mutedText(context, size: 14)))) else const SizedBox(width: 16),
                           Cover(app, p.coverArt, size: 50),
                           const SizedBox(width: 12),
                           if (p.pinned) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.push_pin, size: 14)),
-                          Expanded(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5))),
+                          Expanded(
+                            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5)),
+                              if (!wide) Text('${count(p.songCount, 'song')} • ${fmtTime(Duration(seconds: p.duration))}', style: mutedText(context, size: 12.5)),
+                            ]),
+                          ),
                           StatefulBuilder(
                             builder: (context, set) => Stars(rating: p.rating, onRate: (r) {
                               set(() => p.rating = r);
                               app.hub!.setPlaylistPref(p).then((_) => app.libraryChanged());
                             }),
                           ),
-                          SizedBox(width: 96, child: Center(child: Text(fmtTime(Duration(seconds: p.duration)), style: mutedText(context, size: 14)))),
-                          SizedBox(width: 72, child: Center(child: Text('${p.songCount}', style: mutedText(context, size: 14)))),
+                          if (wide) ...[
+                            SizedBox(width: 96, child: Center(child: Text(fmtTime(Duration(seconds: p.duration)), style: mutedText(context, size: 14)))),
+                            SizedBox(width: 72, child: Center(child: Text('${p.songCount}', style: mutedText(context, size: 14)))),
+                          ],
                           IconButton(
                             tooltip: p.pinned ? 'Unpin' : 'Pin',
                             icon: Icon(p.pinned ? Icons.push_pin : Icons.push_pin_outlined, size: 18),
@@ -525,6 +537,16 @@ class ArtistScreen extends StatelessWidget {
         load: () => app.subsonic!.artistAlbums(id),
         builder: (context, albums, _) => AlbumGrid(app: app, title: name, albums: albums),
       );
+}
+
+/// Opens search results as the user types, waiting for a short pause.
+Timer? _searchDebounce;
+void searchAsYouType(AppNav nav, AppState app, String section, String q) {
+  _searchDebounce?.cancel();
+  if (q.trim().isEmpty) return;
+  _searchDebounce = Timer(const Duration(milliseconds: 350), () {
+    nav.open(NavEntry(section, (_) => SearchScreen(key: ValueKey(q.trim()), app: app, query: q.trim()), kind: 'search'));
+  });
 }
 
 class SearchScreen extends StatelessWidget {

@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// One screen in the content area. [section] is the sidebar / bottom bar entry it belongs to.
 class NavEntry {
-  NavEntry(this.section, this.build);
+  NavEntry(this.section, this.build, {this.kind});
   final String section;
+
+  /// Entries of the same kind replace each other instead of piling up (search as you type).
+  final String? kind;
   final WidgetBuilder build;
 }
 
@@ -20,6 +23,7 @@ class AppNav extends ChangeNotifier {
   bool get canForward => _forward.isNotEmpty;
 
   void open(NavEntry e) {
+    if (e.kind != null && current.kind == e.kind) _back.removeLast();
     _back.add(e);
     _forward.clear();
     notifyListeners();
