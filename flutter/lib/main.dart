@@ -26,6 +26,7 @@ Future<void> main() async {
         androidNotificationChannelId: 'com.finsuma.flutter.playback',
         androidNotificationChannelName: 'Playback',
         androidNotificationOngoing: true,
+        androidBrowsableRootExtras: {'android.media.browse.SEARCH_SUPPORTED': true}, // Android Auto voice search
       ),
     );
     controls.bind(app.engine);
