@@ -90,6 +90,15 @@ class SettingsPage extends StatelessWidget {
         ),
       );
 
+  Widget _choice<T>(String title, T value, void Function(T) set, Map<T, String> options) => ListTile(
+        title: Text(title),
+        trailing: DropdownButton<T>(
+          value: value,
+          onChanged: (v) => set(v as T),
+          items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
@@ -98,13 +107,31 @@ class SettingsPage extends StatelessWidget {
             title: const Text('Auto DJ'),
             subtitle: const Text('Keeps the music going with similar songs'),
             value: app.autoDj,
-            onChanged: (v) => app.setAutoDj(v),
+            onChanged: (v) => app.set('autoDj', v),
           ),
+          if (app.autoDj) ...[
+            _choice<String>('Auto DJ adds', app.get('autoDjMode'), (v) => app.set('autoDjMode', v),
+                {'songs': 'Songs', 'albums': 'Whole albums'}),
+            _choice<String>('Auto DJ picks from', app.get('autoDjSource'), (v) => app.set('autoDjSource', v),
+                {'similar': 'Similar music', 'library_random': 'Your whole library'}),
+            SwitchListTile(
+              title: const Text('Only similar songs'),
+              subtitle: const Text('Stop instead of falling back to genre or random picks'),
+              value: app.get<bool>('onlySimilar'),
+              onChanged: (v) => app.set('onlySimilar', v),
+            ),
+            SwitchListTile(
+              title: const Text('Allow repeats'),
+              subtitle: const Text('Auto DJ may add songs already in the queue'),
+              value: app.get<bool>('allowRepeats'),
+              onChanged: (v) => app.set('allowRepeats', v),
+            ),
+          ],
           SwitchListTile(
             title: const Text('Smooth transitions'),
             subtitle: const Text('Blends Auto DJ songs when crossfade is off'),
             value: app.smoothTransitions,
-            onChanged: (v) => app.setSmooth(v),
+            onChanged: (v) => app.set('smoothTransitions', v),
           ),
           ListTile(
             title: const Text('Crossfade'),
@@ -113,7 +140,7 @@ class SettingsPage extends StatelessWidget {
               max: 12,
               divisions: 12,
               label: app.crossfade == 0 ? 'Off (gapless)' : '${app.crossfade} s',
-              onChanged: (v) => app.setCrossfade(v.round()),
+              onChanged: (v) => app.set('crossfade', v.round()),
             ),
             trailing: Text(app.crossfade == 0 ? 'Off' : '${app.crossfade} s'),
           ),
@@ -122,13 +149,19 @@ class SettingsPage extends StatelessWidget {
             subtitle: const Text('Evens out loudness between songs'),
             trailing: DropdownButton<String>(
               value: app.replayGain,
-              onChanged: (v) => app.setReplayGain(v!),
+              onChanged: (v) => app.set('replayGain', v!),
               items: const [
                 DropdownMenuItem(value: 'off', child: Text('Off')),
                 DropdownMenuItem(value: 'track', child: Text('Track')),
                 DropdownMenuItem(value: 'album', child: Text('Album')),
               ],
             ),
+          ),
+          SwitchListTile(
+            title: const Text('Scrobbling'),
+            subtitle: const Text('Report plays to your music server (Last.fm, ListenBrainz)'),
+            value: app.get<bool>('scrobble'),
+            onChanged: (v) => app.set('scrobble', v),
           ),
           _quality('Quality on Wi-Fi', app.wifiBitRate, (v) => app.setBitRate(wifi: v)),
           _quality('Quality on mobile data', app.mobileBitRate, (v) => app.setBitRate(mobile: v)),

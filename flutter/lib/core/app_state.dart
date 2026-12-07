@@ -1,7 +1,6 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
-
-import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
@@ -36,10 +35,59 @@ class AppState extends ChangeNotifier {
   String get hubUrl => _prefs.getString('hubUrl') ?? '';
   String get hubToken => _prefs.getString('hubToken') ?? '';
   bool get liveSync => _prefs.getBool('liveSync') ?? true;
-  bool get autoDj => _prefs.getBool('autoDj') ?? false;
-  bool get smoothTransitions => _prefs.getBool('smoothTransitions') ?? true;
-  int get crossfade => _prefs.getInt('crossfade') ?? 0;
-  String get replayGain => _prefs.getString('replayGain') ?? 'track';
+
+  /// Settings that follow you across devices through the hub: local key -> (hub group, hub key,
+  /// default). Auto DJ uses the 1.2 apps' names, so all apps read the same values.
+  static const shared = <String, (String, String, Object)>{
+    'autoDj': ('autoDJ', 'enabled', false),
+    'smoothTransitions': ('autoDJ', 'smoothTransitions', true),
+    'autoDjMode': ('autoDJ', 'mode', 'songs'),
+    'autoDjSource': ('autoDJ', 'songStrategy', 'similar'),
+    'onlySimilar': ('autoDJ', 'onlySimilar', false),
+    'allowRepeats': ('autoDJ', 'allowDuplicates', false),
+    'crossfade': ('playback', 'crossfade', 0),
+    'replayGain': ('playback', 'replayGain', 'track'),
+    'scrobble': ('playback', 'scrobble', true),
+    'theme': ('appearance', 'theme', 'dark'),
+  };
+
+  T get<T>(String key) => (_prefs.get(key) ?? shared[key]!.$3) as T;
+
+  bool get autoDj => get('autoDj');
+  bool get smoothTransitions => get('smoothTransitions');
+  int get crossfade => get('crossfade');
+  String get replayGain => get('replayGain');
+  String get theme => get('theme');
+
+  /// Saves a shared setting, applies it, and (unless it came from the hub) shares it.
+  Future<void> set(String key, Object value, {bool share = true}) async {
+    switch (value) {
+      case bool v:
+        await _prefs.setBool(key, v);
+      case int v:
+        await _prefs.setInt(key, v);
+      case String v:
+        await _prefs.setString(key, v);
+    }
+    _applyEngine();
+    if (share) _share(shared[key]!.$1);
+    notifyListeners();
+  }
+
+  void _applyEngine() {
+    final e = engine;
+    if (e == null) return;
+    e
+      ..smoothTransitions = smoothTransitions
+      ..autoDjMode = get('autoDjMode')
+      ..autoDjSource = get('autoDjSource')
+      ..onlySimilar = get('onlySimilar')
+      ..allowRepeats = get('allowRepeats')
+      ..crossfade = crossfade
+      ..scrobbling = get('scrobble');
+    if (e.autoDj != autoDj) e.setAutoDj(autoDj);
+    if (e.replayGain != replayGain) e.setReplayGain(replayGain);
+  }
 
   /// Streaming quality in kbps per network (0 = original).
   int get wifiBitRate => _prefs.getInt('wifiBitRate') ?? 0;
@@ -98,12 +146,8 @@ class AppState extends ChangeNotifier {
   void _start(Subsonic client) {
     subsonic = client;
     hub = Hub(client, base: hubUrl, token: hubToken);
-    engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId)
-      ..autoDj = autoDj
-      ..smoothTransitions = smoothTransitions
-      ..crossfade = crossfade
-      ..maxBitRate = _bitRate;
-    engine!.setReplayGain(replayGain);
+    engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId)..maxBitRate = _bitRate;
+    _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);
       engine?.maxBitRate = _bitRate;
@@ -118,31 +162,23 @@ class AppState extends ChangeNotifier {
 
   /// Auto DJ settings are shared with the other apps through the hub.
   Future<void> _pullSharedSettings() async {
-    final remote = (await hub?.settings())?['autoDJ'];
-    if (remote is! Map) return;
-    if (remote['enabled'] is bool) await setAutoDj(remote['enabled'] as bool, share: false);
-    if (remote['smoothTransitions'] is bool) await setSmooth(remote['smoothTransitions'] as bool, share: false);
+    final remote = await hub?.settings();
+    if (remote == null) return;
+    for (final MapEntry(key: key, value: (group, hubKey, fallback)) in shared.entries) {
+      final v = (remote[group] as Map?)?[hubKey];
+      if (v != null && v.runtimeType == fallback.runtimeType && v != _prefs.get(key)) await set(key, v, share: false);
+    }
   }
 
-  Future<void> _share() async {
-    final remote = (await hub?.settings())?['autoDJ'];
-    await hub?.putSettings({
-      'autoDJ': {...(remote is Map ? remote : const {}), 'enabled': autoDj, 'smoothTransitions': smoothTransitions},
-    });
-  }
-
-  Future<void> setAutoDj(bool on, {bool share = true}) async {
-    await _prefs.setBool('autoDj', on);
-    engine?.setAutoDj(on);
-    if (share) _share();
-    notifyListeners();
-  }
-
-  Future<void> setSmooth(bool on, {bool share = true}) async {
-    await _prefs.setBool('smoothTransitions', on);
-    engine?.smoothTransitions = on;
-    if (share) _share();
-    notifyListeners();
+  /// Merges this device's values for [group] into the hub's copy, keeping keys other apps own.
+  Future<void> _share(String group) async {
+    final remote = (await hub?.settings())?[group];
+    final mine = {
+      for (final MapEntry(key: key, value: (g, hubKey, _)) in shared.entries)
+        if (g == group) hubKey: get<Object>(key),
+    };
+    if (group == 'autoDJ') mine['albumStrategy'] = mine['songStrategy']!;
+    await hub?.putSettings({group: {...(remote is Map ? remote : const {}), ...mine}});
   }
 
   int get _bitRate => _onMobile ? mobileBitRate : wifiBitRate;
@@ -152,18 +188,6 @@ class AppState extends ChangeNotifier {
     if (wifi != null) await _prefs.setInt('wifiBitRate', wifi);
     if (mobile != null) await _prefs.setInt('mobileBitRate', mobile);
     engine?.maxBitRate = _bitRate;
-    notifyListeners();
-  }
-
-  Future<void> setCrossfade(int seconds) async {
-    await _prefs.setInt('crossfade', seconds);
-    engine?.crossfade = seconds;
-    notifyListeners();
-  }
-
-  Future<void> setReplayGain(String mode) async {
-    await _prefs.setString('replayGain', mode);
-    await engine?.setReplayGain(mode);
     notifyListeners();
   }
 

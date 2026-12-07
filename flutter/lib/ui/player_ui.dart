@@ -89,7 +89,7 @@ class NowPlayingPage extends StatelessWidget {
               const Padding(padding: EdgeInsets.only(left: 16), child: Icon(Icons.volume_up, size: 18)),
               Expanded(child: Slider(value: engine.volume, max: 100, onChanged: engine.setVolume)),
               const Text('Auto DJ'),
-              Switch(value: app.autoDj, onChanged: (v) => app.setAutoDj(v)),
+              Switch(value: app.autoDj, onChanged: (v) => app.set('autoDj', v)),
               const SizedBox(width: 8),
             ]),
             ListTile(

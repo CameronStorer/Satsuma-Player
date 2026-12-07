@@ -62,6 +62,9 @@ class PlayerEngine extends ChangeNotifier {
   /// Streaming bitrate cap in kbps (0 = original file), set from the network type.
   int maxBitRate = 0;
 
+  /// Scrobble to Navidrome (and so Last.fm/ListenBrainz if set up there).
+  bool scrobbling = true;
+
   /// Called on song, play/pause and queue changes, for device sync and the OS media controls.
   VoidCallback? onStateChange;
 
@@ -202,7 +205,7 @@ class PlayerEngine extends ChangeNotifier {
     _userJump = false;
     _nowPlaying = song.id;
     _scrobbled = null;
-    subsonic.scrobble(song.id, submission: false).catchError((_) {});
+    if (scrobbling) subsonic.scrobble(song.id, submission: false).catchError((_) {});
     if (!natural) _stopCrossfade();
     _maybeAutoDj();
     notifyListeners();
@@ -216,7 +219,7 @@ class PlayerEngine extends ChangeNotifier {
     // Counts as a listen at half the song or 4 minutes, like Last.fm.
     if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total / 2 || pos.inSeconds >= 240)) {
       _scrobbled = song.id;
-      subsonic.scrobble(song.id, submission: true).catchError((_) {});
+      if (scrobbling) subsonic.scrobble(song.id, submission: true).catchError((_) {});
       hub.addPlay(song, deviceId);
     }
     _crossfadeTick(pos, total);
@@ -291,31 +294,65 @@ class PlayerEngine extends ChangeNotifier {
 
   /// Auto DJ: keeps two songs ahead. Similar songs first, then the same genre, then random,
   /// skipping anything already queued (port of the desktop's similar strategy).
+  /// Auto DJ options, same names and meaning as the 1.2 apps' (shared through the hub).
+  String autoDjMode = 'songs'; // songs | albums
+  String autoDjSource = 'similar'; // similar | library_random
+  bool onlySimilar = false;
+  bool allowRepeats = false;
+
+  /// Auto DJ: keeps the queue going when two songs or fewer are left.
   Future<void> _maybeAutoDj() async {
     final seed = current;
     if (!autoDj || _fetchingDj || seed == null || queue.length - index - 1 >= 2) return;
     _fetchingDj = true;
     try {
-      const want = 10;
-      final have = {for (final s in queue) s.id};
-      final picked = <Song>[];
-      void take(List<Song> pool) {
-        pool.shuffle();
-        for (final s in pool) {
-          if (picked.length >= want) return;
-          if (have.add(s.id)) picked.add(s);
-        }
-      }
-
-      take(await subsonic.similar(seed.id, count: want * 2).catchError((_) => <Song>[]));
-      if (picked.length < want && seed.genre != null) {
-        take(await subsonic.random(size: 50, genre: seed.genre).catchError((_) => <Song>[]));
-      }
-      if (picked.length < want) take(await subsonic.random(size: 50).catchError((_) => <Song>[]));
+      final picked = autoDjMode == 'albums' ? await _djAlbum(seed) : await _djSongs(seed);
       if (picked.isNotEmpty) await append(picked);
+    } catch (e) {
+      debugPrint('Auto DJ: $e');
     } finally {
       _fetchingDj = false;
     }
+  }
+
+  /// Songs: similar songs first, then the same genre, then random; or just random from the
+  /// library. Only similar stops after the similar step when it found anything.
+  Future<List<Song>> _djSongs(Song seed) async {
+    const want = 10;
+    final have = allowRepeats ? <String>{} : {for (final s in queue) s.id};
+    final picked = <Song>[];
+    void take(List<Song> pool) {
+      pool.shuffle();
+      for (final s in pool) {
+        if (picked.length >= want) return;
+        if (have.add(s.id)) picked.add(s);
+      }
+    }
+
+    Future<List<Song>> safe(Future<List<Song>> f) => f.catchError((_) => <Song>[]);
+    if (autoDjSource == 'similar') {
+      take(await safe(subsonic.similar(seed.id, count: want * 2)));
+      if (onlySimilar && picked.isNotEmpty) return picked;
+      if (picked.length < want && seed.genre != null) take(await safe(subsonic.random(size: 50, genre: seed.genre)));
+      if (onlySimilar && picked.isNotEmpty) return picked;
+    }
+    if (picked.length < want) take(await safe(subsonic.random(size: 50)));
+    return picked;
+  }
+
+  /// Albums: the album of a similar song that isn't queued yet, or a random album.
+  Future<List<Song>> _djAlbum(Song seed) async {
+    final queued = allowRepeats ? <String>{} : {for (final s in queue) s.albumId};
+    String? albumId;
+    if (autoDjSource == 'similar') {
+      final similar = await subsonic.similar(seed.id, count: 40).catchError((_) => <Song>[]);
+      albumId = (similar..shuffle()).map((s) => s.albumId).firstWhere((id) => id != null && !queued.contains(id), orElse: () => null);
+    }
+    if (albumId == null && !(onlySimilar && autoDjSource == 'similar')) {
+      final random = await subsonic.albums('random', size: 10);
+      albumId = random.map((a) => a.id).firstWhere((id) => !queued.contains(id), orElse: () => random.first.id);
+    }
+    return albumId == null ? const [] : subsonic.albumSongs(albumId);
   }
 
   void setAutoDj(bool on) {

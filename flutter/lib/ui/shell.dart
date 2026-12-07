@@ -299,7 +299,7 @@ class PlayerBar extends StatelessWidget {
                   }),
                 const SizedBox(width: 8),
                 TextButton(
-                  onPressed: () => app.setAutoDj(!app.autoDj),
+                  onPressed: () => app.set('autoDj', !app.autoDj),
                   child: Text('AUTO DJ', style: TextStyle(fontSize: 12, color: app.autoDj ? SatsumaColors.primary : SatsumaColors.foreground)),
                 ),
                 if (s != null)
