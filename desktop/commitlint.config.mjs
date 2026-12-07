@@ -10,6 +10,7 @@ const config = {
                 'api',
                 'ci',
                 'deps',
+                'flutter',
                 'i18n',
                 'library',
                 'lyrics',
