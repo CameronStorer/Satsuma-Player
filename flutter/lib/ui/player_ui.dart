@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' show PlaylistMode;
 
 import '../core/app_state.dart';
+import '../core/lyrics.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 class MiniPlayer extends StatelessWidget {
@@ -92,12 +94,26 @@ class NowPlayingPage extends StatelessWidget {
               Switch(value: app.autoDj, onChanged: (v) => app.set('autoDj', v)),
               const SizedBox(width: 8),
             ]),
-            ListTile(
-              dense: true,
-              title: Text('Queue (${engine.queue.length})'),
-              trailing: TextButton(onPressed: engine.clearUpcoming, child: const Text('Clear upcoming')),
+            Expanded(
+              child: DefaultTabController(
+                length: 2,
+                child: Column(children: [
+                  Row(children: [
+                    Expanded(
+                      child: TabBar(
+                        isScrollable: true,
+                        tabAlignment: TabAlignment.start,
+                        dividerHeight: 0,
+                        tabs: [Tab(text: 'Queue (${engine.queue.length})'), const Tab(text: 'Lyrics')],
+                      ),
+                    ),
+                    TextButton(onPressed: engine.clearUpcoming, child: const Text('Clear upcoming')),
+                    const SizedBox(width: 8),
+                  ]),
+                  Expanded(child: TabBarView(children: [QueueList(app: app), LyricsView(app: app)])),
+                ]),
+              ),
             ),
-            Expanded(child: QueueList(app: app)),
           ]);
         },
       ),
@@ -136,4 +152,79 @@ class QueueList extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Lyrics for the current song; synced lines follow playback and seek on tap.
+class LyricsView extends StatefulWidget {
+  const LyricsView({super.key, required this.app});
+  final AppState app;
+
+  @override
+  State<LyricsView> createState() => _LyricsViewState();
+}
+
+class _LyricsViewState extends State<LyricsView> {
+  final _current = GlobalKey();
+  int _shown = -2;
+
+  @override
+  Widget build(BuildContext context) {
+    final engine = widget.app.engine!;
+    return ListenableBuilder(
+      listenable: engine,
+      builder: (context, _) {
+        final song = engine.current;
+        if (song == null) return const _Note('Nothing playing');
+        return FutureBuilder<Lyrics?>(
+          key: ValueKey(song.id),
+          future: widget.app.lyrics!.forSong(song),
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            final l = snap.data;
+            if (l == null) return const _Note('No lyrics found for this song');
+            final at = l.lineAt(engine.position);
+            if (at != _shown) {
+              _shown = at;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final c = _current.currentContext;
+                if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.4, duration: const Duration(milliseconds: 300));
+              });
+            }
+            // All lines are built (lyrics are short) so the current one can always be scrolled to.
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
+              children: [
+                for (var i = 0; i < l.lines.length; i++) _line(l, i, at),
+                Padding(padding: const EdgeInsets.only(top: 24), child: Text('Lyrics: ${l.source}', style: mutedText(context, size: 12))),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _line(Lyrics l, int i, int at) {
+    final engine = widget.app.engine!;
+    final line = l.lines[i];
+    final style = TextStyle(
+      fontSize: 20,
+      fontWeight: FontWeight.w700,
+      height: 1.3,
+      color: !l.synced || i == at ? SatsumaColors.foreground : SatsumaColors.muted.withValues(alpha: i < at ? 0.5 : 0.8),
+    );
+    return InkWell(
+      key: i == at ? _current : null,
+      onTap: line.at == null ? null : () => engine.seek(line.at!),
+      child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(line.text.isEmpty ? '\u266A' : line.text, style: style)),
+    );
+  }
+}
+
+class _Note extends StatelessWidget {
+  const _Note(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Center(child: Text(text, style: mutedText(context, size: 14)));
 }

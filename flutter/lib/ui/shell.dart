@@ -21,7 +21,9 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   late final AppNav nav = AppNav(section(widget.app, 'home'));
-  bool _queueOpen = false;
+  String? _panel; // 'queue' or 'lyrics' beside the content
+
+  void _toggle(String p) => setState(() => _panel = _panel == p ? null : p);
 
   @override
   void dispose() {
@@ -45,13 +47,13 @@ class _ShellState extends State<Shell> {
                   SizedBox(width: (box.maxWidth * 0.28).clamp(240, 400), child: Sidebar(app: widget.app, nav: nav)),
                   const VerticalDivider(width: 1),
                   Expanded(child: content),
-                  if (_queueOpen) ...[
+                  if (_panel != null) ...[
                     const VerticalDivider(width: 1),
-                    SizedBox(width: 360, child: QueuePanel(app: widget.app)),
+                    SizedBox(width: 360, child: _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app)),
                   ],
                 ]),
               ),
-              PlayerBar(app: widget.app, queueOpen: _queueOpen, onQueue: () => setState(() => _queueOpen = !_queueOpen)),
+              PlayerBar(app: widget.app, panel: _panel, onPanel: _toggle),
             ]),
           );
         }),
@@ -219,10 +221,10 @@ class SidebarPlaylists extends StatelessWidget {
 /// The desktop player bar: song on the left, controls and progress in the middle, rating,
 /// Auto DJ, favorite, queue and volume on the right.
 class PlayerBar extends StatelessWidget {
-  const PlayerBar({super.key, required this.app, required this.queueOpen, required this.onQueue});
+  const PlayerBar({super.key, required this.app, required this.panel, required this.onPanel});
   final AppState app;
-  final bool queueOpen;
-  final VoidCallback onQueue;
+  final String? panel;
+  final void Function(String) onPanel;
 
   @override
   Widget build(BuildContext context) {
@@ -270,8 +272,13 @@ class PlayerBar extends StatelessWidget {
                   ),
                   IconButton(
                     tooltip: 'Queue',
-                    icon: Icon(Icons.queue_music, size: 18, color: queueOpen ? SatsumaColors.primary : null),
-                    onPressed: onQueue,
+                    icon: Icon(Icons.queue_music, size: 18, color: panel == 'queue' ? SatsumaColors.primary : null),
+                    onPressed: () => onPanel('queue'),
+                  ),
+                  IconButton(
+                    tooltip: 'Lyrics',
+                    icon: Icon(Icons.lyrics_outlined, size: 18, color: panel == 'lyrics' ? SatsumaColors.primary : null),
+                    onPressed: () => onPanel('lyrics'),
                   ),
                 ]),
                 Row(children: [

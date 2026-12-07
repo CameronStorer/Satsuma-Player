@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
+import 'lyrics.dart';
 import 'player.dart';
 import 'subsonic.dart';
 import 'sync.dart';
@@ -25,6 +26,7 @@ class AppState extends ChangeNotifier {
   Subsonic? subsonic;
   Hub? hub;
   PlayerEngine? engine;
+  LyricsService? lyrics;
   DeviceSync? sync;
   void Function(String message)? onMessage;
 
@@ -146,6 +148,7 @@ class AppState extends ChangeNotifier {
   void _start(Subsonic client) {
     subsonic = client;
     hub = Hub(client, base: hubUrl, token: hubToken);
+    lyrics = LyricsService(client);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId)..maxBitRate = _bitRate;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
