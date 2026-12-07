@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +34,14 @@ class AppState extends ChangeNotifier {
   bool get liveSync => _prefs.getBool('liveSync') ?? true;
   bool get autoDj => _prefs.getBool('autoDj') ?? false;
   bool get smoothTransitions => _prefs.getBool('smoothTransitions') ?? true;
+  int get crossfade => _prefs.getInt('crossfade') ?? 0;
+  String get replayGain => _prefs.getString('replayGain') ?? 'track';
+
+  /// Streaming quality in kbps per network (0 = original).
+  int get wifiBitRate => _prefs.getInt('wifiBitRate') ?? 0;
+  int get mobileBitRate => _prefs.getInt('mobileBitRate') ?? 0;
+  bool _onMobile = false;
+  StreamSubscription? _network;
 
   String get deviceId {
     var id = _prefs.getString('deviceId');
@@ -85,7 +96,14 @@ class AppState extends ChangeNotifier {
     hub = Hub(client, base: hubUrl, token: hubToken);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId)
       ..autoDj = autoDj
-      ..smoothTransitions = smoothTransitions;
+      ..smoothTransitions = smoothTransitions
+      ..crossfade = crossfade
+      ..maxBitRate = _bitRate;
+    engine!.setReplayGain(replayGain);
+    _network ??= Connectivity().onConnectivityChanged.listen((r) {
+      _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);
+      engine?.maxBitRate = _bitRate;
+    });
     sync = DeviceSync(engine: engine!, hub: hub!, subsonic: client, deviceId: deviceId, deviceName: deviceName)
       ..enabled = liveSync
       ..onMessage = (m) => onMessage?.call(m);
@@ -120,6 +138,28 @@ class AppState extends ChangeNotifier {
     await _prefs.setBool('smoothTransitions', on);
     engine?.smoothTransitions = on;
     if (share) _share();
+    notifyListeners();
+  }
+
+  int get _bitRate => _onMobile ? mobileBitRate : wifiBitRate;
+
+  /// Applies to songs queued from now on.
+  Future<void> setBitRate({int? wifi, int? mobile}) async {
+    if (wifi != null) await _prefs.setInt('wifiBitRate', wifi);
+    if (mobile != null) await _prefs.setInt('mobileBitRate', mobile);
+    engine?.maxBitRate = _bitRate;
+    notifyListeners();
+  }
+
+  Future<void> setCrossfade(int seconds) async {
+    await _prefs.setInt('crossfade', seconds);
+    engine?.crossfade = seconds;
+    notifyListeners();
+  }
+
+  Future<void> setReplayGain(String mode) async {
+    await _prefs.setString('replayGain', mode);
+    await engine?.setReplayGain(mode);
     notifyListeners();
   }
 

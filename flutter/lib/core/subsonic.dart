@@ -61,7 +61,9 @@ class Subsonic {
     return body;
   }
 
-  String streamUrl(String id) => url('stream', {'id': id}).toString();
+  /// [maxBitRate] in kbps; 0 streams the original file.
+  String streamUrl(String id, {int maxBitRate = 0}) =>
+      url('stream', {'id': id, if (maxBitRate > 0) ...{'maxBitRate': '$maxBitRate', 'format': 'opus'}}).toString();
 
   String? coverUrl(String? id, {int size = 300}) =>
       id == null ? null : url('getCoverArt', {'id': id, 'size': '$size'}).toString();

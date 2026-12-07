@@ -217,6 +217,21 @@ class SettingsPage extends StatelessWidget {
     if (ok == true) await app.setHub(url.text, token.text);
   }
 
+  Widget _quality(String title, int value, void Function(int) set) => ListTile(
+        title: Text(title),
+        trailing: DropdownButton<int>(
+          value: value,
+          onChanged: (v) => set(v!),
+          items: const [
+            DropdownMenuItem(value: 0, child: Text('Original')),
+            DropdownMenuItem(value: 320, child: Text('320 kbps')),
+            DropdownMenuItem(value: 192, child: Text('192 kbps')),
+            DropdownMenuItem(value: 128, child: Text('128 kbps')),
+            DropdownMenuItem(value: 96, child: Text('96 kbps')),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
@@ -229,10 +244,36 @@ class SettingsPage extends StatelessWidget {
           ),
           SwitchListTile(
             title: const Text('Smooth transitions'),
-            subtitle: const Text('Fades between Auto DJ songs'),
+            subtitle: const Text('Blends Auto DJ songs when crossfade is off'),
             value: app.smoothTransitions,
             onChanged: (v) => app.setSmooth(v),
           ),
+          ListTile(
+            title: const Text('Crossfade'),
+            subtitle: Slider(
+              value: app.crossfade.toDouble(),
+              max: 12,
+              divisions: 12,
+              label: app.crossfade == 0 ? 'Off (gapless)' : '${app.crossfade} s',
+              onChanged: (v) => app.setCrossfade(v.round()),
+            ),
+            trailing: Text(app.crossfade == 0 ? 'Off' : '${app.crossfade} s'),
+          ),
+          ListTile(
+            title: const Text('ReplayGain'),
+            subtitle: const Text('Evens out loudness between songs'),
+            trailing: DropdownButton<String>(
+              value: app.replayGain,
+              onChanged: (v) => app.setReplayGain(v!),
+              items: const [
+                DropdownMenuItem(value: 'off', child: Text('Off')),
+                DropdownMenuItem(value: 'track', child: Text('Track')),
+                DropdownMenuItem(value: 'album', child: Text('Album')),
+              ],
+            ),
+          ),
+          _quality('Quality on Wi-Fi', app.wifiBitRate, (v) => app.setBitRate(wifi: v)),
+          _quality('Quality on mobile data', app.mobileBitRate, (v) => app.setBitRate(mobile: v)),
           SwitchListTile(
             title: const Text('Your devices'),
             subtitle: const Text('Music follows you: the last device you play on has it'),

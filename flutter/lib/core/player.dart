@@ -18,11 +18,12 @@ class PlayerEngine extends ChangeNotifier {
       native.setProperty('gapless-audio', 'yes');
       native.setProperty('prefetch-playlist', 'yes');
     }
+    setReplayGain(replayGain);
     _subs = [
       mpv.stream.playlist.listen(_onPlaylist),
       mpv.stream.playing.listen((p) {
         playing = p;
-        if (!p) _restoreVolume();
+        if (!p) _stopCrossfade();
         notifyListeners();
         onStateChange?.call();
       }),
@@ -48,6 +49,15 @@ class PlayerEngine extends ChangeNotifier {
   bool smoothTransitions = true;
   double volume = 100;
 
+  /// Seconds of overlap between songs; 0 means gapless.
+  int crossfade = 0;
+
+  /// off, track or album.
+  String replayGain = 'track';
+
+  /// Streaming bitrate cap in kbps (0 = original file), set from the network type.
+  int maxBitRate = 0;
+
   /// Called on song, play/pause and queue changes, for device sync and the OS media controls.
   VoidCallback? onStateChange;
 
@@ -57,11 +67,15 @@ class PlayerEngine extends ChangeNotifier {
   String? _scrobbled;
   String? _nowPlaying;
 
-  // Fades: whether the next song change was the user's (skip) or the track ending.
+  // Whether the next song change was the user's (skip) or the track ending.
   bool _userJump = false;
-  bool _fading = false;
-  Timer? _fadeIn;
   bool _fetchingDj = false;
+
+  // Crossfade: a second player plays the end of the old song while the main one starts the next.
+  final Player _tail = Player();
+  String? _tailReadyFor;
+  bool _crossfading = false;
+  Timer? _fadeTimer;
 
   /// Songs by id, so the queue can be rebuilt from mpv's playlist (the single source of truth).
   final Map<String, Song> _known = {};
@@ -69,7 +83,7 @@ class PlayerEngine extends ChangeNotifier {
 
   Media _media(Song s) {
     _known[s.id] = s;
-    return Media(subsonic.streamUrl(s.id), extras: {'id': s.id});
+    return Media(subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
   }
 
   List<Media> get _medias => mpv.state.playlist.medias;
@@ -145,7 +159,10 @@ class PlayerEngine extends ChangeNotifier {
   Future<void> toggle() => mpv.playOrPause();
   Future<void> pause() => mpv.pause();
   Future<void> play() => mpv.play();
-  Future<void> seek(Duration d) => mpv.seek(d);
+  Future<void> seek(Duration d) {
+    _stopCrossfade();
+    return mpv.seek(d);
+  }
 
   Future<void> next() {
     _userJump = true;
@@ -182,12 +199,7 @@ class PlayerEngine extends ChangeNotifier {
     _nowPlaying = song.id;
     _scrobbled = null;
     subsonic.scrobble(song.id, submission: false).catchError((_) {});
-    _fadeIn?.cancel();
-    if (natural && _fading) {
-      _fadeInVolume();
-    } else {
-      _restoreVolume();
-    }
+    if (!natural) _stopCrossfade();
     _maybeAutoDj();
     notifyListeners();
     onStateChange?.call();
@@ -203,39 +215,70 @@ class PlayerEngine extends ChangeNotifier {
       subsonic.scrobble(song.id, submission: true).catchError((_) {});
       hub.addPlay(song, deviceId);
     }
-    // Smooth Auto DJ transitions: fade the last 4 seconds out, then the next song in.
-    if (autoDj && smoothTransitions && playing && index < queue.length - 1 && total > 10) {
-      final left = total - pos.inMilliseconds / 1000;
-      if (left < 4) {
-        _fading = true;
-        mpv.setVolume(volume * max(0.05, left / 4));
-      }
-    }
+    _crossfadeTick(pos, total);
     notifyListeners();
   }
 
-  void _fadeInVolume() {
-    var step = 0;
-    _fadeIn = Timer.periodic(const Duration(milliseconds: 100), (t) {
-      step++;
-      mpv.setVolume(volume * min(1, 0.1 + step / 15));
-      if (step >= 15) {
-        t.cancel();
-        _fading = false;
-      }
+  /// The overlap to use now: the crossfade setting, or 4 s between Auto DJ songs with smooth
+  /// transitions on.
+  int get _overlap => crossfade > 0 ? crossfade : (autoDj && smoothTransitions ? 4 : 0);
+
+  void _crossfadeTick(Duration pos, int total) {
+    final song = current;
+    final overlap = _overlap;
+    if (song == null || overlap == 0 || !playing || _crossfading || repeat == PlaylistMode.single) return;
+    if (index >= queue.length - 1 && repeat != PlaylistMode.loop) return;
+    if (total < overlap * 3) return;
+    final left = total - pos.inMilliseconds / 1000;
+    // A few seconds early, load the old song's ending into the second player, paused, so it
+    // starts instantly.
+    if (left <= overlap + 4 && _tailReadyFor != song.id) {
+      _tailReadyFor = song.id;
+      final from = Duration(milliseconds: ((total - overlap) * 1000).round());
+      _tail.setVolume(volume);
+      _tail.open(Media(subsonic.streamUrl(song.id, maxBitRate: maxBitRate), start: from), play: false);
+    }
+    if (left <= overlap && _tailReadyFor == song.id) _startCrossfade(overlap);
+  }
+
+  void _startCrossfade(int seconds) {
+    _crossfading = true;
+    _tail.play();
+    mpv.setVolume(0);
+    mpv.next(); // a natural transition: no _userJump
+    const step = Duration(milliseconds: 50);
+    final steps = seconds * 1000 ~/ step.inMilliseconds;
+    var i = 0;
+    _fadeTimer = Timer.periodic(step, (t) {
+      i++;
+      final x = i / steps;
+      // Equal-power curves keep the loudness even through the middle.
+      mpv.setVolume(volume * sin(x * pi / 2));
+      _tail.setVolume(volume * cos(x * pi / 2));
+      if (i >= steps) _stopCrossfade();
     });
   }
 
-  void _restoreVolume() {
-    if (!_fading) return;
-    _fadeIn?.cancel();
-    _fading = false;
+  void _stopCrossfade() {
+    _fadeTimer?.cancel();
+    _fadeTimer = null;
+    if (_crossfading || _tailReadyFor != null) _tail.stop();
+    _crossfading = false;
+    _tailReadyFor = null;
     mpv.setVolume(volume);
+  }
+
+  Future<void> setReplayGain(String mode) async {
+    replayGain = mode;
+    final native = mpv.platform;
+    if (native is NativePlayer) {
+      await native.setProperty('replaygain', mode == 'off' ? 'no' : mode);
+    }
   }
 
   void setVolume(double v) {
     volume = v;
-    mpv.setVolume(v);
+    if (!_crossfading) mpv.setVolume(v);
     notifyListeners();
   }
 
@@ -277,6 +320,8 @@ class PlayerEngine extends ChangeNotifier {
   @override
   void dispose() {
     _songCheck?.cancel();
+    _fadeTimer?.cancel();
+    _tail.dispose();
     for (final s in _subs) {
       s.cancel();
     }
