@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart' show PlaylistMode;
 
 import '../core/app_state.dart';
 import 'widgets.dart';
@@ -73,9 +74,16 @@ class NowPlayingPage extends StatelessWidget {
               ]),
             ),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              IconButton(tooltip: 'Shuffle what\'s next', icon: const Icon(Icons.shuffle), onPressed: engine.shuffleUpcoming),
               IconButton(iconSize: 36, icon: const Icon(Icons.skip_previous), onPressed: engine.previous),
               IconButton.filled(iconSize: 48, icon: Icon(engine.playing ? Icons.pause : Icons.play_arrow), onPressed: engine.toggle),
               IconButton(iconSize: 36, icon: const Icon(Icons.skip_next), onPressed: engine.next),
+              IconButton(
+                tooltip: 'Repeat',
+                icon: Icon(engine.repeat == PlaylistMode.single ? Icons.repeat_one : Icons.repeat,
+                    color: engine.repeat == PlaylistMode.none ? null : Colors.orange),
+                onPressed: engine.cycleRepeat,
+              ),
             ]),
             Row(children: [
               const Padding(padding: EdgeInsets.only(left: 16), child: Icon(Icons.volume_up, size: 18)),
@@ -84,18 +92,27 @@ class NowPlayingPage extends StatelessWidget {
               Switch(value: app.autoDj, onChanged: (v) => app.setAutoDj(v)),
               const SizedBox(width: 8),
             ]),
-            const Divider(),
+            ListTile(
+              dense: true,
+              title: Text('Queue (${engine.queue.length})'),
+              trailing: TextButton(onPressed: engine.clearUpcoming, child: const Text('Clear upcoming')),
+            ),
             Expanded(
-              child: ListView.builder(
+              child: ReorderableListView.builder(
                 itemCount: engine.queue.length,
+                onReorderItem: engine.move,
                 itemBuilder: (context, i) {
                   final q = engine.queue[i];
                   return ListTile(
+                    key: ValueKey('$i-${q.id}'),
                     dense: true,
                     selected: i == engine.index,
                     title: Text(q.title, maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(q.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
                     onTap: () => engine.jump(i),
+                    trailing: i == engine.index
+                        ? const Icon(Icons.graphic_eq)
+                        : IconButton(tooltip: 'Remove', icon: const Icon(Icons.close), onPressed: () => engine.removeAt(i)),
                   );
                 },
               ),

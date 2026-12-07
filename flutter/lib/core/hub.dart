@@ -66,6 +66,13 @@ class Hub {
     return [for (final m in (r?['mixes'] as List? ?? const [])) Mix.fromJson(m as Map<String, dynamic>)];
   }
 
+  /// Playlist ratings and pins: {id: {rating?, pinned?, favorite?}}.
+  Future<Map<String, dynamic>> playlistPrefs() async =>
+      ((await _req('GET', '/prefs'))?['playlists'] as Map<String, dynamic>?) ?? const {};
+
+  Future<void> setPlaylistPref(Playlist p) =>
+      _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned});
+
   Future<Map<String, dynamic>?> settings() async => (await _req('GET', '/settings'))?['settings'] as Map<String, dynamic>?;
 
   Future<void> putSettings(Map<String, dynamic> changes) => _req('PUT', '/settings', changes);

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/app_state.dart';
 import 'core/media_controls.dart';
+import 'ui/library.dart';
 import 'ui/pages.dart';
 import 'ui/player_ui.dart';
 
@@ -78,7 +79,7 @@ class _ShellState extends State<Shell> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [HomePage(app: widget.app), SearchPage(app: widget.app), SettingsPage(app: widget.app)];
+    final pages = [HomePage(app: widget.app), LibraryPage(app: widget.app), SearchPage(app: widget.app), SettingsPage(app: widget.app)];
     return Scaffold(
       body: SafeArea(child: IndexedStack(index: _tab, children: pages)),
       bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -88,6 +89,7 @@ class _ShellState extends State<Shell> {
           onDestinationSelected: (i) => setState(() => _tab = i),
           destinations: const [
             NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
+            NavigationDestination(icon: Icon(Icons.library_music), label: 'Library'),
             NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
             NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
           ],

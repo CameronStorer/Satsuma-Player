@@ -11,10 +11,14 @@ class Song {
     this.coverArt,
     this.duration = 0,
     this.genre,
+    this.starred = false,
+    this.rating = 0,
   });
 
   final String id;
   final String title;
+  bool starred;
+  int rating;
   final String artist;
   final String? artistId;
   final String album;
@@ -35,6 +39,8 @@ class Song {
         coverArt: j['coverArt'] as String?,
         duration: (j['duration'] as num?)?.toInt() ?? 0,
         genre: j['genre'] as String?,
+        starred: j['starred'] != null,
+        rating: (j['userRating'] as num?)?.toInt() ?? 0,
       );
 
   /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).
@@ -132,4 +138,44 @@ class HubDevice {
 
   /// Where this device is in its song at server time [now], in seconds.
   double positionAt(double now) => position + (playing ? (now - updated).clamp(0, double.infinity) : 0);
+}
+
+class Artist {
+  Artist({required this.id, required this.name, this.coverArt, this.albumCount = 0});
+
+  final String id;
+  final String name;
+  final String? coverArt;
+  final int albumCount;
+
+  factory Artist.fromJson(Map<String, dynamic> j) => Artist(
+        id: '${j['id']}',
+        name: (j['name'] ?? '') as String,
+        coverArt: j['coverArt'] as String?,
+        albumCount: (j['albumCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class Playlist {
+  Playlist({required this.id, required this.name, this.coverArt, this.songCount = 0, this.duration = 0, this.owner = ''});
+
+  final String id;
+  final String name;
+  final String? coverArt;
+  final int songCount;
+  final int duration;
+  final String owner;
+
+  /// Satsuma-only, kept on the Satsuma server (Navidrome can't store them for playlists).
+  int rating = 0;
+  bool pinned = false;
+
+  factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
+        id: '${j['id']}',
+        name: (j['name'] ?? '') as String,
+        coverArt: j['coverArt'] as String?,
+        songCount: (j['songCount'] as num?)?.toInt() ?? 0,
+        duration: (j['duration'] as num?)?.toInt() ?? 0,
+        owner: (j['owner'] ?? '') as String,
+      );
 }

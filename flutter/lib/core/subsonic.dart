@@ -95,6 +95,47 @@ class Subsonic {
   Future<List<Song>> random({int size = 50, String? genre}) async =>
       _songs((await call('getRandomSongs', {'size': '$size', 'genre': ?genre}))['randomSongs']?['song']);
 
+  Future<List<Playlist>> playlists() async {
+    final r = await call('getPlaylists');
+    return [for (final p in (r['playlists']?['playlist'] as List? ?? const [])) Playlist.fromJson(p as Map<String, dynamic>)];
+  }
+
+  Future<List<Song>> playlistSongs(String id) async => _songs((await call('getPlaylist', {'id': id}))['playlist']?['entry']);
+
+  Future<void> createPlaylist(String name, List<String> songIds) =>
+      _multi('createPlaylist', {'name': name}, 'songId', songIds);
+
+  Future<void> addToPlaylist(String id, List<String> songIds) =>
+      _multi('updatePlaylist', {'playlistId': id}, 'songIdToAdd', songIds);
+
+  /// Calls with a repeated parameter (several song ids).
+  Future<void> _multi(String method, Map<String, String> params, String key, List<String> values) async {
+    final base = url(method, params);
+    final query = [base.query, for (final v in values) '$key=${Uri.encodeQueryComponent(v)}'].join('&');
+    final res = await _http.get(base.replace(query: query)).timeout(const Duration(seconds: 20));
+    final body = (jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>)['subsonic-response'] as Map<String, dynamic>;
+    if (body['status'] != 'ok') throw SubsonicException('$method failed');
+  }
+
+  Future<List<Artist>> artists() async {
+    final r = await call('getArtists');
+    return [
+      for (final index in (r['artists']?['index'] as List? ?? const []))
+        for (final a in ((index as Map)['artist'] as List? ?? const [])) Artist.fromJson(a as Map<String, dynamic>),
+    ];
+  }
+
+  Future<List<Album>> artistAlbums(String id) async {
+    final r = await call('getArtist', {'id': id});
+    return [for (final a in (r['artist']?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)];
+  }
+
+  Future<List<Song>> starredSongs() async => _songs((await call('getStarred2'))['starred2']?['song']);
+
+  Future<void> star(String id, bool on) => call(on ? 'star' : 'unstar', {'id': id});
+
+  Future<void> rate(String id, int rating) => call('setRating', {'id': id, 'rating': '$rating'});
+
   /// Now playing (submission false) or a finished listen (true).
   Future<void> scrobble(String id, {required bool submission}) =>
       call('scrobble', {'id': id, 'submission': '$submission'});

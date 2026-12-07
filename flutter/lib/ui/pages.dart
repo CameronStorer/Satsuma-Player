@@ -139,22 +139,15 @@ class AlbumPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(album.name)),
-        body: FutureBuilder(
-          future: app.subsonic!.albumSongs(album.id),
-          builder: (context, snap) {
-            if (snap.hasError) return Center(child: Text('${snap.error}'));
-            final songs = snap.data;
-            if (songs == null) return const Center(child: CircularProgressIndicator());
-            return ListView(children: [
-              ListTile(
-                leading: Cover(app, album.coverArt, size: 96),
-                title: Text(album.name),
-                subtitle: Text([album.artist, if (album.year != null) '${album.year}'].join(' - ')),
-                trailing: IconButton.filled(icon: const Icon(Icons.play_arrow), onPressed: () => app.engine!.setQueue(songs, 0)),
-              ),
-              for (var i = 0; i < songs.length; i++) SongTile(app: app, songs: songs, index: i),
-            ]);
-          },
+        body: SongList(
+          app: app,
+          load: () => app.subsonic!.albumSongs(album.id),
+          header: (songs) => ListTile(
+            leading: Cover(app, album.coverArt, size: 96),
+            title: Text(album.name),
+            subtitle: Text([album.artist, if (album.year != null) '${album.year}'].join(' - ')),
+            trailing: PlayButtons(app: app, songs: songs),
+          ),
         ),
       );
 }

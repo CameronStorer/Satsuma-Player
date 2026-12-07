@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'hub.dart';
-import 'models.dart';
+import 'models.dart' show Song;
 import 'subsonic.dart';
 
 /// Playback on libmpv (media_kit): one queue, gapless by default, scrobbles to Navidrome and
@@ -63,42 +63,83 @@ class PlayerEngine extends ChangeNotifier {
   Timer? _fadeIn;
   bool _fetchingDj = false;
 
-  Media _media(Song s) => Media(subsonic.streamUrl(s.id), extras: {'id': s.id});
+  /// Songs by id, so the queue can be rebuilt from mpv's playlist (the single source of truth).
+  final Map<String, Song> _known = {};
+  Timer? _songCheck;
+
+  Media _media(Song s) {
+    _known[s.id] = s;
+    return Media(subsonic.streamUrl(s.id), extras: {'id': s.id});
+  }
+
+  List<Media> get _medias => mpv.state.playlist.medias;
 
   /// Replaces the queue and starts at [start]. With [play] false it loads paused, for picking
   /// up another device's session.
   Future<void> setQueue(List<Song> songs, int start, {Duration at = Duration.zero, bool play = true}) async {
     if (songs.isEmpty) return;
-    queue = List.of(songs);
-    index = start.clamp(0, songs.length - 1);
     _userJump = true;
-    await mpv.open(Playlist([for (final s in queue) _media(s)], index: index), play: play);
+    await mpv.open(Playlist([for (final s in songs) _media(s)], index: start.clamp(0, songs.length - 1)), play: play);
     if (at > Duration.zero) {
       // Seeking before mpv knows the length is ignored, so wait for it.
       await mpv.stream.duration.firstWhere((d) => d > Duration.zero).timeout(const Duration(seconds: 10), onTimeout: () => Duration.zero);
       await mpv.seek(at);
     }
-    notifyListeners();
-    onStateChange?.call();
   }
 
   Future<void> playNext(Song song) async {
     if (queue.isEmpty) return setQueue([song], 0);
     await mpv.add(_media(song));
-    queue.add(song);
-    await mpv.move(queue.length - 1, index + 1);
-    queue.insert(index + 1, queue.removeLast());
-    notifyListeners();
+    await mpv.move(_medias.length - 1, index + 1);
   }
 
   Future<void> append(List<Song> songs) async {
     if (queue.isEmpty) return setQueue(songs, 0);
     for (final s in songs) {
       await mpv.add(_media(s));
-      queue.add(s);
     }
+  }
+
+  Future<void> removeAt(int i) async {
+    if (i != index && i < _medias.length) await mpv.remove(i);
+  }
+
+  /// Moves the song at [from] so it ends up at [to].
+  Future<void> move(int from, int to) async {
+    if (from == to) return;
+    // mpv puts the item before the slot it is given.
+    await mpv.move(from, to > from ? to + 1 : to);
+  }
+
+  Future<void> clearUpcoming() async {
+    while (_medias.length > index + 1) {
+      await mpv.remove(_medias.length - 1);
+    }
+  }
+
+  /// Shuffles what's left after the current song (the current one keeps playing).
+  Future<void> shuffleUpcoming() async {
+    final count = _medias.length - index - 1;
+    final order = List.generate(count, (i) => i)..shuffle();
+    // Build the new order front to back: take each picked song from where it sits now.
+    final picked = [for (final o in order) _medias[index + 1 + o]];
+    for (var i = 0; i < picked.length; i++) {
+      final from = _medias.indexOf(picked[i], index + 1 + i);
+      if (from >= 0) await move(from, index + 1 + i);
+    }
+  }
+
+  PlaylistMode repeat = PlaylistMode.none;
+
+  /// Off, then the whole queue, then the current song.
+  Future<void> cycleRepeat() async {
+    repeat = switch (repeat) {
+      PlaylistMode.none => PlaylistMode.loop,
+      PlaylistMode.loop => PlaylistMode.single,
+      PlaylistMode.single => PlaylistMode.none,
+    };
+    await mpv.setPlaylistMode(repeat);
     notifyListeners();
-    onStateChange?.call();
   }
 
   Future<void> toggle() => mpv.playOrPause();
@@ -123,16 +164,24 @@ class PlayerEngine extends ChangeNotifier {
   }
 
   void _onPlaylist(Playlist p) {
-    if (p.index == index && _nowPlaying == current?.id) return;
+    queue = [for (final m in p.medias) _known[m.extras?['id']] ?? Song(id: '${m.extras?['id']}', title: '')];
+    index = queue.isEmpty ? 0 : p.index.clamp(0, queue.length - 1);
+    notifyListeners();
+    onStateChange?.call();
+    // During queue edits the index can lag the list for a moment, so let it settle before
+    // treating this as a new song.
+    _songCheck?.cancel();
+    _songCheck = Timer(const Duration(milliseconds: 200), _onSongMaybeChanged);
+  }
+
+  void _onSongMaybeChanged() {
+    final song = current;
+    if (song == null || song.id == _nowPlaying) return;
     final natural = !_userJump;
     _userJump = false;
-    index = p.index;
-    final song = current;
-    if (song != null && _nowPlaying != song.id) {
-      _nowPlaying = song.id;
-      _scrobbled = null;
-      subsonic.scrobble(song.id, submission: false).catchError((_) {});
-    }
+    _nowPlaying = song.id;
+    _scrobbled = null;
+    subsonic.scrobble(song.id, submission: false).catchError((_) {});
     _fadeIn?.cancel();
     if (natural && _fading) {
       _fadeInVolume();
@@ -227,6 +276,7 @@ class PlayerEngine extends ChangeNotifier {
 
   @override
   void dispose() {
+    _songCheck?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
