@@ -192,6 +192,9 @@ class Playlist {
   int rating = 0;
   bool pinned = false;
 
+  /// A generated cover the app draws: {"angle", "colors": [3 x "#rrggbb"], "letters"}. Null: the server's cover.
+  Map<String, dynamic>? cover;
+
   factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
         id: '${j['id']}',
         name: (j['name'] ?? '') as String,

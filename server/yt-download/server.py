@@ -5,7 +5,8 @@ Endpoints (all JSON, CORS open; the token is the guard):
   GET  /jobs             (X-Token)      -> {"jobs": [...]}  newest first
   GET  /preview?url=...  (X-Token)      -> {"artist", "title", "album", "thumbnail"}
   GET  /prefs            (X-Token)      -> {"playlists": {id: {"rating"?, "pinned"?}}}
-  PUT  /prefs/playlists/<id> (X-Token)  {"rating"?: 0-5, "pinned"?: bool, "favorite"?: bool}
+  PUT  /prefs/playlists/<id> (X-Token)  {"rating"?: 0-5, "pinned"?: bool, "favorite"?: bool,
+                                         "cover"?: {"angle", "colors": [3 hex], "letters"} | null}
   POST /download         (X-Token)      {"url", "mode": "single"|"playlist", "artist"?, "title"?, "album"?}
   POST /metadata/fill    (X-Token)      start filling missing artists / cover art (iTunes search)
   GET  /metadata/status  (X-Token)      -> {"running", "total", "scanned", "fixed", "finished"?}
@@ -283,6 +284,23 @@ def update_playlist_pref(playlist_id, changes):
                 entry["favorite"] = True
             else:
                 entry.pop("favorite", None)
+        if "cover" in changes:
+            # Generated cover drawn by the app: {"angle": deg, "colors": [3 x "#rrggbb"], "letters": "AB"}.
+            cover = changes["cover"]
+            if (
+                isinstance(cover, dict)
+                and isinstance(cover.get("angle"), (int, float))
+                and isinstance(cover.get("colors"), list)
+                and len(cover["colors"]) == 3
+                and all(isinstance(c, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", c) for c in cover["colors"])
+            ):
+                entry["cover"] = {
+                    "angle": cover["angle"] % 360,
+                    "colors": cover["colors"],
+                    "letters": str(cover.get("letters", ""))[:4],
+                }
+            else:
+                entry.pop("cover", None)
         if entry:
             playlists[playlist_id] = entry
         else:

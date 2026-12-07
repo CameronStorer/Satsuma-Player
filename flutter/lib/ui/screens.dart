@@ -74,7 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = widget.app.subsonic!;
     _featured = s.albums('random', size: 1);
     _mixes = widget.app.hub!.mixes();
-    _playlists = s.playlists();
+    _playlists = loadPlaylists(widget.app);
     _genres = s.genres();
     for (final (type, _, extra) in _albumRows) {
       _rows[type] = s.albums(type, size: 20, extra: extra);
@@ -141,7 +141,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: InkWell(
                   onTap: () => nav.open(playlistEntry(app, p)),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Cover(app, p.coverArt, size: 186),
+                    PlaylistCover(app, p, size: 186),
                     const SizedBox(height: 8),
                     Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
                   ]),
@@ -235,9 +235,12 @@ class _Featured extends StatelessWidget {
 
 /// Cover, label, big title, a detail line and the play pills: the top of album and playlist pages.
 class DetailHeader extends StatelessWidget {
-  const DetailHeader({super.key, required this.app, required this.cover, required this.label, required this.title, required this.songs, this.meta = const [], this.trailing = const []});
+  const DetailHeader({super.key, required this.app, required this.cover, this.playlist, required this.label, required this.title, required this.songs, this.meta = const [], this.trailing = const []});
   final AppState app;
   final String? cover;
+
+  /// Set on playlist pages, so a generated cover shows instead of [cover].
+  final Playlist? playlist;
   final String label;
   final String title;
   final List<Song> songs;
@@ -250,7 +253,8 @@ class DetailHeader extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
         child: LayoutBuilder(builder: (context, box) {
           final small = box.maxWidth < 560;
-          final art = Cover(app, cover, size: small ? 140 : 224, radius: 6);
+          final size = small ? 140.0 : 224.0;
+          final art = playlist != null ? PlaylistCover(app, playlist!, size: size, radius: 6) : Cover(app, cover, size: size, radius: 6);
           final info = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: small ? 30 : 44, fontWeight: FontWeight.w800, height: 1.15)),
@@ -317,7 +321,12 @@ class PlaylistScreen extends StatelessWidget {
   final Playlist playlist;
 
   @override
-  Widget build(BuildContext context) => Loader<List<Song>>(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: app.library, // cover and rating edits
+        builder: (context, _, _) => _build(context),
+      );
+
+  Widget _build(BuildContext context) => Loader<List<Song>>(
         load: () => app.subsonic!.playlistSongs(playlist.id),
         builder: (context, songs, _) => TrackTable(
           app: app,
@@ -325,11 +334,18 @@ class PlaylistScreen extends StatelessWidget {
           header: DetailHeader(
             app: app,
             cover: playlist.coverArt,
+            playlist: playlist,
             label: 'PLAYLIST',
             title: playlist.name,
             songs: songs,
             meta: [Text('${count(songs.length, 'track')} • ${fmtLength(songs.fold(0, (t, s) => t + s.duration))}', style: const TextStyle(fontSize: 14))],
             trailing: [
+              IconButton(
+                tooltip: 'Edit cover',
+                icon: const Icon(Icons.palette_outlined),
+                onPressed: () => editPlaylistCover(context, app, playlist),
+              ),
+              const SizedBox(width: 8),
               StatefulBuilder(
                 builder: (context, set) => Stars(
                   rating: playlist.rating,
@@ -377,7 +393,7 @@ class PlaylistsScreen extends StatelessWidget {
                         height: 66,
                         child: Row(children: [
                           if (wide) SizedBox(width: 56, child: Center(child: Text('${i + 1}', style: mutedText(context, size: 14)))) else const SizedBox(width: 16),
-                          Cover(app, p.coverArt, size: 50),
+                          PlaylistCover(app, p, size: 50),
                           const SizedBox(width: 12),
                           if (p.pinned) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.push_pin, size: 14)),
                           Expanded(
@@ -428,6 +444,7 @@ Future<List<Playlist>> loadPlaylists(AppState app) async {
     if (pref is Map) {
       p.rating = (pref['rating'] as num?)?.toInt() ?? 0;
       p.pinned = pref['pinned'] == true;
+      p.cover = pref['cover'] is Map ? Map<String, dynamic>.from(pref['cover'] as Map) : null;
     }
   }
   return list

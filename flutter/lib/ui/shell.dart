@@ -188,7 +188,7 @@ class SidebarPlaylists extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                     child: Row(children: [
-                      Cover(app, p.coverArt, size: 48),
+                      PlaylistCover(app, p, size: 48),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
@@ -282,3 +284,138 @@ class PageTitle extends StatelessWidget {
 
 /// "1 track", "12 tracks".
 String count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
+
+/// A playlist's cover: the generated gradient when it has one, else the server's cover.
+class PlaylistCover extends StatelessWidget {
+  const PlaylistCover(this.app, this.playlist, {super.key, this.size = 48, this.radius = 4});
+  final AppState app;
+  final Playlist playlist;
+  final double size;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = playlist.cover;
+    if (c == null) return Cover(app, playlist.coverArt, size: size, radius: radius);
+    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: GradientCover(spec: c, size: size));
+  }
+}
+
+/// Generated playlist cover from the 1.2 apps: a three-colour gradient, soft light from the
+/// top-left and 1-4 white letters.
+class GradientCover extends StatelessWidget {
+  const GradientCover({super.key, required this.spec, required this.size});
+  final Map<String, dynamic> spec;
+  final double size;
+
+  static Color _hex(Object? s) => Color(int.tryParse('$s'.replaceFirst('#', 'FF'), radix: 16) ?? 0xFF444444);
+
+  @override
+  Widget build(BuildContext context) {
+    final rad = ((spec['angle'] as num?) ?? 0) * math.pi / 180;
+    final colors = [for (final c in (spec['colors'] as List? ?? const [])) _hex(c)];
+    final letters = '${spec['letters'] ?? ''}';
+    final n = letters.characters.length.clamp(0, 4);
+    const scale = [0, 0.52, 0.42, 0.32, 0.25];
+    return SizedBox.square(
+      dimension: size,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: colors.length == 3 ? colors : const [Color(0xFF444444), Color(0xFF444444)],
+            begin: Alignment(-math.cos(rad), -math.sin(rad)),
+            end: Alignment(math.cos(rad), math.sin(rad)),
+          ),
+        ),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: RadialGradient(center: Alignment(-0.5, -0.6), radius: 1.4, colors: [Color(0x38FFFFFF), Color(0x00FFFFFF)], stops: [0, 0.6]),
+          ),
+          child: n == 0
+              ? null
+              : Center(
+                  child: Text(
+                    letters,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: size * scale[n],
+                      height: 1,
+                      shadows: [Shadow(color: const Color(0x47000000), blurRadius: size * 0.03, offset: Offset(0, size * 0.01))],
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+final _rng = math.Random();
+
+/// Hues that sit near each other or spread out, saturated but dark enough for white letters (as in 1.2).
+Map<String, dynamic> randomGradient(String letters) {
+  final base = _rng.nextDouble() * 360;
+  final spread = _rng.nextDouble() < 0.6 ? 28 + _rng.nextDouble() * 32 : 90 + _rng.nextDouble() * 40;
+  String hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+  return {
+    'angle': _rng.nextInt(360),
+    'colors': [
+      for (var i = 0; i < 3; i++)
+        hex(HSLColor.fromAHSL(1, (base + spread * i) % 360, (62 + _rng.nextDouble() * 24) / 100, (40 + _rng.nextDouble() * 16 - i * 3) / 100).toColor()),
+    ],
+    'letters': letters,
+  };
+}
+
+/// "Programming Jams" -> "PJ", "chill" -> "C": up to two words, like contact avatars.
+String initialsFor(String name) => name
+    .replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), ' ')
+    .split(RegExp(r'\s+'))
+    .where((w) => w.isNotEmpty)
+    .take(2)
+    .map((w) => w.characters.first)
+    .join()
+    .toUpperCase();
+
+/// Pick a generated cover for a playlist, or go back to the server's cover.
+Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) async {
+  var spec = p.cover ?? randomGradient(initialsFor(p.name));
+  final letters = TextEditingController(text: '${spec['letters'] ?? ''}');
+  final result = await showDialog<String>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('Playlist cover'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          ClipRRect(borderRadius: BorderRadius.circular(6), child: GradientCover(spec: {...spec, 'letters': letters.text}, size: 220)),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: 220,
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: letters,
+                  maxLength: 4,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: const InputDecoration(labelText: 'Letters', counterText: ''),
+                  onChanged: (_) => set(() {}),
+                ),
+              ),
+              IconButton(tooltip: 'New colors', icon: const Icon(Icons.shuffle), onPressed: () => set(() => spec = randomGradient(letters.text))),
+            ]),
+          ),
+        ]),
+        actions: [
+          if (p.cover != null) TextButton(onPressed: () => Navigator.pop(c, 'reset'), child: const Text('Use album covers')),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Save')),
+        ],
+      ),
+    ),
+  );
+  if (result == null) return;
+  p.cover = result == 'save' ? {...spec, 'letters': letters.text.replaceAll(' ', '').toUpperCase()} : null;
+  await app.hub!.setPlaylistPref(p);
+  app.libraryChanged();
+}

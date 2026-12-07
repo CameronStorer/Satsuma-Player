@@ -71,7 +71,7 @@ class Hub {
       ((await _req('GET', '/prefs'))?['playlists'] as Map<String, dynamic>?) ?? const {};
 
   Future<void> setPlaylistPref(Playlist p) =>
-      _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned});
+      _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
 
   Future<Map<String, dynamic>?> settings() async => (await _req('GET', '/settings'))?['settings'] as Map<String, dynamic>?;
 
