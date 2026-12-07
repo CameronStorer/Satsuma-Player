@@ -1,0 +1,101 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+
+class SubsonicException implements Exception {
+  SubsonicException(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// Navidrome (or any Subsonic server) with token auth. Only the saved token and salt are
+/// kept, never the password.
+class Subsonic {
+  Subsonic({required this.server, required this.user, required this.token, required this.salt});
+
+  /// Logs in with a password and returns a client holding only the derived token.
+  static Future<Subsonic> login(String server, String user, String password) async {
+    final salt = _salt();
+    final client = Subsonic(
+      server: server.trim().replaceAll(RegExp(r'/+$'), ''),
+      user: user.trim(),
+      token: md5.convert(utf8.encode(password + salt)).toString(),
+      salt: salt,
+    );
+    await client.call('ping');
+    return client;
+  }
+
+  final String server;
+  final String user;
+  final String token;
+  final String salt;
+  final http.Client _http = http.Client();
+
+  static String _salt() {
+    final r = Random.secure();
+    return List.generate(12, (_) => r.nextInt(16).toRadixString(16)).join();
+  }
+
+  Map<String, String> get _auth => {'u': user, 't': token, 's': salt, 'v': '1.16.1', 'c': 'SatsumaPlayer', 'f': 'json'};
+
+  /// The credential the Satsuma server checks against Navidrome (X-Subsonic-Auth).
+  String get credential => 'u=${Uri.encodeQueryComponent(user)}&t=$token&s=$salt';
+
+  Uri url(String method, [Map<String, String> params = const {}]) =>
+      Uri.parse('$server/rest/$method').replace(queryParameters: {..._auth, ...params});
+
+  Future<Map<String, dynamic>> call(String method, [Map<String, String> params = const {}]) async {
+    final res = await _http.get(url(method, params)).timeout(const Duration(seconds: 20));
+    if (res.statusCode != 200) throw SubsonicException('$method: HTTP ${res.statusCode}');
+    final body = (jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>)['subsonic-response']
+        as Map<String, dynamic>;
+    if (body['status'] != 'ok') {
+      throw SubsonicException((body['error'] as Map?)?['message']?.toString() ?? '$method failed');
+    }
+    return body;
+  }
+
+  String streamUrl(String id) => url('stream', {'id': id}).toString();
+
+  String? coverUrl(String? id, {int size = 300}) =>
+      id == null ? null : url('getCoverArt', {'id': id, 'size': '$size'}).toString();
+
+  List<Song> _songs(Object? list) => [for (final s in (list as List? ?? const [])) Song.fromJson(s as Map<String, dynamic>)];
+
+  Future<List<Album>> albums(String type, {int size = 30}) async {
+    final r = await call('getAlbumList2', {'type': type, 'size': '$size'});
+    return [for (final a in (r['albumList2']?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)];
+  }
+
+  Future<List<Song>> albumSongs(String id) async =>
+      _songs((await call('getAlbum', {'id': id}))['album']?['song']);
+
+  Future<Song?> song(String id) async {
+    final s = (await call('getSong', {'id': id}))['song'];
+    return s == null ? null : Song.fromJson(s as Map<String, dynamic>);
+  }
+
+  Future<({List<Album> albums, List<Song> songs})> search(String query) async {
+    final r = (await call('search3', {'query': query, 'albumCount': '20', 'songCount': '40', 'artistCount': '0'}))['searchResult3'];
+    return (
+      albums: [for (final a in (r?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)],
+      songs: _songs(r?['song']),
+    );
+  }
+
+  Future<List<Song>> similar(String id, {int count = 20}) async =>
+      _songs((await call('getSimilarSongs', {'id': id, 'count': '$count'}))['similarSongs']?['song']);
+
+  Future<List<Song>> random({int size = 50, String? genre}) async =>
+      _songs((await call('getRandomSongs', {'size': '$size', 'genre': ?genre}))['randomSongs']?['song']);
+
+  /// Now playing (submission false) or a finished listen (true).
+  Future<void> scrobble(String id, {required bool submission}) =>
+      call('scrobble', {'id': id, 'submission': '$submission'});
+}

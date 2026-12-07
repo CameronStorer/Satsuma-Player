@@ -1,0 +1,72 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import 'models.dart';
+import 'subsonic.dart';
+
+/// The Satsuma server hub (server/yt-download/hub.py): devices, play history, settings, mixes.
+/// Lives at the music server address + /finsuma unless another address is set.
+class Hub {
+  Hub(this.subsonic, {String? base, this.token})
+      : base = (base == null || base.isEmpty ? '${subsonic.server}/finsuma' : base).replaceAll(RegExp(r'/+$'), '');
+
+  final Subsonic subsonic;
+  final String base;
+  final String? token;
+  final http.Client _http = http.Client();
+
+  /// After a failure, stay quiet for a while instead of hammering a missing server.
+  DateTime _quietUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  Future<dynamic> _req(String method, String path, [Object? body]) async {
+    if (DateTime.now().isBefore(_quietUntil)) return null;
+    try {
+      final req = http.Request(method, Uri.parse('$base$path'))
+        ..headers.addAll({
+          'Content-Type': 'application/json',
+          'X-Subsonic-Auth': subsonic.credential,
+          if (token != null && token!.isNotEmpty) 'X-Token': token!,
+        });
+      if (body != null) req.body = jsonEncode(body);
+      final res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 10)));
+      if (res.statusCode != 200) throw Exception('hub $path: HTTP ${res.statusCode}');
+      return jsonDecode(utf8.decode(res.bodyBytes));
+    } catch (_) {
+      _quietUntil = DateTime.now().add(const Duration(minutes: 5));
+      return null;
+    }
+  }
+
+  Future<void> putDevice(String id, Map<String, dynamic> state) => _req('PUT', '/devices/${Uri.encodeComponent(id)}', state);
+
+  Future<({List<HubDevice> devices, double now})?> devices() async {
+    final r = await _req('GET', '/devices');
+    if (r == null) return null;
+    return (
+      devices: [for (final d in r['devices'] as List) HubDevice.fromJson(d as Map<String, dynamic>)],
+      now: (r['now'] as num).toDouble(),
+    );
+  }
+
+  Future<({HubDevice? device, double now})?> resume(String deviceId) async {
+    final r = await _req('GET', '/resume?device=${Uri.encodeQueryComponent(deviceId)}');
+    if (r == null) return null;
+    return (
+      device: r['resume'] is Map ? HubDevice.fromJson(r['resume'] as Map<String, dynamic>) : null,
+      now: (r['now'] as num).toDouble(),
+    );
+  }
+
+  Future<void> addPlay(Song song, String deviceId) =>
+      _req('POST', '/plays', {'song': song.toHub(), 'deviceId': deviceId, 'playedAt': DateTime.now().millisecondsSinceEpoch});
+
+  Future<List<Mix>> mixes() async {
+    final r = await _req('GET', '/mixes?tz=${DateTime.now().timeZoneOffset.inMinutes}');
+    return [for (final m in (r?['mixes'] as List? ?? const [])) Mix.fromJson(m as Map<String, dynamic>)];
+  }
+
+  Future<Map<String, dynamic>?> settings() async => (await _req('GET', '/settings'))?['settings'] as Map<String, dynamic>?;
+
+  Future<void> putSettings(Map<String, dynamic> changes) => _req('PUT', '/settings', changes);
+}
