@@ -13,7 +13,12 @@ class Song {
     this.genre,
     this.starred = false,
     this.rating = 0,
+    this.year,
+    this.track,
   });
+
+  final int? year;
+  final int? track;
 
   final String id;
   final String title;
@@ -41,6 +46,8 @@ class Song {
         genre: j['genre'] as String?,
         starred: j['starred'] != null,
         rating: (j['userRating'] as num?)?.toInt() ?? 0,
+        year: (j['year'] as num?)?.toInt(),
+        track: (j['track'] as num?)?.toInt(),
       );
 
   /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).
@@ -63,6 +70,11 @@ class Album {
     this.artist = '',
     this.coverArt,
     this.year,
+    this.artistId,
+    this.genre,
+    this.songCount = 0,
+    this.duration = 0,
+    this.starred = false,
   });
 
   final String id;
@@ -70,6 +82,11 @@ class Album {
   final String artist;
   final String? coverArt;
   final int? year;
+  final String? artistId;
+  final String? genre;
+  final int songCount;
+  final int duration;
+  bool starred;
 
   factory Album.fromJson(Map<String, dynamic> j) => Album(
         id: '${j['id']}',
@@ -77,6 +94,11 @@ class Album {
         artist: (j['artist'] ?? '') as String,
         coverArt: j['coverArt'] as String?,
         year: (j['year'] as num?)?.toInt(),
+        artistId: j['artistId'] as String?,
+        genre: j['genre'] as String?,
+        songCount: (j['songCount'] as num?)?.toInt() ?? 0,
+        duration: (j['duration'] as num?)?.toInt() ?? 0,
+        starred: j['starred'] != null,
       );
 }
 

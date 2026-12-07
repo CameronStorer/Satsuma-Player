@@ -70,13 +70,25 @@ class Subsonic {
 
   List<Song> _songs(Object? list) => [for (final s in (list as List? ?? const [])) Song.fromJson(s as Map<String, dynamic>)];
 
-  Future<List<Album>> albums(String type, {int size = 30}) async {
-    final r = await call('getAlbumList2', {'type': type, 'size': '$size'});
+  Future<List<Album>> albums(String type, {int size = 30, int offset = 0, Map<String, String> extra = const {}}) async {
+    final r = await call('getAlbumList2', {'type': type, 'size': '$size', 'offset': '$offset', ...extra});
     return [for (final a in (r['albumList2']?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)];
   }
 
   Future<List<Song>> albumSongs(String id) async =>
       _songs((await call('getAlbum', {'id': id}))['album']?['song']);
+
+  /// Every song, a page at a time (an empty search3 query lists the whole library on Navidrome).
+  Future<List<Song>> allSongs({int offset = 0, int size = 500}) async =>
+      _songs((await call('search3', {'query': '', 'songCount': '$size', 'songOffset': '$offset', 'albumCount': '0', 'artistCount': '0'}))['searchResult3']?['song']);
+
+  Future<List<({String name, int songs})>> genres() async {
+    final r = await call('getGenres');
+    return [
+      for (final g in (r['genres']?['genre'] as List? ?? const []))
+        (name: '${(g as Map)['value']}', songs: (g['songCount'] as num?)?.toInt() ?? 0),
+    ]..sort((a, b) => b.songs - a.songs);
+  }
 
   Future<Song?> song(String id) async {
     final s = (await call('getSong', {'id': id}))['song'];

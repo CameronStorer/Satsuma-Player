@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/app_state.dart';
 import 'core/media_controls.dart';
-import 'ui/library.dart';
 import 'ui/pages.dart';
-import 'ui/player_ui.dart';
+import 'ui/shell.dart';
+import 'ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,7 +59,8 @@ class _SatsumaAppState extends State<SatsumaApp> {
   Widget build(BuildContext context) => MaterialApp(
         title: 'Satsuma Player',
         scaffoldMessengerKey: _messenger,
-        theme: ThemeData(colorSchemeSeed: Colors.orange, brightness: Brightness.dark),
+        theme: satsumaTheme(),
+        debugShowCheckedModeBanner: false,
         home: ListenableBuilder(
           listenable: widget.app,
           builder: (context, _) => widget.app.subsonic == null ? LoginPage(app: widget.app) : Shell(app: widget.app),
@@ -67,34 +68,3 @@ class _SatsumaAppState extends State<SatsumaApp> {
       );
 }
 
-class Shell extends StatefulWidget {
-  const Shell({super.key, required this.app});
-  final AppState app;
-  @override
-  State<Shell> createState() => _ShellState();
-}
-
-class _ShellState extends State<Shell> {
-  int _tab = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final pages = [HomePage(app: widget.app), LibraryPage(app: widget.app), SearchPage(app: widget.app), SettingsPage(app: widget.app)];
-    return Scaffold(
-      body: SafeArea(child: IndexedStack(index: _tab, children: pages)),
-      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
-        MiniPlayer(app: widget.app),
-        NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: (i) => setState(() => _tab = i),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.library_music), label: 'Library'),
-            NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
-            NavigationDestination(icon: Icon(Icons.settings), label: 'Settings'),
-          ],
-        ),
-      ]),
-    );
-  }
-}

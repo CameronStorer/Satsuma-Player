@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -17,6 +18,9 @@ class PlayerEngine extends ChangeNotifier {
       // Next track starts with no gap; mpv fetches it before the current one ends.
       native.setProperty('gapless-audio', 'yes');
       native.setProperty('prefetch-playlist', 'yes');
+      // Testing on machines without sound: SATSUMA_AO=null plays to nowhere.
+      final ao = Platform.environment['SATSUMA_AO'];
+      if (ao != null) native.setProperty('ao', ao);
     }
     setReplayGain(replayGain);
     _subs = [
@@ -275,6 +279,9 @@ class PlayerEngine extends ChangeNotifier {
       await native.setProperty('replaygain', mode == 'off' ? 'no' : mode);
     }
   }
+
+  /// Something about the current song changed outside the engine (rating, favorite).
+  void touch() => notifyListeners();
 
   void setVolume(double v) {
     volume = v;

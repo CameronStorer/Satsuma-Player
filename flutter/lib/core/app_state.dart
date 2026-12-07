@@ -29,6 +29,10 @@ class AppState extends ChangeNotifier {
   DeviceSync? sync;
   void Function(String message)? onMessage;
 
+  /// Bumped when playlists change, so lists showing them reload.
+  final library = ValueNotifier(0);
+  void libraryChanged() => library.value++;
+
   String get hubUrl => _prefs.getString('hubUrl') ?? '';
   String get hubToken => _prefs.getString('hubToken') ?? '';
   bool get liveSync => _prefs.getBool('liveSync') ?? true;
@@ -103,7 +107,7 @@ class AppState extends ChangeNotifier {
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);
       engine?.maxBitRate = _bitRate;
-    });
+    }, onError: (_) {}); // no network service (some Linux setups): treat as Wi-Fi
     sync = DeviceSync(engine: engine!, hub: hub!, subsonic: client, deviceId: deviceId, deviceName: deviceName)
       ..enabled = liveSync
       ..onMessage = (m) => onMessage?.call(m);

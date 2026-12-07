@@ -97,27 +97,41 @@ class NowPlayingPage extends StatelessWidget {
               title: Text('Queue (${engine.queue.length})'),
               trailing: TextButton(onPressed: engine.clearUpcoming, child: const Text('Clear upcoming')),
             ),
-            Expanded(
-              child: ReorderableListView.builder(
-                itemCount: engine.queue.length,
-                onReorderItem: engine.move,
-                itemBuilder: (context, i) {
-                  final q = engine.queue[i];
-                  return ListTile(
-                    key: ValueKey('$i-${q.id}'),
-                    dense: true,
-                    selected: i == engine.index,
-                    title: Text(q.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(q.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    onTap: () => engine.jump(i),
-                    trailing: i == engine.index
-                        ? const Icon(Icons.graphic_eq)
-                        : IconButton(tooltip: 'Remove', icon: const Icon(Icons.close), onPressed: () => engine.removeAt(i)),
-                  );
-                },
-              ),
-            ),
+            Expanded(child: QueueList(app: app)),
           ]);
+        },
+      ),
+    );
+  }
+}
+
+/// The queue: drag to reorder, x to remove, tap to jump.
+class QueueList extends StatelessWidget {
+  const QueueList({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final engine = app.engine!;
+    return ListenableBuilder(
+      listenable: engine,
+      builder: (context, _) => ReorderableListView.builder(
+        itemCount: engine.queue.length,
+        onReorderItem: engine.move,
+        itemBuilder: (context, i) {
+          final q = engine.queue[i];
+          return ListTile(
+            key: ValueKey('$i-${q.id}'),
+            dense: true,
+            selected: i == engine.index,
+            leading: Cover(app, q.coverArt, size: 40),
+            title: Text(q.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(q.artist, maxLines: 1, overflow: TextOverflow.ellipsis),
+            onTap: () => engine.jump(i),
+            trailing: i == engine.index
+                ? const Icon(Icons.graphic_eq)
+                : IconButton(tooltip: 'Remove', icon: const Icon(Icons.close, size: 16), onPressed: () => engine.removeAt(i)),
+          );
         },
       ),
     );
