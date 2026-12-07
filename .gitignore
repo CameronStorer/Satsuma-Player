@@ -2,12 +2,10 @@ node_modules
 dist
 out
 .DS_Store
-.eslintcache
 *.log*
 release
 .idea
 .scratch
-tsconfig.*.tsbuildinfo
 # Personal settings (service address etc.)
 .env.local
 
@@ -16,11 +14,10 @@ tsconfig.*.tsbuildinfo
 .claude/*.local.*
 CLAUDE.local.md
 
-# Android release signing (local only)
-mobile/keystore.properties
-mobile/keystore-play.properties
+# Signing keys (local only)
 *.jks
 *.keystore
+key.properties
 
 # Python
 __pycache__/

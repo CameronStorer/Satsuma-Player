@@ -1,7 +1,35 @@
 ## General guidelines
 
 - Never use the em dash "—". Use plain dash "-" instead.
-- On an explicit commit request: `git add` the changes, run `pnpm lint:staged` (in `desktop/`), then commit. It lints only staged TS/TSX/CSS/SCSS via eslint+stylelint and auto-fixes; typecheck runs in CI (`test.yml`), not locally. Do not stage or run it outside a commit request.
+- Before committing Dart changes, run `flutter analyze` in `flutter/` (CI runs it too).
+
+## Satsuma Player
+
+One Flutter app for Android, Windows, Linux and macOS, plus the Satsuma server.
+The Electron (Feishin-based) and Android (Tempus-based) apps up to 1.2 live on the
+`archive/electron-android` branch.
+
+Layout:
+
+- `flutter/`: the app. `lib/core/` is the logic with no widgets (Subsonic client, playback engine,
+  hub client, device sync, app state); `lib/ui/` is the screens. Keep logic out of widgets.
+- `server/`: Satsuma server (Python, `server/yt-download/server.py`). YouTube/SoundCloud downloads
+  via yt-dlp, playlist ratings/pins (`/prefs`, because Navidrome cannot store them), and the hub
+  (`hub.py`): devices, shared settings, play history, daily mixes.
+- `docs/`: roadmap (`docs/finsuma/backlog.md`), release notes, agent docs.
+
+Rules:
+
+- User-facing text says "Satsuma Player" (the server is "Satsuma server"). "Finsuma" stays as the
+  internal code name (app IDs `com.finsuma.*`, storage keys, the `/finsuma` server path).
+  Don't rename those: installed apps and servers depend on them.
+- The desktop layout (sidebar, player bar, song tables) follows the 1.2 desktop app; the phone
+  layout follows the 1.2 Android app. Colors and sizes are in `flutter/lib/ui/theme.dart`.
+- Playback goes through `PlayerEngine` (`lib/core/player.dart`); mpv's playlist is the source of
+  truth for the queue.
+- Builds: `.github/workflows/flutter-preview.yml` builds the APK and Windows zip on each push that
+  touches `flutter/` and publishes them to the `satsuma-flutter-preview` pre-release.
+- Testing on Linux without sound: run the app with `SATSUMA_AO=null`.
 
 ## Agent skills
 
@@ -17,26 +45,6 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 Single-context: root `CONTEXT.md` + `docs/adr/`. See `docs/agents/domain.md`.
 
-### Architecture
-
-Process boundaries (main / preload / renderer / remote / web, `window.api`, import rules): read `docs/agents/architecture.md` when crossing processes or builds.
-
-### API
-
-Server library data layer (controller, query keys, normalize): read `docs/agents/api.md` when adding or changing fetches, mutations, or backend mapping. Upstream OpenAPI links inside that doc — fetch only as a last resort when in-repo types/controllers are insufficient.
-
-### Mantine
-
-Wrapped UI lives under `/@/shared/components` and `/@/shared/hooks`. Read `docs/agents/mantine.md` only when debugging those wrappers or adding a new wrapped component/hook.
-
-### Frontend
-
-Renderer UI (imports, composition, CSS Modules, theme, i18n/icons/toasts/modals, Zustand): read `docs/agents/frontend.md` when writing or changing frontend UI, styles, or client state.
-
-### Logging
-
-App logging (renderer `logger` / main `log`): read `docs/agents/logging.md` when adding or changing diagnosable code paths — failures, fallbacks, engine/connection lifecycle.
-
 ### Commits
 
 Conventional Commits + allowed scopes: read `docs/agents/commits.md` when writing a commit message. Enforced by commitlint in CI.
@@ -44,26 +52,3 @@ Conventional Commits + allowed scopes: read `docs/agents/commits.md` when writin
 ## Working mode
 
 Ponytail (lazy senior / YAGNI ladder) on coding tasks. See the `ponytail` skill.
-
-## Satsuma Player
-
-Layout: `desktop/` (Electron app, its package.json and configs; run pnpm there), `mobile/` (Android),
-`server/` (Python), `docs/`. Paths in `docs/agents/` are relative to `desktop/`.
-
-This repo is Satsuma Player (called Finsuma up to 1.2), built on Feishin. Upstream guidance above still
-applies to the desktop app. User-facing text says "Satsuma Player" (the server is "Satsuma server");
-"Finsuma" stays as the internal code name (packages, storage keys, `/finsuma` server path, `Finsuma:`
-marker comments). Don't rename those: installed apps and servers depend on them.
-Releases are tagged `satsuma-vX.Y.Z` (`.github/workflows/release.yml`).
-
-- `server/`: Satsuma server (Python, `server/yt-download/server.py`). YouTube/SoundCloud downloads
-  via yt-dlp, plus playlist ratings/pins (`/prefs`) because Navidrome cannot store them.
-  The hub (`server/yt-download/hub.py`) keeps devices, shared settings and play history per user. The
-  renderer talks to it through `desktop/src/renderer/features/youtube/api/youtube-api.ts`.
-- `mobile/`: Android app, a `git subtree` of Tempus (Kotlin/Java). Follow `mobile/AGENTS.md`
-  there. The source package is `com.cameronstorer.finsuma` and the app IDs are `com.finsuma.android` (+ `.degoogled`), renamed from the upstream Tempus names, so upstream subtree pulls need their package renamed.
-- Finsuma-only desktop code (all under `desktop/`): `src/renderer/features/youtube/`, `src/renderer/features/hub/` (device sync,
-  continue from another device, shared settings, home rows from the server's play history), playlist cover and prefs code in
-  `src/renderer/features/playlists/` (`utils/gradient-cover.ts`, `utils/playlist-cover-jobs.ts`,
-  `utils/playlist-prefs.ts`). Changes to upstream files are marked with a `Finsuma:` comment.
-- Personal settings (service address) go in `desktop/.env.local`, never in code.
