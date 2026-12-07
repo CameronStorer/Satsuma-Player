@@ -37,7 +37,9 @@ class _LoginPageState extends State<LoginPage> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(24), children: [
-              Text('Satsuma Player', style: Theme.of(context).textTheme.headlineMedium),
+              Center(child: Image.asset('assets/icon.png', width: 96, height: 96)),
+              const SizedBox(height: 8),
+              Text('Satsuma Player', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 16),
               TextField(controller: _server, decoration: const InputDecoration(labelText: 'Navidrome address')),
               TextField(controller: _user, decoration: const InputDecoration(labelText: 'Username')),
