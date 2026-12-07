@@ -8,10 +8,11 @@ import 'widgets.dart';
 /// The song table from the desktop app: #, title (cover, title, artist), length, album, genre,
 /// year, favorite. Narrow screens keep #, title, length and favorite.
 class TrackTable extends StatelessWidget {
-  const TrackTable({super.key, required this.app, required this.songs, this.header, this.showAlbum = true, this.trackNumbers = false});
+  const TrackTable({super.key, required this.app, required this.songs, this.header, this.footer, this.showAlbum = true, this.trackNumbers = false});
   final AppState app;
   final List<Song> songs;
   final Widget? header;
+  final Widget? footer;
   final bool showAlbum;
 
   /// Album pages number by track and leave out covers, like the desktop album view.
@@ -33,6 +34,7 @@ class TrackTable extends StatelessWidget {
               SliverToBoxAdapter(
                 child: Padding(padding: const EdgeInsets.all(32), child: Center(child: Text('No songs here yet', style: mutedText(context, size: 14)))),
               ),
+            if (footer != null) SliverToBoxAdapter(child: footer),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ]),
         );

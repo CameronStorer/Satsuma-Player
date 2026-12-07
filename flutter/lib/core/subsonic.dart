@@ -144,6 +144,25 @@ class Subsonic {
     return [for (final a in (r['artist']?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)];
   }
 
+  /// Biography, picture and similar artists (Navidrome gets these from Last.fm/Spotify when set up).
+  Future<({String bio, String? image, List<Artist> similar})> artistInfo(String id) async {
+    final r = (await call('getArtistInfo2', {'id': id, 'count': '12'}))['artistInfo2'] as Map<String, dynamic>? ?? const {};
+    final bio = '${r['biography'] ?? ''}'.replaceAll(RegExp(r'<[^>]*>'), '').trim();
+    return (
+      bio: bio,
+      image: (r['largeImageUrl'] ?? r['mediumImageUrl']) as String?,
+      similar: [for (final a in (r['similarArtist'] as List? ?? const [])) Artist.fromJson(a as Map<String, dynamic>)],
+    );
+  }
+
+  /// The artist's most played songs (Last.fm); falls back to their songs in the library.
+  Future<List<Song>> topSongs(String id, String name) async {
+    final top = _songs((await call('getTopSongs', {'artist': name, 'count': '10'}))['topSongs']?['song']);
+    if (top.isNotEmpty) return top;
+    final r = (await call('search3', {'query': name, 'songCount': '50', 'albumCount': '0', 'artistCount': '0'}))['searchResult3'];
+    return _songs(r?['song']).where((s) => s.artistId == id).take(10).toList();
+  }
+
   Future<List<Song>> starredSongs() async => _songs((await call('getStarred2'))['starred2']?['song']);
 
   Future<void> star(String id, bool on) => call(on ? 'star' : 'unstar', {'id': id});

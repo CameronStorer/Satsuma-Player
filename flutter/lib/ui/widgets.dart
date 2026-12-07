@@ -179,7 +179,7 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
     case 'playlist':
       await addToPlaylistDialog(context, app, [s]);
     case 'album':
-      nav.open(albumEntry(app, Album(id: s.albumId!, name: s.album, artist: s.artist, coverArt: s.coverArt)));
+      nav.open(albumEntry(app, Album(id: s.albumId!, name: s.album, artist: s.artist, artistId: s.artistId, coverArt: s.coverArt, year: s.year)));
     case 'artist':
       nav.open(artistEntry(app, s.artistId!, s.artist));
   }

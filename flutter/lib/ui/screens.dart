@@ -235,12 +235,16 @@ class _Featured extends StatelessWidget {
 
 /// Cover, label, big title, a detail line and the play pills: the top of album and playlist pages.
 class DetailHeader extends StatelessWidget {
-  const DetailHeader({super.key, required this.app, required this.cover, this.playlist, required this.label, required this.title, required this.songs, this.meta = const [], this.trailing = const []});
+  const DetailHeader({super.key, required this.app, required this.cover, this.playlist, this.image, this.round = false, required this.label, required this.title, required this.songs, this.meta = const [], this.trailing = const []});
   final AppState app;
   final String? cover;
 
   /// Set on playlist pages, so a generated cover shows instead of [cover].
   final Playlist? playlist;
+
+  /// Artist pages: a picture URL (from Last.fm etc.) shown round.
+  final String? image;
+  final bool round;
   final String label;
   final String title;
   final List<Song> songs;
@@ -254,7 +258,15 @@ class DetailHeader extends StatelessWidget {
         child: LayoutBuilder(builder: (context, box) {
           final small = box.maxWidth < 560;
           final size = small ? 140.0 : 224.0;
-          final art = playlist != null ? PlaylistCover(app, playlist!, size: size, radius: 6) : Cover(app, cover, size: size, radius: 6);
+          final radius = round ? size / 2 : 6.0;
+          final art = playlist != null
+              ? PlaylistCover(app, playlist!, size: size, radius: radius)
+              : image != null
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(radius),
+                      child: Image.network(image!, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, _, _) => Cover(app, cover, size: size, radius: radius)),
+                    )
+                  : Cover(app, cover, size: size, radius: radius);
           final info = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
             Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: small ? 30 : 44, fontWeight: FontWeight.w800, height: 1.15)),
@@ -543,16 +555,79 @@ class AlbumGrid extends StatelessWidget {
       ]);
 }
 
+/// Artist page as in 1.2: picture and name, top songs, albums, similar artists, biography.
 class ArtistScreen extends StatelessWidget {
   const ArtistScreen({super.key, required this.app, required this.id, required this.name});
   final AppState app;
   final String id;
   final String name;
 
+  Future<(List<Album>, List<Song>, ({String bio, String? image, List<Artist> similar}))> _load() async {
+    final s = app.subsonic!;
+    final none = (bio: '', image: null, similar: const <Artist>[]);
+    return (
+      s.artistAlbums(id),
+      s.topSongs(id, name).catchError((_) => <Song>[]),
+      s.artistInfo(id).catchError((_) => none),
+    ).wait;
+  }
+
   @override
-  Widget build(BuildContext context) => Loader<List<Album>>(
-        load: () => app.subsonic!.artistAlbums(id),
-        builder: (context, albums, _) => AlbumGrid(app: app, title: name, albums: albums),
+  Widget build(BuildContext context) => Loader(
+        load: _load,
+        builder: (context, r, _) {
+          final (albums, top, info) = r;
+          final nav = NavScope.of(context);
+          final pad = const EdgeInsets.symmetric(horizontal: 32);
+          return TrackTable(
+            app: app,
+            songs: top,
+            header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              DetailHeader(
+                app: app,
+                cover: albums.firstOrNull?.coverArt,
+                image: info.image,
+                round: true,
+                label: 'ARTIST',
+                title: name,
+                songs: top,
+                meta: [Text('${count(albums.length, 'album')} • ${count(albums.fold(0, (t, a) => t + a.songCount), 'song')}', style: const TextStyle(fontSize: 14))],
+              ),
+              if (top.isNotEmpty) Padding(padding: pad.copyWith(top: 8), child: const Text('Top songs', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
+            ]),
+            footer: Padding(
+              padding: pad.copyWith(top: 24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                CarouselRow(title: 'Albums', children: [for (final a in albums) AlbumCard(app: app, album: a, onTap: () => nav.open(albumEntry(app, a)))]),
+                if (info.similar.isNotEmpty)
+                  CarouselRow(
+                    title: 'Similar artists',
+                    height: 200,
+                    children: [
+                      for (final a in info.similar)
+                        InkWell(
+                          onTap: () => nav.open(artistEntry(app, a.id, a.name)),
+                          child: SizedBox(
+                            width: 140,
+                            child: Column(children: [
+                              Cover(app, a.coverArt, size: 140, radius: 70),
+                              const SizedBox(height: 8),
+                              Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ]),
+                          ),
+                        ),
+                    ],
+                  ),
+                if (info.bio.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('About $name', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Text(info.bio, style: mutedText(context, size: 14).copyWith(height: 1.5)),
+                ],
+              ]),
+            ),
+          );
+        },
       );
 }
 
