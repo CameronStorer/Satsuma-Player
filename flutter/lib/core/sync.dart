@@ -119,7 +119,7 @@ class DeviceSync {
     final wanted = ids.sublist(from, (d.index + 200).clamp(from, ids.length));
     final songs = <Song>[];
     for (var i = 0; i < wanted.length; i += 10) {
-      final batch = await Future.wait(wanted.skip(i).take(10).map((id) => subsonic.song(id).catchError((_) => null)));
+      final batch = await Future.wait(wanted.skip(i).take(10).map((id) => subsonic.song(id).then<Song?>((s) => s, onError: (_) => null)));
       songs.addAll(batch.whereType<Song>());
     }
     if (songs.isEmpty) return false;

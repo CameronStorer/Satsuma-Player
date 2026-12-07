@@ -61,6 +61,16 @@ class Song {
         if (coverArt != null) 'coverArt': coverArt,
         'duration': duration,
       };
+
+  /// Everything [Song.fromJson] reads back, for the offline index.
+  Map<String, dynamic> toJson() => {
+        ...toHub(),
+        if (genre != null) 'genre': genre,
+        if (year != null) 'year': year,
+        if (track != null) 'track': track,
+        if (starred) 'starred': true,
+        if (rating > 0) 'userRating': rating,
+      };
 }
 
 class Album {

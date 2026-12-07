@@ -1,9 +1,11 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'nav.dart';
+import 'shell.dart' show section;
 import 'theme.dart';
 import 'track_table.dart';
 import 'widgets.dart';
@@ -102,6 +104,7 @@ class _HomeScreenState extends State<HomeScreen> {
       FutureBuilder(
         future: _featured,
         builder: (context, snap) {
+          if (snap.hasError) return _OfflineNotice(app: app);
           final a = snap.data?.firstOrNull;
           if (a == null) return const SizedBox(height: 248);
           return _Featured(app: app, album: a, onTap: () => nav.open(albumEntry(app, a)));
@@ -311,6 +314,7 @@ class AlbumScreen extends StatelessWidget {
                 ),
               ],
               trailing: [
+                OfflineButton(app: app, songs: songs),
                 StatefulBuilder(
                   builder: (context, set) => IconButton(
                     icon: Icon(album.starred ? Icons.favorite : Icons.favorite_border, color: album.starred ? SatsumaColors.primary : null),
@@ -352,6 +356,7 @@ class PlaylistScreen extends StatelessWidget {
             songs: songs,
             meta: [Text('${count(songs.length, 'track')} • ${fmtLength(songs.fold(0, (t, s) => t + s.duration))}', style: const TextStyle(fontSize: 14))],
             trailing: [
+              OfflineButton(app: app, songs: songs),
               IconButton(
                 tooltip: 'Edit cover',
                 icon: const Icon(Icons.palette_outlined),
@@ -667,4 +672,90 @@ class SearchScreen extends StatelessWidget {
           );
         },
       );
+}
+
+/// Songs saved on this device; plays without a connection.
+class OfflineScreen extends StatelessWidget {
+  const OfflineScreen({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = app.offline!;
+    return ListenableBuilder(
+      listenable: o,
+      builder: (context, _) {
+        final songs = o.songs.values.toList().reversed.toList(); // newest first
+        return TrackTable(
+          app: app,
+          songs: songs,
+          header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            PageTitle('Offline', count: songs.length, trailing: [
+              if (songs.isNotEmpty)
+                TextButton(
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        title: const Text('Remove all downloads?'),
+                        content: Text('Frees ${fmtBytes(o.bytes)} on this device. The songs stay on your server.'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+                          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove all')),
+                        ],
+                      ),
+                    );
+                    if (ok == true) await o.remove(o.songs.keys);
+                  },
+                  child: const Text('Remove all'),
+                ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(32, 0, 32, 16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  songs.isEmpty
+                      ? 'Use the download button on an album or playlist, or Download in a song\'s menu, to play it without a connection.'
+                      : '${fmtBytes(o.bytes)} on this device${o.pending.isEmpty ? '' : ' • saving ${o.pending.length} more'}',
+                  style: mutedText(context, size: 14),
+                ),
+                if (songs.isNotEmpty) ...[const SizedBox(height: 16), PlayPills(app: app, songs: songs)],
+              ]),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+/// Home when the music server can't be reached: point at the songs saved on this device.
+class _OfflineNotice extends StatelessWidget {
+  const _OfflineNotice({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = app.offline?.songs.length ?? 0;
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(6)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("Can't reach your music server", style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Text(
+          saved == 0 ? 'Check your connection. Songs you download play even without one.' : 'You can still play the ${count(saved, 'song')} saved on this device.',
+          style: mutedText(context, size: 14),
+        ),
+        if (saved > 0) ...[
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: () => NavScope.of(context).root(section(app, 'offline')),
+            icon: const Icon(Icons.offline_pin_outlined),
+            label: const Text('Open offline songs'),
+          ),
+        ],
+      ]),
+    );
+  }
 }

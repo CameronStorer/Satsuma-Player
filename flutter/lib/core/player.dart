@@ -7,12 +7,13 @@ import 'package:media_kit/media_kit.dart';
 
 import 'hub.dart';
 import 'models.dart' show Song;
+import 'offline.dart';
 import 'subsonic.dart';
 
 /// Playback on libmpv (media_kit): one queue, gapless by default, scrobbles to Navidrome and
 /// the hub, Auto DJ, and smooth fades between Auto DJ songs.
 class PlayerEngine extends ChangeNotifier {
-  PlayerEngine({required this.subsonic, required this.hub, required this.deviceId}) {
+  PlayerEngine({required this.subsonic, required this.hub, required this.deviceId, this.offline}) {
     final native = mpv.platform;
     if (native is NativePlayer) {
       // Next track starts with no gap; mpv fetches it before the current one ends.
@@ -39,6 +40,9 @@ class PlayerEngine extends ChangeNotifier {
 
   final Subsonic subsonic;
   final Hub hub;
+
+  /// Saved songs play from their file instead of streaming.
+  final OfflineStore? offline;
   final String deviceId;
   final Player mpv = Player(configuration: const PlayerConfiguration(title: 'Satsuma Player'));
   late final List<StreamSubscription> _subs;
@@ -90,7 +94,7 @@ class PlayerEngine extends ChangeNotifier {
 
   Media _media(Song s) {
     _known[s.id] = s;
-    return Media(subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
+    return Media(offline?.fileFor(s.id) ?? subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
   }
 
   List<Media> get _medias => mpv.state.playlist.medias;
@@ -207,7 +211,7 @@ class PlayerEngine extends ChangeNotifier {
     _userJump = false;
     _nowPlaying = song.id;
     _scrobbled = null;
-    if (scrobbling) subsonic.scrobble(song.id, submission: false).catchError((_) {});
+    if (scrobbling) subsonic.scrobble(song.id, submission: false).then((_) {}, onError: (_) {});
     if (!natural) _stopCrossfade();
     _maybeAutoDj();
     notifyListeners();
@@ -221,7 +225,7 @@ class PlayerEngine extends ChangeNotifier {
     // Counts as a listen at half the song or 4 minutes, like Last.fm.
     if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total / 2 || pos.inSeconds >= 240)) {
       _scrobbled = song.id;
-      if (scrobbling) subsonic.scrobble(song.id, submission: true).catchError((_) {});
+      if (scrobbling) subsonic.scrobble(song.id, submission: true).then((_) {}, onError: (_) {});
       hub.addPlay(song, deviceId);
     }
     _crossfadeTick(pos, total);

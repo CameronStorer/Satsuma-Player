@@ -4,10 +4,12 @@ import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'hub.dart';
 import 'lyrics.dart';
+import 'offline.dart';
 import 'player.dart';
 import 'subsonic.dart';
 import 'sync.dart';
@@ -18,6 +20,7 @@ class AppState extends ChangeNotifier {
 
   static Future<AppState> load() async {
     final state = AppState(await SharedPreferences.getInstance());
+    state._supportDir = (await getApplicationSupportDirectory()).path;
     state._restore();
     return state;
   }
@@ -27,6 +30,8 @@ class AppState extends ChangeNotifier {
   Hub? hub;
   PlayerEngine? engine;
   LyricsService? lyrics;
+  OfflineStore? offline;
+  String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
 
@@ -152,7 +157,8 @@ class AppState extends ChangeNotifier {
     subsonic = client;
     hub = Hub(client, base: hubUrl, token: hubToken);
     lyrics = LyricsService(client);
-    engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId)..maxBitRate = _bitRate;
+    offline = OfflineStore(_supportDir, client)..load();
+    engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);

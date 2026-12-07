@@ -27,14 +27,17 @@ class Cover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final saved = app.offline?.coverFile(id);
     final url = app.subsonic?.coverUrl(id, size: (size * 2).clamp(64, 600).round());
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
         dimension: size,
-        child: url == null
-            ? _placeholder()
-            : Image.network(url, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder()),
+        child: saved != null
+            ? Image.file(saved, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: (size * 2).round())
+            : url == null
+                ? _placeholder()
+                : Image.network(url, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder()),
       ),
     );
   }
@@ -145,6 +148,8 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       PopupMenuItem(value: 'queue', height: h, child: const Text('Add to queue')),
       PopupMenuItem(value: 'playlist', height: h, child: const Text('Add to playlist...')),
       PopupMenuItem(value: 'star', height: h, child: Text(s.starred ? 'Remove from favorites' : 'Add to favorites')),
+      if (app.offline != null)
+        PopupMenuItem(value: 'offline', height: h, child: Text(app.offline!.has(s.id) ? 'Remove download' : 'Download')),
       if (s.albumId != null) PopupMenuItem(value: 'album', height: h, child: const Text('Go to album')),
       if (s.artistId != null) PopupMenuItem(value: 'artist', height: h, child: const Text('Go to artist')),
       PopupMenuItem(
@@ -178,6 +183,9 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       await app.subsonic!.star(s.id, s.starred);
     case 'playlist':
       await addToPlaylistDialog(context, app, [s]);
+    case 'offline':
+      final o = app.offline!;
+      o.has(s.id) ? await o.remove([s.id]) : o.download([s]);
     case 'album':
       nav.open(albumEntry(app, Album(id: s.albumId!, name: s.album, artist: s.artist, artistId: s.artistId, coverArt: s.coverArt, year: s.year)));
     case 'artist':
@@ -419,3 +427,41 @@ Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) a
   await app.hub!.setPlaylistPref(p);
   app.libraryChanged();
 }
+
+/// Save a list of songs on this device, or remove them again once all are saved.
+class OfflineButton extends StatelessWidget {
+  const OfflineButton({super.key, required this.app, required this.songs});
+  final AppState app;
+  final List<Song> songs;
+
+  @override
+  Widget build(BuildContext context) {
+    final o = app.offline;
+    if (o == null || songs.isEmpty) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: o,
+      builder: (context, _) {
+        final saved = songs.where((s) => o.has(s.id)).length;
+        final busy = songs.any((s) => o.isPending(s.id));
+        if (busy) {
+          return Tooltip(
+            message: 'Saving $saved of ${songs.length}',
+            child: SizedBox.square(dimension: 40, child: Padding(padding: const EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2.5, value: saved / songs.length))),
+          );
+        }
+        final all = saved == songs.length;
+        return IconButton(
+          tooltip: all ? 'Remove download' : 'Download to play offline',
+          icon: Icon(all ? Icons.download_done : Icons.download_outlined, color: all ? SatsumaColors.primary : null),
+          onPressed: () => all ? o.remove(songs.map((s) => s.id)) : o.download(songs),
+        );
+      },
+    );
+  }
+}
+
+String fmtBytes(int b) => b >= 1 << 30
+    ? '${(b / (1 << 30)).toStringAsFixed(1)} GB'
+    : b >= 1 << 20
+        ? '${(b / (1 << 20)).toStringAsFixed(0)} MB'
+        : '${(b / 1024).toStringAsFixed(0)} KB';
