@@ -52,29 +52,33 @@ class _SidebarState extends State<Sidebar> {
   ];
 
 
+  // 1.2's collapsed sidebar (80 px): the menu, each item as an icon over a small label, then the
+  // playlists as covers. All of it scrolls together.
   Widget _rail(AppState app, AppNav nav) => ColoredBox(
         color: SatsumaColors.backgroundAlt,
         child: ListenableBuilder(
           listenable: Listenable.merge([nav, app]),
-          builder: (context, _) => Padding(
-            padding: const EdgeInsets.fromLTRB(8, 15, 8, 0),
+          builder: (context, _) => SingleChildScrollView(
             child: Column(children: [
               AppMenu(app: app, nav: nav, collapsed: true, onCollapse: widget.onCollapse),
-              const SizedBox(height: 16),
               for (final (id, label, icon, activeIcon) in [..._items, ...sidebarExtraItems.where((e) => app.get<String>('sidebarExtra').split(',').contains(e.$1))])
-                Tooltip(
-                  message: label,
-                  preferBelow: false,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(5),
-                    onTap: () => nav.root(section(app, id)),
-                    child: SizedBox(
-                      height: 44,
-                      width: double.infinity,
-                      child: Icon(nav.current.id == id ? activeIcon : icon, size: 20, color: nav.current.id == id ? SatsumaColors.primary : SatsumaColors.foreground),
-                    ),
-                  ),
+                _RailItem(icon: nav.current.id == id ? activeIcon : icon, label: label, active: nav.current.id == id, onTap: () => nav.root(section(app, id))),
+              if (app.get<bool>('sidebarPlaylists')) ...[
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Divider(height: 1, color: Color(0xFF1A1A1A))),
+                Clickable(
+                  onTap: () => nav.root(section(app, 'playlists')),
+                  child: Text('Playlists', style: mutedText(context, size: 12).copyWith(fontWeight: FontWeight.w600)),
                 ),
+                const SizedBox(height: 4),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  _HeaderIcon(icon: _playlistsOpen ? LucideIcons.chevronUp : LucideIcons.chevronDown, tooltip: _playlistsOpen ? 'Collapse' : 'Expand', onTap: () => setState(() => _playlistsOpen = !_playlistsOpen)),
+                  const SizedBox(width: 10),
+                  _HeaderIcon(icon: LucideIcons.plus, tooltip: 'Create playlist', onTap: () => createPlaylistDialog(context, app)),
+                ]),
+                const SizedBox(height: 8),
+                if (_playlistsOpen) SidebarPlaylists(app: app, nav: nav, covers: true),
+                const SizedBox(height: 8),
+              ],
             ]),
           ),
         ),
@@ -208,9 +212,41 @@ class AppMenu extends StatelessWidget {
         item(LucideIcons.info, 'Version $version', () => showAboutDialog(context: context, applicationName: 'Satsuma Player', applicationVersion: version)),
         if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) item(LucideIcons.x, 'Quit', () => DesktopIntegration.instance == null ? exit(0) : DesktopIntegration.instance!.quit()),
       ],
-      builder: (context, c, _) => SidebarButton(icon: LucideIcons.menu, tooltip: 'Menu', onTap: () => c.isOpen ? c.close() : c.open()),
+      builder: (context, c, _) => collapsed
+          ? _RailItem(icon: LucideIcons.menu, label: 'Menu', iconSize: 30, onTap: () => c.isOpen ? c.close() : c.open())
+          : SidebarButton(icon: LucideIcons.menu, tooltip: 'Menu', onTap: () => c.isOpen ? c.close() : c.open()),
     );
   }
+}
+
+/// One collapsed sidebar item: icon over a 12 px label, an orange bar on the left when active.
+class _RailItem extends StatelessWidget {
+  const _RailItem({required this.icon, required this.label, required this.onTap, this.active = false, this.iconSize = 25});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool active;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 5),
+            child: Column(children: [
+              Icon(icon, size: iconSize, color: active ? SatsumaColors.primary : SatsumaColors.muted),
+              const SizedBox(height: 2),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? SatsumaColors.foreground : SatsumaColors.muted)),
+            ]),
+          ),
+          if (active) const Positioned(left: 3, top: 8, bottom: 8, child: SizedBox(width: 2, child: ColoredBox(color: SatsumaColors.primary))),
+        ]),
+      );
 }
 
 class _Header extends StatelessWidget {
@@ -279,11 +315,68 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// The sidebar's playlists: 48 px cover, name, song count and length.
+/// The sidebar's playlists: 48 px cover, name, song count and length. With [covers] (the
+/// collapsed rail) only the covers, in a column that scrolls with the rail. Songs dragged from a
+/// table drop onto a playlist to add them.
 class SidebarPlaylists extends StatelessWidget {
-  const SidebarPlaylists({super.key, required this.app, required this.nav});
+  const SidebarPlaylists({super.key, required this.app, required this.nav, this.covers = false});
   final AppState app;
   final AppNav nav;
+  final bool covers;
+
+  Widget _cover(BuildContext context, Playlist p, bool active, bool over) => Tooltip(
+        message: p.name,
+        preferBelow: false,
+        child: InkWell(
+          onTap: () => nav.open(playlistEntry(app, p)),
+          onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: active || over ? SatsumaColors.primary : Colors.transparent, width: 2)),
+                child: PlaylistCover(app, p, size: 44),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _row(BuildContext context, Playlist p, bool active, bool over) => InkWell(
+        onTap: () => nav.open(playlistEntry(app, p)),
+        onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: over ? SatsumaColors.primary : Colors.transparent)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Row(children: [
+            PlaylistCover(app, p, size: 48),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  if (p.pinned) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(LucideIcons.pin, size: 12, color: SatsumaColors.primary)),
+                  Flexible(
+                    child: Text(p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: active ? _NavItem._active : SatsumaColors.foreground)),
+                  ),
+                ]),
+                const SizedBox(height: 4),
+                Row(children: [
+                  const Icon(LucideIcons.music, size: 13, color: SatsumaColors.muted),
+                  Text('  ${p.songCount}', style: mutedText(context)),
+                  const SizedBox(width: 12),
+                  const Icon(LucideIcons.clock3, size: 13, color: SatsumaColors.muted),
+                  Text('  ${fmtLength(p.duration)}', style: mutedText(context)),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
@@ -293,45 +386,17 @@ class SidebarPlaylists extends StatelessWidget {
           future: loadPlaylists(app),
           builder: (context, snap) {
             final items = snap.data ?? const <Playlist>[];
-            return ListView.builder(
-              itemCount: items.length,
-              itemBuilder: (context, i) {
-                final p = items[i];
-                final active = nav.current.id == 'playlist:${p.id}';
-                return InkWell(
-                  onTap: () => nav.open(playlistEntry(app, p)),
-                  borderRadius: BorderRadius.circular(5),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    child: Row(children: [
-                      PlaylistCover(app, p, size: 48),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            if (p.pinned) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(LucideIcons.pin, size: 12, color: SatsumaColors.primary)),
-                            Flexible(
-                              child: Text(p.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: active ? _NavItem._active : SatsumaColors.foreground)),
-                            ),
-                          ]),
-                          const SizedBox(height: 4),
-                          Row(children: [
-                            const Icon(LucideIcons.music, size: 13, color: SatsumaColors.muted),
-                            Text('  ${p.songCount}', style: mutedText(context)),
-                            const SizedBox(width: 12),
-                            const Icon(LucideIcons.clock3, size: 13, color: SatsumaColors.muted),
-                            Text('  ${fmtLength(p.duration)}', style: mutedText(context)),
-                          ]),
-                        ]),
-                      ),
-                    ]),
-                  ),
-                );
-              },
-            );
+            Widget item(BuildContext context, int i) {
+              final p = items[i];
+              final active = nav.current.id == 'playlist:${p.id}';
+              return SongDropTarget(
+                onDrop: (songs) => addToPlaylist(context, app, p, songs),
+                builder: (context, over) => covers ? _cover(context, p, active, over) : _row(context, p, active, over),
+              );
+            }
+
+            if (covers) return Column(children: [for (var i = 0; i < items.length; i++) item(context, i)]);
+            return ListView.builder(itemCount: items.length, itemBuilder: item);
           },
         ),
       );

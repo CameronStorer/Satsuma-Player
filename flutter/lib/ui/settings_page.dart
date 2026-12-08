@@ -24,6 +24,12 @@ class SettingsPage extends StatefulWidget {
 
 typedef _Row = ({String title, String description, Widget control});
 
+/// A settings section and who it is for: 'all' (both apps), 'desktop' or 'mobile'. Each app lists
+/// the shared sections first, then its own; desktop-only layout settings never reach the phone.
+typedef _Section = (String title, String scope, List<_Row> rows);
+
+final _desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
 class _SettingsPageState extends State<SettingsPage> {
   int _tab = 0;
   String _query = '';
@@ -122,17 +128,20 @@ class _SettingsPageState extends State<SettingsPage> {
     if (ok == true) await app.setHub(url.text, token.text);
   }
 
-  List<(String, List<_Row>)> _general() => [
+  List<_Section> _general() => [
         (
           'Application',
+          'desktop',
           [
             (title: 'Home featured carousel', description: 'Controls whether to show the large featured carousel on the home page', control: _switch('homeCarousel')),
-            if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
-              (title: 'Close to tray', description: 'Closing the window keeps the music playing; quit from the tray icon', control: _switch('closeToTray')),
+            (title: 'Close to tray', description: 'Closing the window keeps the music playing; quit from the tray icon', control: _switch('closeToTray')),
+            (title: 'Playerbar fullscreen toggle', description: 'Allows clicking the album art on the player bar to open the full screen player', control: _switch('playerBarFullscreen')),
+            (title: 'Volume wheel step', description: 'The amount of volume to change when scrolling the mouse wheel on the volume slider', control: _number('volumeWheelStep', min: 1, max: 20)),
           ],
         ),
         (
           'Satsuma',
+          'all',
           [
             (title: 'Your devices', description: 'Music follows you: the last device you play on has it, and the others pause', control: _switch('liveSync', value: app.liveSync, onChanged: app.setLiveSync)),
             (
@@ -149,14 +158,17 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         (
           'External links',
+          'all',
           [(title: 'Show external links', description: 'Enables showing external links (Last.fm, MusicBrainz, Qobuz, Spotify) on artist/album pages', control: _switch('externalLinks'))],
         ),
         (
           'Controls',
+          'all',
           [(title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100))],
         ),
         (
           'Sidebar',
+          'desktop',
           [
             (title: 'Sidebar playlist list', description: 'Show or hide the playlist list in the sidebar', control: _switch('sidebarPlaylists')),
             (title: 'Sidebar configuration', description: 'Select the extra pages that appear in the sidebar', control: ToolTextButton(label: 'Edit', onTap: _editSidebar)),
@@ -164,6 +176,7 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         (
           'Scrobble',
+          'all',
           [
             (title: 'Scrobble', description: 'Scrobble plays to your media server', control: _switch('scrobble')),
             (title: 'Minimum scrobble duration (percentage)', description: 'The minimum percentage of the song that must be played before it is scrobbled', control: _number('scrobblePercent', min: 0, max: 90, unit: '%')),
@@ -172,9 +185,10 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ];
 
-  List<(String, List<_Row>)> _playback() => [
+  List<_Section> _playback() => [
         (
           'Audio',
+          'all',
           [
             (title: 'Audio player', description: 'Select the audio player to use for playback', control: _select<String>('mpv', const {'mpv': 'MPV'}, (_) {})),
             (
@@ -187,13 +201,24 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         (
           'Transcoding',
+          'all',
           [
-            (title: 'Quality on Wi-Fi', description: 'Stream at this bitrate on Wi-Fi and wired networks', control: _quality(app.wifiBitRate, (v) => app.setBitRate(wifi: v))),
+            _desktop
+                ? (title: 'Streaming quality', description: 'Stream at this bitrate (Original: no transcoding)', control: _quality(app.wifiBitRate, (v) => app.setBitRate(wifi: v)))
+                : (title: 'Quality on Wi-Fi', description: 'Stream at this bitrate on Wi-Fi and wired networks', control: _quality(app.wifiBitRate, (v) => app.setBitRate(wifi: v))),
+          ],
+        ),
+        (
+          'Mobile data',
+          'mobile',
+          [
             (title: 'Quality on mobile data', description: 'Stream at this bitrate on mobile data', control: _quality(app.mobileBitRate, (v) => app.setBitRate(mobile: v))),
+            (title: 'Download on Wi-Fi only', description: 'Hold offline downloads until you are on Wi-Fi', control: _switch('downloadWifiOnly')),
           ],
         ),
         (
           'Auto DJ',
+          'all',
           [
             (title: 'Enable', description: 'Keep the music going when the queue runs out', control: _switch('autoDj')),
             (
@@ -219,9 +244,10 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ];
 
-  List<(String, List<_Row>)> _hotkeys() => [
+  List<_Section> _hotkeys() => [
         (
           'Application hotkeys',
+          'desktop',
           [
             for (final (label, keys, _, _) in appHotkeys(app, NavScope.of(context), (_) {}))
               (
@@ -240,13 +266,15 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ];
 
-  List<(String, List<_Row>)> _advanced() => [
+  List<_Section> _advanced() => [
         (
           'Update',
+          'all',
           [(title: 'Version', description: 'Satsuma Player 1.3.0 preview. New builds are published to the satsuma-flutter-preview release', control: const SizedBox())],
         ),
         (
           'Cache',
+          'all',
           [
             (
               title: 'Clear Satsuma Player cache',
@@ -270,10 +298,15 @@ class _SettingsPageState extends State<SettingsPage> {
         listenable: app,
         builder: (context, _) {
           final q = _query.toLowerCase();
+          final tabs = [('General', _general), ('Playback', _playback), if (_desktop) ('Hotkeys', _hotkeys), ('Advanced', _advanced)];
+          final tab = _tab.clamp(0, tabs.length - 1);
+          final mine = _desktop ? 'desktop' : 'mobile';
+          final all = tabs[tab].$2().where((s) => s.$2 == 'all' || s.$2 == mine).toList()
+            ..sort((a, b) => (a.$2 == 'all' ? 0 : 1).compareTo(b.$2 == 'all' ? 0 : 1)); // shared first
           final sections = [
-            for (final (title, rows) in [_general, _playback, _hotkeys, _advanced][_tab]())
-              (title, [for (final r in rows) if (q.isEmpty || '${r.title} ${r.description}'.toLowerCase().contains(q)) r]),
-          ].where((s) => s.$2.isNotEmpty);
+            for (final (title, scope, rows) in all)
+              (title, scope, [for (final r in rows) if (q.isEmpty || '${r.title} ${r.description}'.toLowerCase().contains(q)) r]),
+          ].where((s) => s.$3.isNotEmpty);
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(
               height: 60,
@@ -299,12 +332,12 @@ class _SettingsPageState extends State<SettingsPage> {
             Container(
               decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2A2A2A), width: 2))),
               child: Row(children: [
-                for (final (i, label) in const ['General', 'Playback', 'Hotkeys', 'Advanced'].indexed)
+                for (final (i, (label, _)) in tabs.indexed)
                   InkWell(
                     onTap: () => setState(() => _tab = i),
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _tab == i ? SatsumaColors.primary : Colors.transparent, width: 2))),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tab == i ? SatsumaColors.primary : Colors.transparent, width: 2))),
                       transform: Matrix4.translationValues(0, 2, 0),
                       child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
                     ),
@@ -313,8 +346,15 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             Expanded(
               child: ListView(padding: const EdgeInsets.fromLTRB(8, 16, 8, 32), children: [
-                for (final (title, rows) in sections) ...[
-                  Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                for (final (title, scope, rows) in sections) ...[
+                  Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                    const SizedBox(width: 10),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Text(switch (scope) { 'all' => 'Desktop and phone', 'desktop' => 'This computer', _ => 'This phone' }, style: const TextStyle(fontSize: 12, color: SatsumaColors.muted)),
+                    ),
+                  ]),
                   const SizedBox(height: 12),
                   for (final r in rows)
                     Padding(

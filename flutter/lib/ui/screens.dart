@@ -10,6 +10,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import 'dominant_color.dart';
 import 'artist_page.dart';
+import 'library_pages.dart' show cachedLoad;
 import 'nav.dart';
 import 'shell.dart' show section;
 import 'theme.dart';
@@ -314,13 +315,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
 /// A top-to-bottom fade into the page background, drawn in bands (a plain LinearGradient over a
 /// tall box renders cut off on some Linux GPUs).
 class FadePainter extends CustomPainter {
-  FadePainter(this.color);
+  FadePainter(this.color, {this.fade = 400});
   final Color color;
+  final double fade;
 
   @override
   void paint(Canvas canvas, Size size) {
     const bands = 64;
-    final h = min(size.height, 400) / bands; // 1.2 fades out over 400 px
+    final h = min(size.height, fade) / bands; // 1.2's headers fade out over 400 px
     for (var i = 0; i < bands; i++) {
       canvas.drawRect(Rect.fromLTWH(0, i * h, size.width, h + 1), Paint()..color = Color.lerp(color, SatsumaColors.background, (i + 0.5) / bands)!);
     }
@@ -395,7 +397,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 }
 
 /// Playlists with Satsuma ratings and pins, pinned first, then by rating, then by name.
-Future<List<Playlist>> loadPlaylists(AppState app) async {
+/// The playlists with their Satsuma prefs, loaded once per library change (the sidebar, home and
+/// Playlists page all ask on every rebuild).
+Future<List<Playlist>> loadPlaylists(AppState app, {bool refresh = false}) => cachedLoad(app, 'playlists', () => _fetchPlaylists(app), refresh: refresh);
+
+Future<List<Playlist>> _fetchPlaylists(AppState app) async {
   final results = await Future.wait([app.subsonic!.playlists(), app.hub!.playlistPrefs()]);
   final list = results[0] as List<Playlist>;
   final prefs = results[1] as Map<String, dynamic>;

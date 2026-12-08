@@ -35,7 +35,7 @@ class Hub {
       if (res.statusCode != 200) throw Exception('hub $path: HTTP ${res.statusCode}');
       return jsonDecode(utf8.decode(res.bodyBytes));
     } catch (_) {
-      _quietUntil = DateTime.now().add(const Duration(minutes: 5));
+      _quietUntil = DateTime.now().add(const Duration(seconds: 30)); // server away: back off briefly
       return null;
     }
   }

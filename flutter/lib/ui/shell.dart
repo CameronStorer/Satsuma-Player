@@ -31,8 +31,9 @@ class _ShellState extends State<Shell> {
   late final AppNav nav = AppNav(section(widget.app, 'home'));
   String? _panel; // 'queue' or 'lyrics' beside the content
   bool _collapsed = false;
+  bool _fullScreen = false;
 
-  void _toggle(String p) => setState(() => _panel = _panel == p ? null : p);
+  void _toggle(String p) => setState(() => p == 'fullscreen' ? _fullScreen = !_fullScreen : _panel = _panel == p ? null : p);
 
   @override
   void dispose() {
@@ -49,32 +50,38 @@ class _ShellState extends State<Shell> {
           listenable: nav,
           builder: (context, _) => KeyedSubtree(key: GlobalObjectKey(nav.current), child: nav.current.build(context)),
         );
-        if (box.maxWidth < 900) return _MobileShell(app: widget.app, nav: nav, content: content);
+        // Windows, Linux and macOS keep the sidebar at any width (narrow windows get the rail).
+        if (!isDesktop && box.maxWidth < 900) return _MobileShell(app: widget.app, nav: nav, content: content);
+        final collapsed = _collapsed || box.maxWidth < 800;
         return CallbackShortcuts(
           bindings: {for (final (_, _, keys, action) in appHotkeys(widget.app, nav, _toggle, palette: () => showCommandPalette(context, widget.app, nav))) keys: action},
           child: Focus(
             autofocus: true,
             child: Scaffold(
+              floatingActionButtonLocation: const _ContinueCardLocation(),
+              floatingActionButton: ContinueCard(app: widget.app),
               body: Column(
                 children: [
                   Expanded(
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: _collapsed ? 64 : (box.maxWidth >= 1100 ? 400 : 300),
-                          child: Sidebar(app: widget.app, nav: nav, collapsed: _collapsed, onCollapse: () => setState(() => _collapsed = !_collapsed)),
-                        ),
-                        const VerticalDivider(width: 1, color: SatsumaColors.surface),
-                        Expanded(child: content),
-                        if (_panel != null) ...[
-                          const VerticalDivider(width: 1),
-                          SizedBox(
-                            width: 360,
-                            child: _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app),
+                    child: _fullScreen
+                        ? FullScreenPlayer(app: widget.app, onClose: () => setState(() => _fullScreen = false))
+                        : Row(
+                            children: [
+                              SizedBox(
+                                width: collapsed ? 80 : (box.maxWidth >= 1100 ? 400 : 300),
+                                child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
+                              ),
+                              const VerticalDivider(width: 1, color: SatsumaColors.surface),
+                              Expanded(child: content),
+                              if (_panel != null) ...[
+                                const VerticalDivider(width: 1),
+                                SizedBox(
+                                  width: 360,
+                                  child: _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app),
+                                ),
+                              ],
+                            ],
                           ),
-                        ],
-                      ],
-                    ),
                   ),
                   PlayerBar(app: widget.app, panel: _panel, onPanel: _toggle),
                 ],
@@ -126,7 +133,16 @@ class QueuePanel extends StatelessWidget {
             trailing: TextButton(onPressed: engine.clearUpcoming, child: const Text('Clear upcoming')),
           ),
           const Divider(),
-          Expanded(child: QueueList(app: app)),
+          // Songs dragged from a table go to the end of the queue.
+          Expanded(
+            child: SongDropTarget(
+              onDrop: engine.append,
+              builder: (context, over) => Container(
+                decoration: BoxDecoration(border: Border.all(color: over ? SatsumaColors.primary : Colors.transparent)),
+                child: QueueList(app: app),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -160,6 +176,7 @@ class _MobileShell extends StatelessWidget {
           if (!didPop) nav.back();
         },
         child: Scaffold(
+          floatingActionButton: ContinueCard(app: app),
           appBar: nav.canBack ? AppBar(leading: BackButton(onPressed: nav.back)) : null,
           body: SafeArea(bottom: false, child: content),
           bottomNavigationBar: Column(
@@ -206,4 +223,12 @@ class _LibraryMenu extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The continue card sits bottom right, just above the 90 px player bar (1.2: right 1.5rem, bottom 7rem).
+class _ContinueCardLocation extends FloatingActionButtonLocation {
+  const _ContinueCardLocation();
+  @override
+  Offset getOffset(ScaffoldPrelayoutGeometry g) =>
+      Offset(g.scaffoldSize.width - g.floatingActionButtonSize.width - 24, g.scaffoldSize.height - g.floatingActionButtonSize.height - 112);
 }

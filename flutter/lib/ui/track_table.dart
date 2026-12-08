@@ -1,11 +1,14 @@
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import 'nav.dart';
+import 'screens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -216,6 +219,7 @@ class _TrackTableState extends State<TrackTable> {
                       subtitle: songs[i].artist,
                       onTap: () => widget.app.engine!.setQueue(songs, i),
                       onPlay: (how) => playSongs(widget.app, [songs[i]], how),
+                      onMenu: (at) => showSongMenu(context, widget.app, songs[i], at),
                     ),
                   );
                 }),
@@ -567,6 +571,39 @@ List<Widget> _cells(Set<String> columns,
   ];
 }
 
+/// 1.2's row selection: a click selects, Ctrl toggles, Shift extends; one table at a time.
+class SongSelection extends ChangeNotifier {
+  List<Song>? _songs;
+  Set<int> _rows = {};
+  int? _anchor;
+
+  bool has(List<Song> list, int i) => identical(_songs, list) && _rows.contains(i);
+
+  void click(List<Song> list, int i) {
+    final keys = HardwareKeyboard.instance;
+    if (!identical(_songs, list)) {
+      _songs = list;
+      _rows = {};
+      _anchor = null;
+    }
+    if (keys.isShiftPressed && _anchor != null) {
+      _rows = {for (var j = min(_anchor!, i); j <= max(_anchor!, i); j++) j};
+    } else if (keys.isControlPressed || keys.isMetaPressed) {
+      _rows.contains(i) ? _rows.remove(i) : _rows.add(i);
+      _anchor = i;
+    } else {
+      _rows = {i};
+      _anchor = i;
+    }
+    notifyListeners();
+  }
+
+  /// What a drag from row [i] carries: the selection if the row is in it, else that row.
+  List<Song> songsFor(List<Song> list, int i) => has(list, i) ? [for (final j in _rows.toList()..sort()) list[j]] : [list[i]];
+}
+
+final songSelection = SongSelection();
+
 class TrackRow extends StatefulWidget {
   const TrackRow({
     super.key,
@@ -579,7 +616,15 @@ class TrackRow extends StatefulWidget {
     this.editIndex,
     this.onRemove,
     this.hPad = 0,
+    this.transparent = false,
+    this.onPlay,
   });
+
+  /// No row background (the full screen player draws rows over its tint).
+  final bool transparent;
+
+  /// Replaces playing the table from this row (the queue jumps instead).
+  final VoidCallback? onPlay;
   final double hPad;
   final AppState app;
   final List<Song> songs;
@@ -598,31 +643,60 @@ class TrackRow extends StatefulWidget {
 
 class _TrackRowState extends State<TrackRow> {
   bool _hover = false;
+  DateTime _lastClick = DateTime(0);
 
-  void _play() => widget.app.engine!.setQueue(widget.songs, widget.index);
+  void _play() => widget.onPlay != null ? widget.onPlay!() : widget.app.engine!.setQueue(widget.songs, widget.index);
+
+  // Desktop: a click selects, a second click within 400 ms plays (1.2's double click). Counted by
+  // hand: a double-tap recognizer would hold every click in the row (heart, stars) for 300 ms.
+  void _click() {
+    final now = DateTime.now();
+    if (now.difference(_lastClick) < const Duration(milliseconds: 400)) {
+      _lastClick = DateTime(0);
+      _play();
+    } else {
+      _lastClick = now;
+      songSelection.click(widget.songs, widget.index);
+    }
+  }
+
+  Widget _link(String text, TextStyle style, VoidCallback? onTap) => Align(
+        alignment: Alignment.centerLeft,
+        child: Clickable(onTap: onTap, child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+      );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: songSelection, builder: (context, _) => _build(context));
+
+  Widget _build(BuildContext context) {
     final s = widget.songs[widget.index];
     final playingThis = widget.app.engine!.current?.id == s.id;
     final titleColor = playingThis ? SatsumaColors.primary : SatsumaColors.foreground;
-    final desktop = widget.wide;
+    final desktop = isDesktop || widget.wide;
+    final editing = widget.editIndex != null;
+    final selected = songSelection.has(widget.songs, widget.index);
     final muted = mutedText(context, size: 14);
+    final nav = NavScope.of(context);
     final number = widget.cover ? widget.index + 1 : (s.track ?? widget.index + 1);
-    return MouseRegion(
+    final row = MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        // Desktop plays on double click like 1.2; phones on a tap.
-        onDoubleTap: desktop && widget.editIndex == null ? _play : null,
-        onTap: desktop || widget.editIndex != null ? null : _play,
+        // Desktop selects on click and plays on double click like 1.2; phones play on a tap.
+        onTap: editing ? null : (desktop ? _click : _play),
         onSecondaryTapDown: (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
-        onLongPressStart: widget.editIndex != null ? null : (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
+        onLongPressStart: editing || desktop ? null : (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
         child: Container(
           height: widget.cover ? 66 : 40,
           margin: EdgeInsets.symmetric(horizontal: widget.hPad),
-          color: _hover || playingThis ? SatsumaColors.hover : SatsumaColors.background,
+          color: widget.transparent
+              ? (selected || _hover ? const Color(0x14FFFFFF) : Colors.transparent)
+              : selected
+                  ? const Color(0xFF1F1F1F)
+                  : _hover || playingThis
+                      ? SatsumaColors.hover
+                      : SatsumaColors.background,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(children: [
             SizedBox(
@@ -656,8 +730,8 @@ class _TrackRowState extends State<TrackRow> {
             ..._cells(
               widget.columns,
               duration: Center(child: Text(fmtTime(Duration(seconds: s.duration)), style: muted)),
-              artist: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
-              album: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+              artist: _link(s.artist, muted, s.artistId == null ? null : () => nav.open(artistEntry(widget.app, s.artistId!, s.artist))),
+              album: _link(s.album, muted, s.albumId == null ? null : () => nav.open(albumEntry(widget.app, Album(id: s.albumId!, name: s.album, artist: s.artist, artistId: s.artistId, coverArt: s.coverArt, year: s.year)))),
               genre: Text(s.genre ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
               year: Text(s.year == null ? '' : '${s.year}', style: muted),
               rating: Stars(
@@ -687,6 +761,15 @@ class _TrackRowState extends State<TrackRow> {
           ]),
         ),
       ),
+    );
+    if (editing || !desktop) return row;
+    // Drag the row (or the selection) onto a sidebar playlist or the queue.
+    final songs = songSelection.songsFor(widget.songs, widget.index);
+    return Draggable<SongDrag>(
+      data: SongDrag(songs),
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      feedback: songDragFeedback(songs),
+      child: row,
     );
   }
 }

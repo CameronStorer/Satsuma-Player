@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Size;
 
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -22,6 +23,9 @@ class DesktopIntegration {
   static bool get supported => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
   Future<void> start() async {
+    // Small enough for a corner of the screen, big enough that the sidebar rail, a song list and
+    // the player bar all fit.
+    _window?.minimumSize = const Size(760, 520).toNative();
     // Closing the window hides it to the tray when that setting is on.
     _window?.addListener((event) {
       if (event is WindowCloseRequestedEvent && !_quitting && _tray != null && app.get<bool>('closeToTray')) {

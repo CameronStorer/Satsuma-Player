@@ -327,6 +327,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                   detail: a.year == null ? '' : '${a.year}',
                   onTap: () => NavScope.of(context).open(albumEntry(app, a)),
                   onPlay: (how) async => playSongs(app, await app.subsonic!.albumSongs(a.id), how),
+                  onMenu: (at) => showAlbumMenu(context, app, a, at),
                 );
               },
             );

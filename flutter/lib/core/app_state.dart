@@ -83,6 +83,17 @@ class AppState extends ChangeNotifier {
     'radioCount': 50,
     'scrobblePercent': 50,
     'scrobbleSeconds': 240,
+    // Playlists page (1.2's list settings).
+    'playlistGrid': false,
+    'playlistImage': true,
+    'playlistRatings': false,
+    'playlistSize': 'default',
+    'playlistPerRow': 0, // 0: as many as fit
+    'playlistPaged': false,
+    'playlistPerPage': 100,
+    'playerBarFullscreen': true,
+    'volumeWheelStep': 5,
+    'downloadWifiOnly': false,
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).
@@ -199,7 +210,9 @@ class AppState extends ChangeNotifier {
     subsonic = client;
     hub = Hub(client, base: hubUrl, token: hubToken);
     lyrics = LyricsService(client);
-    offline = OfflineStore(_supportDir, client)..load();
+    offline = OfflineStore(_supportDir, client)
+      ..canDownload = (() => !(_onMobile && get<bool>('downloadWifiOnly')))
+      ..load();
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     sleepTimer = SleepTimer(engine!);
@@ -207,6 +220,7 @@ class AppState extends ChangeNotifier {
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);
       engine?.maxBitRate = _bitRate;
+      offline?.resume();
     }, onError: (_) {}); // no network service (some Linux setups): treat as Wi-Fi
     sync = DeviceSync(engine: engine!, hub: hub!, subsonic: client, deviceId: deviceId, deviceName: deviceName)
       ..enabled = liveSync

@@ -50,7 +50,11 @@ class PlayerEngine extends ChangeNotifier {
   List<Song> queue = [];
   int index = 0;
   bool playing = false;
-  Duration position = Duration.zero;
+  /// Playback position. It changes many times a second, so it has its own notifier: listen to
+  /// [progress] (or [withProgress]) only where the position is shown.
+  final progress = ValueNotifier(Duration.zero);
+  Duration get position => progress.value;
+  Listenable get withProgress => Listenable.merge([this, progress]);
   Duration duration = Duration.zero;
 
   bool autoDj = false;
@@ -200,7 +204,7 @@ class PlayerEngine extends ChangeNotifier {
   Future<void> seek(Duration d) async {
     _stopCrossfade();
     await mpv.seek(d);
-    position = d;
+    progress.value = d;
     onStateChange?.call();
   }
 
@@ -246,7 +250,7 @@ class PlayerEngine extends ChangeNotifier {
   }
 
   void _onPosition(Duration pos) {
-    position = pos;
+    progress.value = pos;
     final song = current;
     final total = duration.inSeconds > 0 ? duration.inSeconds : (song?.duration ?? 0);
     // Counts as a listen at half the song or 4 minutes by default, like Last.fm.
@@ -256,7 +260,6 @@ class PlayerEngine extends ChangeNotifier {
       if (!privateMode) hub.addPlay(song, deviceId);
     }
     _crossfadeTick(pos, total);
-    notifyListeners();
   }
 
   /// The overlap to use now: the crossfade setting, or 4 s between Auto DJ songs with smooth

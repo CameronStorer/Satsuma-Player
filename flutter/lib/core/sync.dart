@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 
 import 'hub.dart';
 import 'models.dart';
@@ -18,8 +21,13 @@ class DeviceSync {
   final String deviceName;
   bool enabled = true;
 
-  /// Shown to the user, e.g. "Picked up from Pixel at 1:23".
+  /// Shown to the user, e.g. "Now playing on Pixel".
   void Function(String message)? onMessage;
+
+  /// 1.2's "Continue from Phone at 1:23" card: another device's newer session, until this
+  /// device plays or the card is dismissed.
+  final offer = ValueNotifier<({HubDevice device, double now})?>(null);
+  double? _dismissed;
 
   Timer? _heartbeat;
   Timer? _poll;
@@ -45,7 +53,10 @@ class DeviceSync {
   /// Engine changed: report it, and pressing play on a held session catches up with the other device.
   void onEngineChange() {
     report();
-    if (engine.playing && !_wasPlaying) _catchUp();
+    if (engine.playing && !_wasPlaying) {
+      offer.value = null;
+      _catchUp();
+    }
     _wasPlaying = engine.playing;
   }
 
@@ -93,17 +104,19 @@ class DeviceSync {
 
   /// Opened or focused while idle: load the newest session, paused.
   Future<void> pickup() async {
-    if (!enabled || _busy || engine.playing) return;
+    if (_busy || engine.playing) return;
     _busy = true;
     try {
       final r = await hub.resume(deviceId);
       final d = r?.device;
       if (r != null && d?.song != null && d!.id != deviceId && !engine.playing) {
-        if (await _hold(d, r.now)) onMessage?.call('Picked up from ${d.name} at ${_fmt(d.positionAt(r.now))}');
+        // Live sync loads it paused right away; the card offers to carry on from there.
+        if (enabled) await _hold(d, r.now);
+        if (d.updated != _dismissed && !engine.playing) offer.value = (device: d, now: r.now);
         return;
       }
       // Nothing newer elsewhere: on a fresh start, bring back this device's own last queue.
-      if (engine.queue.isNotEmpty) return;
+      if (!enabled || engine.queue.isNotEmpty) return;
       final all = await hub.devices();
       final me = all?.devices.where((x) => x.id == deviceId && x.song != null).firstOrNull;
       if (me != null && !engine.playing) await _hold(me, all!.now, own: true);
@@ -125,7 +138,9 @@ class DeviceSync {
     }
     if (songs.isEmpty) return false;
     final at = songs.indexWhere((s) => s.id == d.song!.id);
-    await engine.setQueue(songs, at < 0 ? 0 : at, at: Duration(milliseconds: ((own ? d.position : d.positionAt(now)) * 1000).round()), play: false);
+    // Never past the end: a playing device's position is extrapolated, and it may be on the next song already.
+    final secs = (own ? d.position : d.positionAt(now)).clamp(0, max(0, d.song!.duration - 1));
+    await engine.setQueue(songs, at < 0 ? 0 : at, at: Duration(milliseconds: (secs * 1000).round()), play: false);
     return true;
   }
 
@@ -143,5 +158,21 @@ class DeviceSync {
     }
   }
 
-  static String _fmt(double s) => '${s ~/ 60}:${(s % 60).floor().toString().padLeft(2, '0')}';
+  /// The card's Continue: load the other device's queue (if not held already) and play.
+  Future<void> accept() async {
+    final o = offer.value;
+    if (o == null) return;
+    offer.value = null;
+    if (engine.current?.id != o.device.song!.id) {
+      _followed = null;
+      await _hold(o.device, o.now);
+    }
+    await engine.play();
+  }
+
+  void dismiss() {
+    _dismissed = offer.value?.device.updated;
+    offer.value = null;
+  }
+
 }
