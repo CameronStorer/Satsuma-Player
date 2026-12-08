@@ -144,6 +144,9 @@ class ListFilters {
   Set<String> artists = {}, genres = {};
   bool artistsMulti = true, genresMulti = true;
 
+  /// Changes whenever any filter does.
+  String get signature => '$favorited|$rated|$compilation|$recent|${artists.join(',')}|${genres.join(',')}';
+
   bool get active => favorited != null || rated != null || compilation != null || recent || artists.isNotEmpty || genres.isNotEmpty;
 
   void reset() {
@@ -488,6 +491,20 @@ void showFilterDialog(BuildContext context, Widget Function(VoidCallback refresh
   ),
 );
 
+final _loads = <String, Future<Object?>>{};
+
+/// The big library lists (all tracks, all albums) load once per session, so leaving a page and
+/// coming back is instant; the page's refresh button loads them again.
+Future<T> cachedLoad<T>(AppState app, String key, Future<T> Function() load, {bool refresh = false}) {
+  final k = '${app.subsonic?.server}|${app.subsonic?.user}|${app.library.value}|$key';
+  if (refresh) _loads.remove(k);
+  final f = _loads.putIfAbsent(k, () => load().catchError((Object e) {
+        _loads.remove(k);
+        throw e;
+      }));
+  return f.then((v) => v as T);
+}
+
 /// Every song in the library (up to 5000), a page at a time.
 Future<List<Song>> loadAllSongs(AppState app) async {
   final all = <Song>[];
@@ -537,8 +554,11 @@ List<Song> filterSongs(List<Song> songs, ListFilters f, String query) {
 
 /// A song list page: Tracks, and Favorites in Tracks mode.
 class SongListPage extends StatefulWidget {
-  const SongListPage({super.key, required this.app, required this.title, required this.load, this.kind = 'tracks', this.subtitle, this.titleMenu, this.panelOpen = true});
+  const SongListPage({super.key, required this.app, required this.title, required this.load, this.kind = 'tracks', this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey});
   final AppState app;
+
+  /// Set to keep the loaded list for the session (see [cachedLoad]).
+  final String? cacheKey;
   final String title;
   final Future<List<Song>> Function() load;
   final String kind;
@@ -551,8 +571,17 @@ class SongListPage extends StatefulWidget {
 }
 
 class _SongListPageState extends State<SongListPage> {
-  late Future<List<Song>> _songs = widget.load();
+  late Future<List<Song>> _songs = _load();
   final _filters = ListFilters();
+
+  Future<List<Song>> _load({bool refresh = false}) =>
+      widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
+
+  // Filtering, sorting and facets over thousands of songs are redone only when their inputs
+  // change, not on every rebuild (window resizes rebuild every frame).
+  Object? _shownKey, _facetsKey;
+  List<Song> _shown = const [];
+  List<Facet> _artists = const [], _genres = const [];
   String _sort = 'title';
   bool _asc = true;
   String _query = '';
@@ -560,22 +589,32 @@ class _SongListPageState extends State<SongListPage> {
   late bool _panel = widget.panelOpen;
   int _seed = 0;
 
-  void _refresh() => setState(() => _songs = widget.load());
+  void _refresh() => setState(() => _songs = _load(refresh: true));
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Song>>(
     future: _songs,
     builder: (context, snap) {
       final all = snap.data ?? const <Song>[];
-      var shown = sortSongs(filterSongs(all, _filters, _query), _sort, _seed);
-      if (!_asc) shown = shown.reversed.toList();
+      final key = (identityHashCode(all), _filters.signature, _query, _sort, _asc, _seed);
+      if (key != _shownKey) {
+        _shownKey = key;
+        final list = sortSongs(filterSongs(all, _filters, _query), _sort, _seed);
+        _shown = _asc ? list : list.reversed.toList();
+      }
+      if (_facetsKey != identityHashCode(all)) {
+        _facetsKey = identityHashCode(all);
+        _artists = facets(all, (s) => s.artistId, (s) => s.artist, cover: (s) => 'ar-${s.artistId}');
+        _genres = facets(all, (s) => s.genre, (s) => s.genre!);
+      }
+      final shown = _shown;
       final columns = songColumns(widget.kind);
       Widget panel() => FilterPanel(
         app: widget.app,
         filters: _filters,
         noun: 'Song',
-        artists: facets(all, (s) => s.artistId, (s) => s.artist, cover: (s) => 'ar-${s.artistId}'),
-        genres: facets(all, (s) => s.genre, (s) => s.genre!),
+        artists: _artists,
+        genres: _genres,
         onChanged: () => setState(() {}),
         onClose: () => setState(() => _panel = false),
       );
@@ -632,7 +671,7 @@ class TracksScreen extends StatelessWidget {
   final AppState app;
 
   @override
-  Widget build(BuildContext context) => SongListPage(app: app, title: 'Tracks', load: () => loadAllSongs(app));
+  Widget build(BuildContext context) => SongListPage(app: app, title: 'Tracks', cacheKey: 'tracks', load: () => loadAllSongs(app));
 }
 
 /// Favorites: tracks or albums, picked from the dropdown next to the title.
@@ -715,8 +754,11 @@ List<Album> sortAlbums(List<Album> albums, String sort, int seed) {
 
 /// Albums in a grid (or table) with the 1.2 album filters.
 class AlbumListPage extends StatefulWidget {
-  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.subtitle, this.titleMenu, this.panelOpen = true});
+  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey});
   final AppState app;
+
+  /// Set to keep the loaded list for the session (see [cachedLoad]).
+  final String? cacheKey;
   final String title;
   final Future<List<Album>> Function() load;
   final String? subtitle;
@@ -728,7 +770,14 @@ class AlbumListPage extends StatefulWidget {
 }
 
 class _AlbumListPageState extends State<AlbumListPage> {
-  late Future<List<Album>> _albums = widget.load();
+  late Future<List<Album>> _albums = _load();
+
+  Future<List<Album>> _load({bool refresh = false}) =>
+      widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
+
+  Object? _shownKey, _facetsKey;
+  List<Album> _shown = const [];
+  List<Facet> _artists = const [], _genres = const [];
   final _filters = ListFilters();
   Set<String>? _recent;
   String _sort = 'name';
@@ -778,14 +827,24 @@ class _AlbumListPageState extends State<AlbumListPage> {
     future: _albums,
     builder: (context, snap) {
       final all = snap.data ?? const <Album>[];
-      final shown = _filter(all);
+      final key = (identityHashCode(all), _filters.signature, _recent?.length, _query, _sort, _asc, _seed);
+      if (key != _shownKey) {
+        _shownKey = key;
+        _shown = _filter(all);
+      }
+      if (_facetsKey != identityHashCode(all)) {
+        _facetsKey = identityHashCode(all);
+        _artists = facets(all, (a) => a.artistId, (a) => a.artist, cover: (a) => 'ar-${a.artistId}');
+        _genres = facets(all, (a) => a.genre, (a) => a.genre!);
+      }
+      final shown = _shown;
       Widget panel() => FilterPanel(
         app: widget.app,
         filters: _filters,
         noun: 'Album',
         albumFlags: true,
-        artists: facets(all, (a) => a.artistId, (a) => a.artist, cover: (a) => 'ar-${a.artistId}'),
-        genres: facets(all, (a) => a.genre, (a) => a.genre!),
+        artists: _artists,
+        genres: _genres,
         onChanged: _changed,
         onClose: () => setState(() => _panel = false),
       );
@@ -818,7 +877,7 @@ class _AlbumListPageState extends State<AlbumListPage> {
               onTap: () => ListPageFrame.roomForPanel(context) ? setState(() => _panel = !_panel) : showFilterDialog(context, (_) => panel()),
             ),
             const SizedBox(width: 10),
-            ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: () => setState(() => _albums = widget.load())),
+            ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: () => setState(() => _albums = _load(refresh: true))),
           ],
           right: [
             ToolIcon(icon: _table ? LucideIcons.table : LucideIcons.layoutGrid, tooltip: _table ? 'Table' : 'Grid', onTap: () => setState(() => _table = !_table)),
@@ -962,7 +1021,7 @@ class AlbumsScreen extends StatelessWidget {
   final AppState app;
 
   @override
-  Widget build(BuildContext context) => AlbumListPage(app: app, title: 'Albums', load: () => loadAllAlbums(app));
+  Widget build(BuildContext context) => AlbumListPage(app: app, title: 'Albums', cacheKey: 'albums', load: () => loadAllAlbums(app));
 }
 
 const playlistSorts = [('name', 'Name'), ('duration', 'Duration'), ('songs', 'Song count'), ('rating', 'Rating')];
