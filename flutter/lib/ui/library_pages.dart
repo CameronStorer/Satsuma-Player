@@ -497,15 +497,36 @@ void showFilterDialog(BuildContext context, Widget Function(VoidCallback refresh
 );
 
 final _loads = <String, Future<Object?>>{};
+final _loaded = <String, Object?>{};
+
+/// A rating or favorite saved elsewhere (player bar, menu): show it in the cached lists too.
+void _patchCached(String id, int? rating, bool? starred) {
+  for (final list in _loaded.values) {
+    if (list is! List) continue;
+    for (final item in list) {
+      if (item is Song && item.id == id) {
+        if (rating != null) item.rating = rating;
+        if (starred != null) item.starred = starred;
+      } else if (item is Album && item.id == id) {
+        if (rating != null) item.rating = rating;
+        if (starred != null) item.starred = starred;
+      }
+    }
+  }
+}
 
 /// The big library lists (all tracks, all albums) load once per session, so leaving a page and
 /// coming back is instant; the page's refresh button loads them again.
 Future<T> cachedLoad<T>(AppState app, String key, Future<T> Function() load, {bool refresh = false}) {
   final k = '${app.subsonic?.server}|${app.subsonic?.user}|${app.library.value}|$key';
+  app.onItemSaved ??= _patchCached;
   if (refresh) _loads.remove(k);
   final f = _loads.putIfAbsent(
     k,
-    () => load().catchError((Object e) {
+    () => load().then((v) {
+      _loaded[k] = v;
+      return v;
+    }).catchError((Object e) {
       _loads.remove(k);
       throw e;
     }),
@@ -1275,7 +1296,7 @@ class _PlaylistTable extends StatelessWidget {
                               rating: p.rating,
                               onRate: (r) {
                                 p.rating = r;
-                                app.hub!.setPlaylistPref(p).then((_) => app.libraryChanged());
+                                app.savePlaylistPref(p).then((_) => app.libraryChanged());
                               },
                             ),
                           ),

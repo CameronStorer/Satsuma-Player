@@ -743,8 +743,12 @@ class _TrackRowState extends State<TrackRow> {
                 rating: s.rating,
                 size: 13,
                 onRate: (r) {
+                  final old = s.rating;
                   setState(() => s.rating = r);
-                  widget.app.subsonic!.rate(s.id, r);
+                  widget.app.setRating(s.id, r, old).then((ok) {
+                    if (ok || !mounted) return;
+                    setState(() => s.rating = old);
+                  });
                 },
               ),
               favorite: (s.starred || _hover || !desktop)
@@ -752,7 +756,7 @@ class _TrackRowState extends State<TrackRow> {
                       borderRadius: BorderRadius.circular(4),
                       onTap: () async {
                         setState(() => s.starred = !s.starred);
-                        await widget.app.subsonic!.star(s.id, s.starred);
+                        if (!await widget.app.setStarred(s.id, s.starred) && mounted) setState(() => s.starred = !s.starred);
                       },
                       child: SizedBox(
                         height: 32,

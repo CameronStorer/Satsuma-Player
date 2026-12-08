@@ -28,9 +28,12 @@ class DesktopIntegration {
     _window?.minimumSize = const Size(760, 520).toNative();
     // Closing the window hides it to the tray when that setting is on.
     _window?.addListener((event) {
-      if (event is WindowCloseRequestedEvent && !_quitting && _tray != null && app.get<bool>('closeToTray')) {
-        event.request.cancel();
+      if (event is! WindowCloseRequestedEvent || _exiting) return;
+      event.request.cancel();
+      if (!_quitting && _tray != null && app.get<bool>('closeToTray')) {
         _window?.hide();
+      } else {
+        _exit();
       }
     });
 
@@ -91,5 +94,16 @@ class DesktopIntegration {
   void quit() {
     _quitting = true;
     _window?.close();
+  }
+
+  /// Closing for real: hide the window at once (so closing feels instant), stop playback and
+  /// save where it stopped, remove the tray icon (Windows leaves a ghost icon otherwise), exit.
+  bool _exiting = false;
+  Future<void> _exit() async {
+    _exiting = true;
+    _window?.hide();
+    _tray?.setVisible(false);
+    await app.shutdown().timeout(const Duration(seconds: 3), onTimeout: () {});
+    exit(0);
   }
 }

@@ -308,8 +308,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                   rating: album.rating,
                                   size: 16,
                                   onRate: (r) {
+                                    final old = album.rating;
                                     set(() => album.rating = r);
-                                    app.subsonic!.rate(album.id, r);
+                                    app.setRating(album.id, r, old).then((ok) => ok || !context.mounted ? null : set(() => album.rating = old));
                                   },
                                 ),
                               ),
@@ -321,7 +322,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                   icon: Icon(album.starred ? RemixIcons.heart_fill : LucideIcons.heart, color: album.starred ? SatsumaColors.primary : null),
                                   onPressed: () {
                                     set(() => album.starred = !album.starred);
-                                    app.subsonic!.star(album.id, album.starred);
+                                    app.setStarred(album.id, album.starred).then((ok) => ok || !context.mounted ? null : set(() => album.starred = !album.starred));
                                   },
                                 ),
                               ),

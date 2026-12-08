@@ -340,8 +340,12 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
           builder: (context, set) => Stars(
             rating: s.rating,
             onRate: (r) {
+              final old = s.rating;
               set(() => s.rating = r);
-              app.subsonic!.rate(s.id, r);
+              app.setRating(s.id, r, old).then((ok) {
+                if (!ok) s.rating = old;
+                onChanged?.call();
+              });
               onChanged?.call();
             },
           ),
@@ -360,7 +364,10 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
     case 'star':
       s.starred = !s.starred;
       onChanged?.call();
-      await app.subsonic!.star(s.id, s.starred);
+      if (!await app.setStarred(s.id, s.starred)) {
+        s.starred = !s.starred;
+        onChanged?.call();
+      }
     case 'playlist':
       await addToPlaylistDialog(context, app, picked);
     case 'delete':
@@ -723,7 +730,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       await playSongs(app, await load(), choice);
     case 'pin':
       p.pinned = !p.pinned;
-      await app.hub!.setPlaylistPref(p);
+      await app.savePlaylistPref(p);
       app.libraryChanged();
     case 'rate':
       final r = await showDialog<int>(
@@ -732,7 +739,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       );
       if (r != null) {
         p.rating = r;
-        await app.hub!.setPlaylistPref(p);
+        await app.savePlaylistPref(p);
         app.libraryChanged();
       }
     case 'cover':
@@ -819,7 +826,7 @@ Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) a
   if (result == 'upload') return uploadPlaylistImage(context, app, p);
   if (result == 'unupload') return removePlaylistImage(context, app, p);
   p.cover = result == 'save' ? {...spec, 'letters': letters.text.replaceAll(' ', '').toUpperCase()} : null;
-  await app.hub!.setPlaylistPref(p);
+  await app.savePlaylistPref(p);
   app.libraryChanged();
 }
 
@@ -925,7 +932,7 @@ Future<void> generateCoversDialog(BuildContext context, AppState app, List<Playl
   for (final p in playlists) {
     if (!picked.contains(p.id) || (!replace && p.cover != null)) continue;
     p.cover = style == 'gradient' ? randomGradient(initialsFor(p.name)) : null;
-    await app.hub!.setPlaylistPref(p);
+    await app.savePlaylistPref(p);
   }
   app.libraryChanged();
 }

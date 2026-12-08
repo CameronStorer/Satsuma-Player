@@ -140,8 +140,9 @@ class PlayerBar extends StatelessWidget {
                     child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       if (s != null)
                         Stars(rating: s.rating, size: 11, onRate: (r) {
+                          final old = s.rating;
                           s.rating = r;
-                          app.subsonic!.rate(s.id, r);
+                          app.setRating(s.id, r, old);
                           engine.touch();
                         }),
                       const SizedBox(width: 12),
@@ -165,7 +166,7 @@ class PlayerBar extends StatelessWidget {
                           ? null
                           : () {
                               s.starred = !s.starred;
-                              app.subsonic!.star(s.id, s.starred);
+                              app.setStarred(s.id, s.starred);
                               engine.touch();
                             },
                     ),

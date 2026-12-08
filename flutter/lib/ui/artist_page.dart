@@ -195,8 +195,9 @@ class _ArtistScreenState extends State<ArtistScreen> {
                     rating: _rating,
                     size: 16,
                     onRate: (r) {
+                      final old = _rating;
                       setState(() => _rating = r);
-                      app.subsonic!.rate(widget.id, r);
+                      app.setRating(widget.id, r, old).then((ok) => ok || !mounted ? null : setState(() => _rating = old));
                     },
                   ),
                   const SizedBox(width: 28),
@@ -206,7 +207,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                     icon: Icon(_starred ? RemixIcons.heart_fill : LucideIcons.heart, color: _starred ? SatsumaColors.primary : null),
                     onPressed: () {
                       setState(() => _starred = !_starred);
-                      app.subsonic!.star(widget.id, _starred);
+                      app.setStarred(widget.id, _starred).then((ok) => ok || !mounted ? null : setState(() => _starred = !_starred));
                     },
                   ),
                   const SizedBox(width: 16),

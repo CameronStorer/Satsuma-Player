@@ -308,7 +308,7 @@ Future<void> uploadPlaylistImage(BuildContext context, AppState app, Playlist p)
   if (await withNavidrome(context, app, (nd) => nd.uploadPlaylistImage(p.id, bytes))) {
     if (p.cover != null) {
       p.cover = null; // show the uploaded image, not the generated cover
-      await app.hub!.setPlaylistPref(p);
+      await app.savePlaylistPref(p);
     }
     app.libraryChanged();
   }

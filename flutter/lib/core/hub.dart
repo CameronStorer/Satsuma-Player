@@ -117,8 +117,12 @@ class Hub {
   Future<Map<String, dynamic>> playlistPrefs() async =>
       ((await _req('GET', '/prefs'))?['playlists'] as Map<String, dynamic>?) ?? const {};
 
-  Future<void> setPlaylistPref(Playlist p) =>
-      _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
+  /// Throws when the Satsuma server did not take it.
+  Future<void> setPlaylistPref(Playlist p) async {
+    _quietUntil = DateTime.fromMillisecondsSinceEpoch(0); // a user action: try now, even after a failure
+    final r = await _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
+    if (r == null) throw Exception('Satsuma server did not answer');
+  }
 
   /// Deletes song files from the music folder (Navidrome admins only; needs their Navidrome
   /// session). Returns the ids that were deleted. Throws with the server's reason.

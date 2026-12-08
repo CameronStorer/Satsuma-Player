@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
+import 'models.dart';
 import 'navidrome.dart';
 import 'offline.dart';
 import 'player.dart';
@@ -188,6 +189,60 @@ class AppState extends ChangeNotifier {
     if (server != null && user != null && token != null && salt != null) {
       _start(Subsonic(server: server, user: user, token: token, salt: salt), _prefs.getString('ndToken'));
     }
+  }
+
+  /// Saves a rating or favorite on the server: tries again once, then says so when it fails,
+  /// so a change is never lost without a word. True when saved.
+  Future<bool> _save(Future<void> Function() call, String what) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await call();
+        return true;
+      } catch (_) {
+        if (attempt < 2) await Future<void>.delayed(Duration(seconds: 1 + attempt * 2));
+      }
+    }
+    onMessage?.call('Could not save $what to the server. Check the connection and try again.');
+    return false;
+  }
+
+  /// Lets cached lists pick up a rating or favorite changed somewhere else.
+  void Function(String id, int? rating, bool? starred)? onItemSaved;
+
+  void _patch(String id, {int? rating, bool? starred}) {
+    for (final s in engine?.queue ?? const <Song>[]) {
+      if (s.id != id) continue;
+      if (rating != null) s.rating = rating;
+      if (starred != null) s.starred = starred;
+    }
+    onItemSaved?.call(id, rating, starred);
+    engine?.touch(); // repaint the player bar
+  }
+
+  /// Saves a rating; when it can't, every copy goes back to [previous]. True when saved.
+  Future<bool> setRating(String id, int rating, int previous) async {
+    _patch(id, rating: rating);
+    final ok = await _save(() => subsonic!.rate(id, rating), 'the rating');
+    if (!ok) _patch(id, rating: previous);
+    return ok;
+  }
+
+  Future<bool> setStarred(String id, bool on) async {
+    _patch(id, starred: on);
+    final ok = await _save(() => subsonic!.star(id, on), on ? 'the favorite' : 'removing the favorite');
+    if (!ok) _patch(id, starred: !on);
+    return ok;
+  }
+  Future<bool> savePlaylistPref(Playlist p) => _save(() => hub!.setPlaylistPref(p), 'the playlist change');
+
+  /// Before the app exits: tell the other devices where playback stopped, then stop the player.
+  Future<void> shutdown() async {
+    try {
+      await sync?.report(force: true).timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    sync?.stop();
+    engine?.dispose();
+    engine = null;
   }
 
   /// A fresh Navidrome session from the password (its own API needs one; Subsonic doesn't).
