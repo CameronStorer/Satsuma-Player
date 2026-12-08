@@ -150,9 +150,22 @@ class Subsonic {
     ];
   }
 
-  Future<List<Album>> artistAlbums(String id) async {
-    final r = await call('getArtist', {'id': id});
-    return [for (final a in (r['artist']?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)];
+  Future<List<Album>> artistAlbums(String id) async => (await artist(id)).albums;
+
+  /// An artist's albums, whether they are a favorite, and your rating.
+  Future<({List<Album> albums, bool starred, int rating})> artist(String id) async {
+    final a = (await call('getArtist', {'id': id}))['artist'] as Map<String, dynamic>? ?? const {};
+    return (
+      albums: [for (final al in (a['album'] as List? ?? const [])) Album.fromJson(al as Map<String, dynamic>)],
+      starred: a['starred'] != null,
+      rating: (a['userRating'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Every song by an artist, from their albums.
+  Future<List<Song>> artistSongs(String id) async {
+    final albums = await artistAlbums(id);
+    return [for (final l in await Future.wait(albums.map((a) => albumSongs(a.id)))) ...l];
   }
 
   /// Biography, picture and similar artists (Navidrome gets these from Last.fm/Spotify when set up).

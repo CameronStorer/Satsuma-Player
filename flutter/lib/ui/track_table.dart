@@ -502,6 +502,10 @@ class _FilterButton extends StatelessWidget {
 
 /// Column widths from the 1.2 table: # 24, then title / album / genre share the rest, duration
 /// 67, year 117, favorite 40, 16 px between columns.
+/// The song table's column header as a sliver, for pages that lay out their own scroll view.
+Widget songTableHeader({required Set<String> columns, bool covers = true, double hPad = 0}) =>
+    SliverPersistentHeader(delegate: _HeaderDelegate(columns: columns, covers: covers, editing: false, hPad: hPad));
+
 class _HeaderDelegate extends SliverPersistentHeaderDelegate {
   _HeaderDelegate({required this.columns, required this.covers, required this.editing, required this.hPad});
   final double hPad;

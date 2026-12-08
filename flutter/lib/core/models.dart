@@ -96,7 +96,11 @@ class Album {
     this.playCount = 0,
     this.rating = 0,
     this.compilation = false,
+    this.releaseType = 'Album',
   });
+
+  /// The first OpenSubsonic release type ('Album', 'EP', 'Single', ...).
+  final String releaseType;
 
   final int playCount;
   int rating;
@@ -126,6 +130,7 @@ class Album {
         playCount: (j['playCount'] as num?)?.toInt() ?? 0,
         rating: (j['userRating'] as num?)?.toInt() ?? 0,
         compilation: j['isCompilation'] == true,
+        releaseType: (j['releaseTypes'] as List?)?.whereType<String>().firstOrNull ?? 'Album',
       );
 }
 

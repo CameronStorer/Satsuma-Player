@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'dominant_color.dart';
+import 'artist_page.dart';
 import 'nav.dart';
 import 'shell.dart' show section;
 import 'theme.dart';
@@ -171,7 +172,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final tint = _tint ?? SatsumaColors.surface;
     return Stack(children: [
       Positioned.fill(
-        child: CustomPaint(painter: _FadePainter(Color.lerp(tint, Colors.black, 0.34)!)),
+        child: CustomPaint(painter: FadePainter(Color.lerp(tint, Colors.black, 0.34)!)),
       ),
       Padding(
       padding: const EdgeInsets.fromLTRB(32, 83, 32, 12),
@@ -272,17 +273,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            Row(children: [
-              for (final (icon, name, url) in links)
-                Tooltip(
-                  message: 'Open in $name',
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(4),
-                    onTap: () => launchUrl(Uri.parse(url)),
-                    child: Padding(padding: const EdgeInsets.all(10), child: Image.asset('assets/brands/$icon.png', width: 20, height: 20)),
-                  ),
-                ),
-            ]),
+            ExternalLinks(links),
           ]),
         ]),
       ]),
@@ -321,8 +312,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
 /// A top-to-bottom fade into the page background, drawn in bands (a plain LinearGradient over a
 /// tall box renders cut off on some Linux GPUs).
-class _FadePainter extends CustomPainter {
-  _FadePainter(this.color);
+class FadePainter extends CustomPainter {
+  FadePainter(this.color);
   final Color color;
 
   @override
@@ -335,7 +326,26 @@ class _FadePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_FadePainter old) => old.color != color;
+  bool shouldRepaint(FadePainter old) => old.color != color;
+}
+
+/// Brand icons that open the item on other services: (asset name, service name, url).
+class ExternalLinks extends StatelessWidget {
+  const ExternalLinks(this.links, {super.key});
+  final List<(String, String, String)> links;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        for (final (icon, name, url) in links)
+          Tooltip(
+            message: 'Open in $name',
+            child: InkWell(
+              borderRadius: BorderRadius.circular(4),
+              onTap: () => launchUrl(Uri.parse(url)),
+              child: Padding(padding: const EdgeInsets.all(10), child: Image.asset('assets/brands/$icon.png', width: 20, height: 20)),
+            ),
+          ),
+      ]);
 }
 
 class PlaylistScreen extends StatefulWidget {
@@ -421,75 +431,6 @@ Future<void> createPlaylistDialog(BuildContext context, AppState app) async {
     await app.subsonic!.createPlaylist(name.text.trim(), const []);
     app.libraryChanged();
   }
-}
-
-/// Artist page as in 1.2: picture and name, top songs, albums, similar artists, biography.
-class ArtistScreen extends StatelessWidget {
-  const ArtistScreen({super.key, required this.app, required this.id, required this.name});
-  final AppState app;
-  final String id;
-  final String name;
-
-  Future<(List<Album>, List<Song>, ({String bio, String? image, List<Artist> similar}))> _load() async {
-    final s = app.subsonic!;
-    final none = (bio: '', image: null, similar: const <Artist>[]);
-    return (
-      s.artistAlbums(id),
-      s.topSongs(id, name).catchError((_) => <Song>[]),
-      s.artistInfo(id).catchError((_) => none),
-    ).wait;
-  }
-
-  @override
-  Widget build(BuildContext context) => Loader(
-        load: _load,
-        builder: (context, r, _) {
-          final (albums, top, info) = r;
-          final nav = NavScope.of(context);
-          final pad = const EdgeInsets.symmetric(horizontal: 32);
-          return TrackTable(
-            app: app,
-            songs: top,
-            header: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              DetailHeader(
-                app: app,
-                cover: albums.firstOrNull?.coverArt,
-                image: info.image,
-                round: true,
-                label: 'ARTIST',
-                title: name,
-                songs: top,
-                meta: [Text('${count(albums.length, 'album')} • ${count(albums.fold(0, (t, a) => t + a.songCount), 'song')}', style: const TextStyle(fontSize: 14))],
-              ),
-              if (top.isNotEmpty) Padding(padding: pad.copyWith(top: 8), child: const Text('Top songs', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700))),
-            ]),
-            footer: Padding(
-              padding: pad.copyWith(top: 24),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                CarouselRow(title: 'Albums', count: albums.length, item: (context, i, w) => AlbumCard(app: app, album: albums[i], width: w, onTap: () => nav.open(albumEntry(app, albums[i])))),
-                const SizedBox(height: 44),
-                if (info.similar.isNotEmpty)
-                  CarouselRow(
-                    title: 'Similar artists',
-                    count: info.similar.length,
-                    item: (context, i, w) => MediaCard(
-                      width: w,
-                      image: Cover(app, info.similar[i].coverArt, size: w, radius: w / 2),
-                      title: info.similar[i].name,
-                      onTap: () => nav.open(artistEntry(app, info.similar[i].id, info.similar[i].name)),
-                    ),
-                  ),
-                if (info.bio.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  Text('About $name', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  Text(info.bio, style: mutedText(context, size: 14).copyWith(height: 1.5)),
-                ],
-              ]),
-            ),
-          );
-        },
-      );
 }
 
 /// Opens search results as the user types, waiting for a short pause.
