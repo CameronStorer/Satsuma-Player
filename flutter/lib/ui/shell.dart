@@ -47,7 +47,7 @@ class _ShellState extends State<Shell> {
       builder: (context, box) {
         final content = ListenableBuilder(
           listenable: nav,
-          builder: (context, _) => KeyedSubtree(key: ObjectKey(nav.current), child: nav.current.build(context)),
+          builder: (context, _) => KeyedSubtree(key: GlobalObjectKey(nav.current), child: nav.current.build(context)),
         );
         if (box.maxWidth < 900) return _MobileShell(app: widget.app, nav: nav, content: content);
         return CallbackShortcuts(
