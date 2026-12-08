@@ -45,7 +45,7 @@ class _SidebarState extends State<Sidebar> {
     return ColoredBox(
       color: SatsumaColors.backgroundAlt,
       child: ListenableBuilder(
-        listenable: nav,
+        listenable: Listenable.merge([nav, app]),
         builder: (context, _) => Padding(
           padding: const EdgeInsets.fromLTRB(12, 15, 12, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -69,6 +69,7 @@ class _SidebarState extends State<Sidebar> {
                 _NavItem(label: label, icon: icon, activeIcon: activeIcon, selected: nav.current.id == id, onTap: () => nav.root(section(app, id))),
               const SizedBox(height: 12),
             ],
+            if (app.get<bool>('sidebarPlaylists')) ...[
             const SizedBox(height: 4),
             const Divider(height: 1, color: Color(0xFF1A1A1A)),
             const SizedBox(height: 10),
@@ -80,6 +81,7 @@ class _SidebarState extends State<Sidebar> {
             ]),
             const SizedBox(height: 5),
             if (_playlistsOpen) Expanded(child: SidebarPlaylists(app: app, nav: nav)),
+            ],
           ]),
         ),
       ),
@@ -87,12 +89,16 @@ class _SidebarState extends State<Sidebar> {
   }
 }
 
+/// The sidebar search field's focus, for the global search hotkey.
+final searchFocus = FocusNode(debugLabel: 'sidebar search');
+
 class _SearchField extends StatelessWidget {
   const _SearchField({required this.onChanged});
   final ValueChanged<String> onChanged;
 
   @override
   Widget build(BuildContext context) => TextField(
+        focusNode: searchFocus,
         onChanged: onChanged,
         style: const TextStyle(fontSize: 13, color: Color(0xFFD7D7D7)),
         decoration: const InputDecoration(

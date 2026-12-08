@@ -90,6 +90,10 @@ class PlayerEngine extends ChangeNotifier {
 
   // Scrobble state for the current song.
   String? _scrobbled;
+
+  /// A play counts after this share of the song or this many seconds, whichever comes first.
+  int scrobblePercent = 50;
+  int scrobbleSeconds = 240;
   String? _nowPlaying;
 
   // Whether the next song change was the user's (skip) or the track ending.
@@ -242,8 +246,8 @@ class PlayerEngine extends ChangeNotifier {
     position = pos;
     final song = current;
     final total = duration.inSeconds > 0 ? duration.inSeconds : (song?.duration ?? 0);
-    // Counts as a listen at half the song or 4 minutes, like Last.fm.
-    if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total / 2 || pos.inSeconds >= 240)) {
+    // Counts as a listen at half the song or 4 minutes by default, like Last.fm.
+    if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total * scrobblePercent / 100 || pos.inSeconds >= scrobbleSeconds)) {
       _scrobbled = song.id;
       if (scrobbling) subsonic.scrobble(song.id, submission: true).then((_) {}, onError: (_) {});
       hub.addPlay(song, deviceId);

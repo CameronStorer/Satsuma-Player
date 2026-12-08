@@ -1,0 +1,338 @@
+import 'dart:io';
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/app_state.dart';
+import 'hotkeys.dart';
+import 'library_pages.dart' show Segmented;
+import 'nav.dart';
+import 'theme.dart';
+import 'track_table.dart' show PageSearch, ToolTextButton;
+
+/// The 1.2 Settings page: title, search and Reset to default; General / Playback / Hotkeys /
+/// Advanced tabs; sections of rows with a title, a description and a control on the right.
+/// Only settings this app really applies are listed.
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key, required this.app});
+  final AppState app;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+typedef _Row = ({String title, String description, Widget control});
+
+class _SettingsPageState extends State<SettingsPage> {
+  int _tab = 0;
+  String _query = '';
+
+  AppState get app => widget.app;
+
+  Widget _switch(String key, {bool? value, void Function(bool)? onChanged}) => Transform.scale(
+        scale: 0.7,
+        child: Switch(
+          value: value ?? app.get<bool>(key),
+          inactiveThumbColor: SatsumaColors.foreground,
+          inactiveTrackColor: const Color(0xFF141414),
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+          onChanged: onChanged ?? (v) => app.set(key, v),
+        ),
+      );
+
+  Widget _select<T>(T value, Map<T, String> options, void Function(T) onChanged) => Container(
+        width: 250,
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(3)),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<T>(
+            value: value,
+            isExpanded: true,
+            icon: const Icon(LucideIcons.chevronsUpDown, size: 16),
+            style: const TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+            dropdownColor: const Color(0xFF1A1A1A),
+            onChanged: (v) => onChanged(v as T),
+            items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          ),
+        ),
+      );
+
+  Widget _number(String key, {required int min, required int max, String? unit}) => SizedBox(
+        width: 250,
+        child: Row(children: [
+          Expanded(
+            child: Slider(
+              value: app.get<int>(key).toDouble().clamp(min.toDouble(), max.toDouble()),
+              min: min.toDouble(),
+              max: max.toDouble(),
+              divisions: max - min,
+              label: '${app.get<int>(key)}${unit ?? ''}',
+              onChanged: (v) => app.set(key, v.round()),
+            ),
+          ),
+          SizedBox(width: 44, child: Text('${app.get<int>(key)}${unit ?? ''}', textAlign: TextAlign.right, style: const TextStyle(fontSize: 13))),
+        ]),
+      );
+
+  Widget _quality(int value, void Function(int) set) =>
+      _select<int>(value, const {0: 'Original', 320: '320 kbps', 192: '192 kbps', 128: '128 kbps', 96: '96 kbps'}, set);
+
+  Future<void> _editHub() async {
+    final url = TextEditingController(text: app.hubUrl);
+    final token = TextEditingController(text: app.hubToken);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Satsuma server'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: url, decoration: const InputDecoration(labelText: 'Address', hintText: 'Empty: <music server>/finsuma')),
+          TextField(controller: token, decoration: const InputDecoration(labelText: 'Token (optional)')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (ok == true) await app.setHub(url.text, token.text);
+  }
+
+  List<(String, List<_Row>)> _general() => [
+        (
+          'Application',
+          [
+            (title: 'Home featured carousel', description: 'Controls whether to show the large featured carousel on the home page', control: _switch('homeCarousel')),
+            if (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
+              (title: 'Close to tray', description: 'Closing the window keeps the music playing; quit from the tray icon', control: _switch('closeToTray')),
+          ],
+        ),
+        (
+          'Satsuma',
+          [
+            (title: 'Your devices', description: 'Music follows you: the last device you play on has it, and the others pause', control: _switch('liveSync', value: app.liveSync, onChanged: app.setLiveSync)),
+            (
+              title: 'Satsuma server',
+              description: app.hubUrl.isEmpty ? 'Same address as the music server' : app.hubUrl,
+              control: ToolTextButton(label: 'Edit', onTap: _editHub),
+            ),
+            (
+              title: 'Signed in',
+              description: '${app.subsonic?.user} at ${app.subsonic?.server}. This device: ${app.deviceName}',
+              control: ToolTextButton(label: 'Sign out', onTap: app.logout),
+            ),
+          ],
+        ),
+        (
+          'External links',
+          [(title: 'Show external links', description: 'Enables showing external links (Last.fm, MusicBrainz, Qobuz, Spotify) on artist/album pages', control: _switch('externalLinks'))],
+        ),
+        (
+          'Controls',
+          [(title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100))],
+        ),
+        (
+          'Sidebar',
+          [(title: 'Sidebar playlist list', description: 'Show or hide the playlist list in the sidebar', control: _switch('sidebarPlaylists'))],
+        ),
+        (
+          'Scrobble',
+          [
+            (title: 'Scrobble', description: 'Scrobble plays to your media server', control: _switch('scrobble')),
+            (title: 'Minimum scrobble duration (percentage)', description: 'The minimum percentage of the song that must be played before it is scrobbled', control: _number('scrobblePercent', min: 0, max: 90, unit: '%')),
+            (title: 'Minimum scrobble (seconds)', description: 'The minimum duration in seconds of the song that must be played before it is scrobbled', control: _number('scrobbleSeconds', min: 0, max: 600, unit: 's')),
+          ],
+        ),
+      ];
+
+  List<(String, List<_Row>)> _playback() => [
+        (
+          'Audio',
+          [
+            (title: 'Audio player', description: 'Select the audio player to use for playback', control: _select<String>('mpv', const {'mpv': 'MPV'}, (_) {})),
+            (
+              title: 'ReplayGain mode',
+              description: 'Adjust volume gain according to ReplayGain values stored in the file metadata',
+              control: _select<String>(app.replayGain, const {'off': 'None', 'track': 'Track', 'album': 'Album'}, (v) => app.set('replayGain', v)),
+            ),
+            (title: 'Crossfade', description: 'Blend the end of each song into the next (0: gapless)', control: _number('crossfade', min: 0, max: 15, unit: 's')),
+          ],
+        ),
+        (
+          'Transcoding',
+          [
+            (title: 'Quality on Wi-Fi', description: 'Stream at this bitrate on Wi-Fi and wired networks', control: _quality(app.wifiBitRate, (v) => app.setBitRate(wifi: v))),
+            (title: 'Quality on mobile data', description: 'Stream at this bitrate on mobile data', control: _quality(app.mobileBitRate, (v) => app.setBitRate(mobile: v))),
+          ],
+        ),
+        (
+          'Auto DJ',
+          [
+            (title: 'Enable', description: 'Keep the music going when the queue runs out', control: _switch('autoDj')),
+            (
+              title: 'Mode',
+              description: 'Choose to add either songs or entire albums to the queue',
+              control: Segmented<String>(value: app.get('autoDjMode'), height: 32, fontSize: 13, options: const [('songs', 'Songs'), ('albums', 'Albums')], onChanged: (v) => app.set('autoDjMode', v)),
+            ),
+            (
+              title: app.get<String>('autoDjMode') == 'albums' ? 'Album selection mode' : 'Song selection mode',
+              description: 'Pick similar music or anything from your library',
+              control: _select<String>(app.get('autoDjSource'), const {'similar': 'Similar', 'library_random': 'Random'}, (v) => app.set('autoDjSource', v)),
+            ),
+            (title: 'Item count', description: 'The number of items attempted to be added to the queue', control: _number('autoDjCount', min: 1, max: 50)),
+            (title: 'Timing', description: 'The number of songs remaining in the queue before auto DJ is triggered', control: _number('autoDjTiming', min: 1, max: 5)),
+            (title: 'Allow duplicates', description: 'Allow songs or albums already in the queue to be added again by Auto DJ', control: _switch('allowRepeats')),
+            (
+              title: 'Only similar',
+              description: 'Only add items that are similar to the triggering song. The item count is treated as a maximum amount of items to add instead of being filled up to the limit by other sources',
+              control: _switch('onlySimilar'),
+            ),
+            (title: 'Smooth transitions', description: 'Blend each song into the next while Auto DJ is on, like a DJ. Your own crossfade comes back when Auto DJ is off.', control: _switch('smoothTransitions')),
+          ],
+        ),
+      ];
+
+  List<(String, List<_Row>)> _hotkeys() => [
+        (
+          'Application hotkeys',
+          [
+            for (final (label, keys, _, _) in appHotkeys(app, NavScope.of(context), (_) {}))
+              (
+                title: label,
+                description: '',
+                control: Container(
+                  width: 250,
+                  height: 36,
+                  alignment: Alignment.centerLeft,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(3)),
+                  child: Text(keys, style: const TextStyle(fontSize: 13)),
+                ),
+              ),
+          ],
+        ),
+      ];
+
+  List<(String, List<_Row>)> _advanced() => [
+        (
+          'Update',
+          [(title: 'Version', description: 'Satsuma Player 1.3.0 preview. New builds are published to the satsuma-flutter-preview release', control: const SizedBox())],
+        ),
+        (
+          'Cache',
+          [
+            (
+              title: 'Clear Satsuma Player cache',
+              description: 'Reloads playlists and images. Settings, server credentials and offline downloads are kept',
+              control: ToolTextButton(
+                label: 'Clear',
+                onTap: () {
+                  PaintingBinding.instance.imageCache
+                    ..clear()
+                    ..clearLiveImages();
+                  app.libraryChanged();
+                },
+              ),
+            ),
+          ],
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) {
+          final q = _query.toLowerCase();
+          final sections = [
+            for (final (title, rows) in [_general, _playback, _hotkeys, _advanced][_tab]())
+              (title, [for (final r in rows) if (q.isEmpty || '${r.title} ${r.description}'.toLowerCase().contains(q)) r]),
+          ].where((s) => s.$2.isNotEmpty);
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(
+              height: 60,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 44, 0),
+                child: Row(children: [
+                  const Text('Settings', style: TextStyle(fontFamily: 'InterDisplay', fontSize: 36, fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  PageSearch(query: _query, onChanged: (v) => setState(() => _query = v)),
+                  const SizedBox(width: 4),
+                  Material(
+                    color: const Color(0xFF141414),
+                    borderRadius: BorderRadius.circular(3),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(3),
+                      onTap: _confirmReset,
+                      child: const SizedBox(height: 36, child: Padding(padding: EdgeInsets.symmetric(horizontal: 19), child: Center(child: Text('Reset to default', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500))))),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+            Container(
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2A2A2A), width: 2))),
+              child: Row(children: [
+                for (final (i, label) in const ['General', 'Playback', 'Hotkeys', 'Advanced'].indexed)
+                  InkWell(
+                    onTap: () => setState(() => _tab = i),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _tab == i ? SatsumaColors.primary : Colors.transparent, width: 2))),
+                      transform: Matrix4.translationValues(0, 2, 0),
+                      child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                    ),
+                  ),
+              ]),
+            ),
+            Expanded(
+              child: ListView(padding: const EdgeInsets.fromLTRB(8, 16, 8, 32), children: [
+                for (final (title, rows) in sections) ...[
+                  Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  for (final r in rows)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+                      child: Row(children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(r.title, style: const TextStyle(fontSize: 14)),
+                                if (r.description.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(r.description, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted)),
+                                ],
+                              ]),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        r.control,
+                      ]),
+                    ),
+                  const Divider(height: 1, color: Color(0xFF1E1E1E)),
+                  const SizedBox(height: 14),
+                ],
+              ]),
+            ),
+          ]);
+        },
+      );
+
+  Future<void> _confirmReset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Reset to default'),
+        content: const Text('Put every setting back to its default? Shared settings change on your other devices too.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Reset')),
+        ],
+      ),
+    );
+    if (ok == true) await app.resetSettings();
+  }
+}

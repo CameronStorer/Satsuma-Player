@@ -206,7 +206,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                   iconSize: 16,
                   icon: const Icon(LucideIcons.radio),
                   onPressed: () async {
-                    final radio = await app.subsonic!.similar(album.id, count: 50);
+                    final radio = await app.subsonic!.similar(album.id, count: app.get<int>('radioCount'));
                     if (radio.isNotEmpty) await app.engine!.setQueue(radio, 0);
                   },
                 ),
@@ -270,6 +270,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
             ]),
             const SizedBox(width: 24),
           ],
+          if (app.get<bool>('externalLinks'))
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),

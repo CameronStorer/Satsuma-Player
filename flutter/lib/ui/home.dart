@@ -105,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
           future: _featured,
           builder: (context, snap) {
             if (snap.hasError) return section(OfflineNotice(app: app));
+            if (!app.get<bool>('homeCarousel')) return const SizedBox.shrink();
             final list = [for (final a in snap.data ?? const <Album>[]) if (a.coverArt != null) a];
             if (list.isEmpty) return const SizedBox(height: 248 + 44);
             return section(FeaturedCarousel(app: app, albums: list));

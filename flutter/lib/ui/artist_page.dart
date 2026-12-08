@@ -84,7 +84,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
   }
 
   Future<void> _radio() async {
-    final radio = await widget.app.subsonic!.similar(widget.id, count: 50);
+    final radio = await widget.app.subsonic!.similar(widget.id, count: widget.app.get<int>('radioCount'));
     if (radio.isNotEmpty) await widget.app.engine!.setQueue(radio, 0);
   }
 
@@ -231,10 +231,12 @@ class _ArtistScreenState extends State<ArtistScreen> {
             link('VIEW ALL TRACKS', () => nav.open(NavEntry('albums', (_) => SongListPage(app: app, title: widget.name, subtitle: 'Tracks', panelOpen: false, kind: 'artist-tracks', load: () async => d.songs)))),
             link('ARTIST RADIO', _radio, icon: LucideIcons.radio),
           ]),
-          const SizedBox(height: 32),
-          const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          ExternalLinks(links),
+          if (app.get<bool>('externalLinks')) ...[
+            const SizedBox(height: 32),
+            const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            ExternalLinks(links),
+          ],
         ]),
       ),
     ]);

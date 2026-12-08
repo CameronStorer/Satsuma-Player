@@ -65,7 +65,27 @@ class AppState extends ChangeNotifier {
   };
 
   /// Settings that stay on this device.
-  static const local = <String, Object>{'closeToTray': false};
+  static const local = <String, Object>{
+    'closeToTray': false,
+    'homeCarousel': true,
+    'externalLinks': true,
+    'sidebarPlaylists': true,
+    'radioCount': 50,
+    'scrobblePercent': 50,
+    'scrobbleSeconds': 240,
+  };
+
+  /// Settings > Reset to default: every setting back to its default (shared ones on all devices).
+  Future<void> resetSettings() async {
+    for (final k in [...shared.keys, ...local.keys]) {
+      await _prefs.remove(k);
+    }
+    _applyEngine();
+    for (final g in {for (final v in shared.values) v.$1}) {
+      _share(g);
+    }
+    notifyListeners();
+  }
 
   T get<T>(String key) => (_prefs.get(key) ?? shared[key]?.$3 ?? local[key]!) as T;
 
@@ -102,7 +122,9 @@ class AppState extends ChangeNotifier {
       ..autoDjCount = get('autoDjCount')
       ..autoDjTiming = get('autoDjTiming')
       ..crossfade = crossfade
-      ..scrobbling = get('scrobble');
+      ..scrobbling = get('scrobble')
+      ..scrobblePercent = get('scrobblePercent')
+      ..scrobbleSeconds = get('scrobbleSeconds');
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
     if (e.replayGain != replayGain) e.setReplayGain(replayGain);
   }
