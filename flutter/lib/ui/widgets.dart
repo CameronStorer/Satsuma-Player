@@ -105,8 +105,11 @@ Future<void> playSongs(AppState app, List<Song> songs, String how) async {
 /// The 1.2 grid card: square image (radius 5), title and muted subtitle; on hover the image
 /// darkens and shows the Add next / Play / Add last buttons.
 class MediaCard extends StatefulWidget {
-  const MediaCard({super.key, required this.width, required this.image, required this.title, this.subtitle, this.onTap, this.onPlay, this.label});
+  const MediaCard({super.key, required this.width, required this.image, required this.title, this.subtitle, this.onTap, this.onPlay, this.label, this.detail});
   final double width;
+
+  /// A third line under the subtitle (album years on the Albums page).
+  final String? detail;
   final Widget image;
   final String title;
   final String? subtitle;
@@ -165,6 +168,11 @@ class _MediaCardState extends State<MediaCard> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(widget.subtitle!, maxLines: widget.label != null ? 2 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: widget.label != null ? 11 : 14, color: SatsumaColors.muted, height: 1.3)),
+                ),
+              if (widget.detail != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(widget.detail!, maxLines: 1, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted, height: 1.3)),
                 ),
             ]),
           ),

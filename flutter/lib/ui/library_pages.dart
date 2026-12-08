@@ -1,0 +1,1195 @@
+import 'dart:math';
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/app_state.dart';
+import '../core/models.dart';
+import 'nav.dart';
+import 'screens.dart';
+import 'shell.dart' show section;
+import 'theme.dart';
+import 'track_table.dart';
+import 'widgets.dart';
+
+/// The 1.2 list pages (Tracks, Albums, Favorites, Playlists): a 65 px header with the orange
+/// play button, title, count and search; a toolbar (sort, order, filters, refresh ... display,
+/// table settings); a filter panel on the left; then a table or grid.
+
+const _surface = Color(0xFF141414);
+const _line = Color(0xFF1E1E1E);
+
+/// The header bar of a 1.2 list page.
+class PageHeaderBar extends StatelessWidget {
+  const PageHeaderBar({super.key, required this.title, this.count, this.onPlay, this.subtitle, this.titleMenu, this.trailing = const [], this.search});
+  final String title;
+  final int? count;
+  final VoidCallback? onPlay;
+  final String? subtitle;
+
+  /// Shown right of the title (Favorites: the type dropdown).
+  final Widget? titleMenu;
+  final List<Widget> trailing;
+  final Widget? search;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 65,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          Material(
+            color: SatsumaColors.primary,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPlay,
+              child: const SizedBox.square(dimension: 48, child: Icon(Icons.play_arrow_rounded, size: 26, color: Colors.black)),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontFamily: 'InterDisplay', fontSize: subtitle == null ? 36 : 26, fontWeight: FontWeight.w700, height: 1.2),
+                            ),
+                          ),
+                          ?titleMenu,
+                        ],
+                      ),
+                      if (subtitle != null) Text(subtitle!, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted)),
+                    ],
+                  ),
+                ),
+                if (count != null)
+                  Container(
+                    margin: const EdgeInsets.only(left: 16),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: _surface,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: const Color(0xFF3A3A3A)),
+                    ),
+                    child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, height: 1.6)),
+                  ),
+              ],
+            ),
+          ),
+          ...trailing,
+          ?search,
+        ],
+      ),
+    ),
+  );
+}
+
+/// The toolbar row under the header, with the line under it.
+class ListToolbar extends StatelessWidget {
+  const ListToolbar({super.key, required this.left, this.right = const []});
+  final List<Widget> left;
+  final List<Widget> right;
+
+  static const divider = SizedBox(height: 34, child: VerticalDivider(width: 21, color: Color(0xFF2A2A2A)));
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: 44,
+    padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
+    decoration: const BoxDecoration(
+      border: Border(bottom: BorderSide(color: _line)),
+    ),
+    child: Row(children: [...left, const Spacer(), ...right]),
+  );
+}
+
+/// A sort menu shown as the 1.2 text button ("Name").
+class SortMenu extends StatelessWidget {
+  const SortMenu({super.key, required this.sorts, required this.value, required this.onChanged});
+  final List<(String, String)> sorts;
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => MenuAnchor(
+    menuChildren: [
+      for (final (id, label) in sorts)
+        MenuItemButton(
+          onPressed: () => onChanged(id),
+          trailingIcon: value == id ? const Icon(LucideIcons.check, size: 14) : null,
+          child: Text(label, style: const TextStyle(fontSize: 13)),
+        ),
+    ],
+    builder: (context, c, _) => ToolTextButton(label: sorts.firstWhere((s) => s.$1 == value).$2, onTap: () => c.isOpen ? c.close() : c.open()),
+  );
+}
+
+/// Filter choices of a list page. Null flags mean "None" (no filter).
+class ListFilters {
+  bool? favorited, rated, compilation;
+  bool recent = false;
+  Set<String> artists = {}, genres = {};
+  bool artistsMulti = true, genresMulti = true;
+
+  bool get active => favorited != null || rated != null || compilation != null || recent || artists.isNotEmpty || genres.isNotEmpty;
+
+  void reset() {
+    favorited = rated = compilation = null;
+    recent = false;
+    artists = {};
+    genres = {};
+  }
+}
+
+typedef Facet = ({String id, String name, int count, String? cover});
+
+/// Artists or genres with how many items each has, most first.
+List<Facet> facets<T>(Iterable<T> items, String? Function(T) id, String Function(T) name, {String? Function(T)? cover}) {
+  final counts = <String, int>{};
+  final names = <String, String>{};
+  final covers = <String, String?>{};
+  for (final i in items) {
+    final k = id(i);
+    if (k == null || k.isEmpty) continue;
+    counts[k] = (counts[k] ?? 0) + 1;
+    names[k] = name(i);
+    covers[k] = cover?.call(i);
+  }
+  return [for (final k in counts.keys) (id: k, name: names[k]!, count: counts[k]!, cover: covers[k])]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+}
+
+/// The 1.2 filter side panel.
+class FilterPanel extends StatelessWidget {
+  const FilterPanel({
+    super.key,
+    required this.app,
+    required this.filters,
+    required this.onChanged,
+    required this.onClose,
+    required this.noun,
+    this.artists = const [],
+    this.genres = const [],
+    this.rated = false,
+    this.albumFlags = false,
+  });
+  final AppState app;
+  final ListFilters filters;
+  final VoidCallback onChanged;
+  final VoidCallback onClose;
+
+  /// What the counts count ('Song', 'Album').
+  final String noun;
+  final List<Facet> artists, genres;
+  final bool rated;
+
+  /// Albums also filter by compilation and recently played.
+  final bool albumFlags;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = filters;
+    void set(void Function() change) {
+      change();
+      onChanged();
+    }
+
+    return Container(
+      width: 300,
+      decoration: const BoxDecoration(
+        border: Border(right: BorderSide(color: _line)),
+      ),
+      child: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              children: [
+                Row(
+                  children: [
+                    const Text('Filters', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500)),
+                    const Spacer(),
+                    ToolTextButton(label: 'Reset', onTap: f.active ? () => set(f.reset) : null),
+                    const SizedBox(width: 4),
+                    ToolIcon(icon: LucideIcons.pinOff, size: 13, tooltip: 'Close filters', onTap: onClose),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _Flag('Is favorited', f.favorited, (v) => set(() => f.favorited = v)),
+                if (rated || albumFlags) _Flag('Is rated', f.rated, (v) => set(() => f.rated = v)),
+                if (albumFlags) ...[
+                  _Flag('Is compilation', f.compilation, (v) => set(() => f.compilation = v)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Is recently played', style: TextStyle(fontSize: 14))),
+                        Transform.scale(
+                          scale: 0.7,
+                          child: Switch(
+                            value: f.recent,
+                            inactiveThumbColor: SatsumaColors.foreground,
+                            inactiveTrackColor: _surface,
+                            trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+                            onChanged: (v) => set(() => f.recent = v),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, color: _line),
+                ),
+                if (artists.isNotEmpty)
+                  _FacetList(
+                    app: app,
+                    title: 'Artists',
+                    items: artists,
+                    noun: noun,
+                    selected: f.artists,
+                    multi: f.artistsMulti,
+                    onMulti: (m) => set(() {
+                      f.artistsMulti = m;
+                      if (!m && f.artists.length > 1) f.artists = {f.artists.first};
+                    }),
+                    onChanged: (s) => set(() => f.artists = s),
+                  ),
+                if (genres.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  _FacetList(
+                    app: app,
+                    title: 'Genres',
+                    items: genres,
+                    noun: noun,
+                    selected: f.genres,
+                    multi: f.genresMulti,
+                    onMulti: (m) => set(() {
+                      f.genresMulti = m;
+                      if (!m && f.genres.length > 1) f.genres = {f.genres.first};
+                    }),
+                    onChanged: (s) => set(() => f.genres = s),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 1.2's None / Yes / No segmented control.
+class _Flag extends StatelessWidget {
+  const _Flag(this.label, this.value, this.onChanged);
+  final String label;
+  final bool? value;
+  final ValueChanged<bool?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+        const SizedBox(height: 4),
+        Segmented<bool?>(height: 32, fontSize: 13, expand: true, value: value, options: const [(null, 'None'), (true, 'Yes'), (false, 'No')], onChanged: onChanged),
+      ],
+    ),
+  );
+}
+
+/// A Mantine-style segmented control: a dark track with the chosen option raised.
+class Segmented<T> extends StatelessWidget {
+  const Segmented({super.key, required this.value, required this.options, required this.onChanged, this.height = 30, this.fontSize = 11, this.expand = false});
+  final T value;
+  final List<(T, String)> options;
+  final ValueChanged<T> onChanged;
+  final double height;
+  final double fontSize;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget option((T, String) o) {
+      final on = o.$1 == value;
+      final child = GestureDetector(
+        onTap: () => onChanged(o.$1),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Container(
+            alignment: Alignment.center,
+            padding: EdgeInsets.symmetric(horizontal: expand ? 0 : 6),
+            decoration: BoxDecoration(color: on ? const Color(0xFF2B2B2B) : null, borderRadius: BorderRadius.circular(3)),
+            child: Text(
+              o.$2,
+              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: on ? Colors.white : const Color(0xFFB8B8B8)),
+            ),
+          ),
+        ),
+      );
+      return expand ? Expanded(child: child) : child;
+    }
+
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: _surface, borderRadius: BorderRadius.circular(3)),
+      child: Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, children: [for (final o in options) option(o)]),
+    );
+  }
+}
+
+/// Artists or genres to pick from: Single/Multi, a search field and a scrolling list.
+class _FacetList extends StatefulWidget {
+  const _FacetList({required this.app, required this.title, required this.items, required this.noun, required this.selected, required this.multi, required this.onMulti, required this.onChanged});
+  final AppState app;
+  final String title;
+  final List<Facet> items;
+  final String noun;
+  final Set<String> selected;
+  final bool multi;
+  final ValueChanged<bool> onMulti;
+  final ValueChanged<Set<String>> onChanged;
+
+  @override
+  State<_FacetList> createState() => _FacetListState();
+}
+
+class _FacetListState extends State<_FacetList> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.toLowerCase();
+    final items = [
+      for (final i in widget.items)
+        if (q.isEmpty || i.name.toLowerCase().contains(q)) i,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(widget.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            ),
+            Segmented<bool>(value: widget.multi, options: const [(false, 'Single'), (true, 'Multi')], onChanged: widget.onMulti),
+          ],
+        ),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 36,
+          child: TextField(
+            onChanged: (v) => setState(() => _query = v),
+            style: const TextStyle(fontSize: 13),
+            decoration: const InputDecoration(
+              suffixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
+              contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              border: OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.all(Radius.circular(3))),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          height: 300,
+          color: _surface,
+          child: ListView.builder(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            itemCount: items.length,
+            itemExtent: 50,
+            itemBuilder: (context, i) {
+              final it = items[i];
+              final on = widget.selected.contains(it.id);
+              return InkWell(
+                onTap: () {
+                  final s = widget.multi ? {...widget.selected} : <String>{};
+                  on ? s.remove(it.id) : s.add(it.id);
+                  widget.onChanged(s);
+                },
+                child: Container(
+                  color: on ? const Color(0xFF2B2B2B) : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 9),
+                  child: Row(
+                    children: [
+                      if (it.cover != null) ...[Cover(widget.app, it.cover, size: 40, radius: 5), const SizedBox(width: 8)],
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                            Text('${it.count}  ${widget.noun}${it.count == 1 ? '' : 's'}', style: const TextStyle(fontSize: 11, color: SatsumaColors.muted)),
+                          ],
+                        ),
+                      ),
+                      if (on) const Icon(LucideIcons.check, size: 14),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The page frame: header, toolbar, then the filter panel (when open and there is room) and
+/// the body. On narrow windows the panel opens in a dialog instead.
+class ListPageFrame extends StatelessWidget {
+  const ListPageFrame({super.key, required this.header, required this.toolbar, required this.body, this.panel});
+  final Widget header;
+  final Widget toolbar;
+  final Widget body;
+  final Widget? panel;
+
+  static bool roomForPanel(BuildContext context) => MediaQuery.sizeOf(context).width >= 1000;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      header,
+      toolbar,
+      Expanded(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (panel != null && roomForPanel(context)) panel!,
+            Expanded(child: body),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// Opens the filter panel in a dialog on narrow windows.
+void showFilterDialog(BuildContext context, Widget Function(VoidCallback refresh) panel) => showDialog<void>(
+  context: context,
+  builder: (c) => Dialog(
+    child: SizedBox(height: 600, child: StatefulBuilder(builder: (c, set) => panel(() => set(() {})))),
+  ),
+);
+
+/// Every song in the library (up to 5000), a page at a time.
+Future<List<Song>> loadAllSongs(AppState app) async {
+  final all = <Song>[];
+  while (true) {
+    final page = await app.subsonic!.allSongs(offset: all.length);
+    all.addAll(page);
+    if (page.length < 500 || all.length >= 5000) return all;
+  }
+}
+
+/// Every album in the library (up to 5000), a page at a time.
+Future<List<Album>> loadAllAlbums(AppState app) async {
+  final all = <Album>[];
+  while (true) {
+    final page = await app.subsonic!.albums('alphabeticalByName', size: 500, offset: all.length);
+    all.addAll(page);
+    if (page.length < 500 || all.length >= 5000) return all;
+  }
+}
+
+const trackSorts = [
+  ('title', 'Name'),
+  ('album', 'Album'),
+  ('artist', 'Artist'),
+  ('duration', 'Duration'),
+  ('favorited', 'Favorited'),
+  ('genre', 'Genre'),
+  ('plays', 'Play count'),
+  ('rating', 'Rating'),
+  ('year', 'Release year'),
+  ('random', 'Random'),
+];
+
+/// Songs with a list page's search and filters applied.
+List<Song> filterSongs(List<Song> songs, ListFilters f, String query) {
+  final q = query.toLowerCase();
+  return [
+    for (final s in songs)
+      if ((q.isEmpty || '${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) &&
+          (f.favorited == null || s.starred == f.favorited) &&
+          (f.rated == null || (s.rating > 0) == f.rated) &&
+          (f.artists.isEmpty || f.artists.contains(s.artistId)) &&
+          (f.genres.isEmpty || f.genres.contains(s.genre)))
+        s,
+  ];
+}
+
+/// A song list page: Tracks, and Favorites in Tracks mode.
+class SongListPage extends StatefulWidget {
+  const SongListPage({super.key, required this.app, required this.title, required this.load, this.kind = 'tracks', this.subtitle, this.titleMenu, this.panelOpen = true});
+  final AppState app;
+  final String title;
+  final Future<List<Song>> Function() load;
+  final String kind;
+  final String? subtitle;
+  final Widget? titleMenu;
+  final bool panelOpen;
+
+  @override
+  State<SongListPage> createState() => _SongListPageState();
+}
+
+class _SongListPageState extends State<SongListPage> {
+  late Future<List<Song>> _songs = widget.load();
+  final _filters = ListFilters();
+  String _sort = 'title';
+  bool _asc = true;
+  String _query = '';
+  bool _grid = false;
+  late bool _panel = widget.panelOpen;
+  int _seed = 0;
+
+  void _refresh() => setState(() => _songs = widget.load());
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Song>>(
+    future: _songs,
+    builder: (context, snap) {
+      final all = snap.data ?? const <Song>[];
+      var shown = sortSongs(filterSongs(all, _filters, _query), _sort, _seed);
+      if (!_asc) shown = shown.reversed.toList();
+      final columns = songColumns(widget.kind);
+      Widget panel() => FilterPanel(
+        app: widget.app,
+        filters: _filters,
+        noun: 'Song',
+        artists: facets(all, (s) => s.artistId, (s) => s.artist, cover: (s) => 'ar-${s.artistId}'),
+        genres: facets(all, (s) => s.genre, (s) => s.genre!),
+        onChanged: () => setState(() {}),
+        onClose: () => setState(() => _panel = false),
+      );
+      return ListPageFrame(
+        header: PageHeaderBar(
+          title: widget.title,
+          subtitle: widget.subtitle,
+          titleMenu: widget.titleMenu,
+          count: snap.hasData ? shown.length : null,
+          onPlay: shown.isEmpty ? null : () => widget.app.engine!.setQueue(shown, 0),
+          search: PageSearch(query: _query, onChanged: (q) => setState(() => _query = q)),
+        ),
+        toolbar: ListToolbar(
+          left: [
+            SortMenu(
+              sorts: trackSorts,
+              value: _sort,
+              onChanged: (s) => setState(() {
+                _sort = s;
+                _seed++;
+              }),
+            ),
+            ListToolbar.divider,
+            ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
+            const SizedBox(width: 10),
+            ToolIcon(
+              icon: LucideIcons.listFilter,
+              tooltip: 'Filters',
+              active: _filters.active,
+              onTap: () => ListPageFrame.roomForPanel(context) ? setState(() => _panel = !_panel) : showFilterDialog(context, (_) => panel()),
+            ),
+            const SizedBox(width: 10),
+            ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: _refresh),
+          ],
+          right: [
+            ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: () => setState(() => _grid = !_grid)),
+            const SizedBox(width: 10),
+            songColumnsMenu(widget.kind, columns, () => setState(() {})),
+          ],
+        ),
+        panel: _panel ? panel() : null,
+        body: snap.hasError
+            ? Center(child: Text('Could not load songs', style: mutedText(context, size: 14)))
+            : !snap.hasData
+            ? const Center(child: CircularProgressIndicator())
+            : TrackTable(app: widget.app, songs: shown, kind: widget.kind, grid: _grid, hPad: 8),
+      );
+    },
+  );
+}
+
+class TracksScreen extends StatelessWidget {
+  const TracksScreen({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => SongListPage(app: app, title: 'Tracks', load: () => loadAllSongs(app));
+}
+
+/// Favorites: tracks or albums, picked from the dropdown next to the title.
+class FavoritesScreen extends StatefulWidget {
+  const FavoritesScreen({super.key, required this.app});
+  final AppState app;
+
+  @override
+  State<FavoritesScreen> createState() => _FavoritesScreenState();
+}
+
+class _FavoritesScreenState extends State<FavoritesScreen> {
+  bool _albums = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final menu = MenuAnchor(
+      menuChildren: [
+        for (final (albums, label) in const [(false, 'Tracks'), (true, 'Albums')])
+          MenuItemButton(
+            onPressed: () => setState(() => _albums = albums),
+            trailingIcon: _albums == albums ? const Icon(LucideIcons.check, size: 14) : null,
+            child: Text(label, style: const TextStyle(fontSize: 13)),
+          ),
+      ],
+      builder: (context, c, _) => IconButton(visualDensity: VisualDensity.compact, icon: const Icon(LucideIcons.chevronDown, size: 18), onPressed: () => c.isOpen ? c.close() : c.open()),
+    );
+    final app = widget.app;
+    return _albums
+        ? AlbumListPage(
+            key: const ValueKey('fav-albums'),
+            app: app,
+            title: 'Favorites',
+            subtitle: 'Albums',
+            titleMenu: menu,
+            panelOpen: false,
+            load: () async => (await app.subsonic!.starred()).albums,
+          )
+        : SongListPage(
+            key: const ValueKey('fav-songs'),
+            app: app,
+            title: 'Favorites',
+            subtitle: 'Tracks',
+            titleMenu: menu,
+            kind: 'favorites',
+            panelOpen: false,
+            load: () async => (await app.subsonic!.starred()).songs,
+          );
+  }
+}
+
+const albumSorts = [
+  ('name', 'Name'),
+  ('artist', 'Album artist'),
+  ('duration', 'Duration'),
+  ('favorited', 'Favorited'),
+  ('plays', 'Play count'),
+  ('rating', 'Rating'),
+  ('year', 'Release year'),
+  ('songs', 'Song count'),
+  ('random', 'Random'),
+];
+
+List<Album> sortAlbums(List<Album> albums, String sort, int seed) {
+  final list = [...albums];
+  int Function(Album, Album)? cmp = switch (sort) {
+    'name' => (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+    'artist' => (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
+    'duration' => (a, b) => a.duration.compareTo(b.duration),
+    'favorited' => (a, b) => (a.starred ? 1 : 0).compareTo(b.starred ? 1 : 0),
+    'plays' => (a, b) => a.playCount.compareTo(b.playCount),
+    'rating' => (a, b) => a.rating.compareTo(b.rating),
+    'year' => (a, b) => (a.year ?? 0).compareTo(b.year ?? 0),
+    'songs' => (a, b) => a.songCount.compareTo(b.songCount),
+    _ => null,
+  };
+  sort == 'random' ? list.shuffle(Random(seed)) : list.sort(cmp);
+  return list;
+}
+
+/// Albums in a grid (or table) with the 1.2 album filters.
+class AlbumListPage extends StatefulWidget {
+  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.subtitle, this.titleMenu, this.panelOpen = true});
+  final AppState app;
+  final String title;
+  final Future<List<Album>> Function() load;
+  final String? subtitle;
+  final Widget? titleMenu;
+  final bool panelOpen;
+
+  @override
+  State<AlbumListPage> createState() => _AlbumListPageState();
+}
+
+class _AlbumListPageState extends State<AlbumListPage> {
+  late Future<List<Album>> _albums = widget.load();
+  final _filters = ListFilters();
+  Set<String>? _recent;
+  String _sort = 'name';
+  bool _asc = true;
+  String _query = '';
+  bool _table = false;
+  late bool _panel = widget.panelOpen;
+  int _seed = 0;
+
+  void _changed() {
+    if (_filters.recent && _recent == null) {
+      widget.app.subsonic!.albums('recent', size: 500).then((r) {
+        if (mounted) setState(() => _recent = {for (final a in r) a.id});
+      });
+    }
+    setState(() {});
+  }
+
+  List<Album> _filter(List<Album> all) {
+    final f = _filters;
+    final q = _query.toLowerCase();
+    var list = [
+      for (final a in all)
+        if ((q.isEmpty || '${a.name} ${a.artist}'.toLowerCase().contains(q)) &&
+            (f.favorited == null || a.starred == f.favorited) &&
+            (f.rated == null || (a.rating > 0) == f.rated) &&
+            (f.compilation == null || a.compilation == f.compilation) &&
+            (!f.recent || (_recent?.contains(a.id) ?? false)) &&
+            (f.artists.isEmpty || f.artists.contains(a.artistId)) &&
+            (f.genres.isEmpty || f.genres.contains(a.genre)))
+          a,
+    ];
+    list = sortAlbums(list, _sort, _seed);
+    return _asc ? list : list.reversed.toList();
+  }
+
+  Future<void> _play(List<Album> albums) async {
+    final songs = <Song>[];
+    for (final a in albums.take(50)) {
+      songs.addAll(await widget.app.subsonic!.albumSongs(a.id));
+    }
+    await playSongs(widget.app, songs, 'now');
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Album>>(
+    future: _albums,
+    builder: (context, snap) {
+      final all = snap.data ?? const <Album>[];
+      final shown = _filter(all);
+      Widget panel() => FilterPanel(
+        app: widget.app,
+        filters: _filters,
+        noun: 'Album',
+        albumFlags: true,
+        artists: facets(all, (a) => a.artistId, (a) => a.artist, cover: (a) => 'ar-${a.artistId}'),
+        genres: facets(all, (a) => a.genre, (a) => a.genre!),
+        onChanged: _changed,
+        onClose: () => setState(() => _panel = false),
+      );
+      return ListPageFrame(
+        header: PageHeaderBar(
+          title: widget.title,
+          subtitle: widget.subtitle,
+          titleMenu: widget.titleMenu,
+          count: snap.hasData ? shown.length : null,
+          onPlay: shown.isEmpty ? null : () => _play(shown),
+          search: PageSearch(query: _query, onChanged: (q) => setState(() => _query = q)),
+        ),
+        toolbar: ListToolbar(
+          left: [
+            SortMenu(
+              sorts: albumSorts,
+              value: _sort,
+              onChanged: (s) => setState(() {
+                _sort = s;
+                _seed++;
+              }),
+            ),
+            ListToolbar.divider,
+            ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
+            const SizedBox(width: 10),
+            ToolIcon(
+              icon: LucideIcons.listFilter,
+              tooltip: 'Filters',
+              active: _filters.active,
+              onTap: () => ListPageFrame.roomForPanel(context) ? setState(() => _panel = !_panel) : showFilterDialog(context, (_) => panel()),
+            ),
+            const SizedBox(width: 10),
+            ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: () => setState(() => _albums = widget.load())),
+          ],
+          right: [
+            ToolIcon(icon: _table ? LucideIcons.table : LucideIcons.layoutGrid, tooltip: _table ? 'Table' : 'Grid', onTap: () => setState(() => _table = !_table)),
+            const SizedBox(width: 10),
+            ToolIcon(icon: LucideIcons.settings2, tooltip: 'Display settings', onTap: null),
+          ],
+        ),
+        panel: _panel ? panel() : null,
+        body: snap.hasError
+            ? Center(child: Text('Could not load albums', style: mutedText(context, size: 14)))
+            : !snap.hasData
+            ? const Center(child: CircularProgressIndicator())
+            : shown.isEmpty
+            ? Center(child: Text(_filters.active || _query.isNotEmpty ? 'No albums match the filters' : 'No albums here yet', style: mutedText(context, size: 14)))
+            : _table
+            ? _AlbumTable(app: widget.app, albums: shown)
+            : _AlbumGrid(app: widget.app, albums: shown),
+      );
+    },
+  );
+}
+
+class _AlbumGrid extends StatelessWidget {
+  const _AlbumGrid({required this.app, required this.albums});
+  final AppState app;
+  final List<Album> albums;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 16.0;
+      final width = box.maxWidth - 28;
+      final per = max(1, ((width + gap) / (300 + gap)).ceil());
+      final w = (width - (per - 1) * gap) / per;
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(8, 12, 20, 24),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: per, crossAxisSpacing: gap, mainAxisSpacing: 16, childAspectRatio: w / (w + 82)),
+        itemCount: albums.length,
+        itemBuilder: (context, i) {
+          final a = albums[i];
+          return MediaCard(
+            width: w,
+            image: Cover(app, a.coverArt, size: w, radius: 5),
+            title: a.name,
+            subtitle: a.artist,
+            detail: a.year == null ? '' : '${a.year}',
+            onTap: () => NavScope.of(context).open(albumEntry(app, a)),
+            onPlay: (how) async => playSongs(app, await app.subsonic!.albumSongs(a.id), how),
+          );
+        },
+      );
+    },
+  );
+}
+
+class _AlbumTable extends StatelessWidget {
+  const _AlbumTable({required this.app, required this.albums});
+  final AppState app;
+  final List<Album> albums;
+
+  @override
+  Widget build(BuildContext context) {
+    const head = TextStyle(fontSize: 13);
+    final muted = mutedText(context, size: 14);
+    return Column(
+      children: [
+        Container(
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: _line)),
+          ),
+          child: const Row(
+            children: [
+              SizedBox(
+                width: 40,
+                child: Center(child: Text('#', style: head)),
+              ),
+              SizedBox(width: 16),
+              Expanded(flex: 3, child: Text('TITLE', style: head)),
+              Expanded(flex: 2, child: Text('ARTIST', style: head)),
+              SizedBox(width: 80, child: Text('YEAR', style: head)),
+              SizedBox(width: 80, child: Text('TRACKS', style: head)),
+              SizedBox(width: 60, child: Icon(LucideIcons.clock, size: 13)),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: albums.length,
+            itemExtent: 66,
+            itemBuilder: (context, i) {
+              final a = albums[i];
+              return InkWell(
+                onTap: () => NavScope.of(context).open(albumEntry(app, a)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 40,
+                        child: Center(child: Text('${i + 1}', style: muted)),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        flex: 3,
+                        child: Row(
+                          children: [
+                            Cover(app, a.coverArt, size: 50, radius: 5),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: Text(a.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+                      ),
+                      SizedBox(width: 80, child: Text(a.year == null ? '' : '${a.year}', style: muted)),
+                      SizedBox(width: 80, child: Text('${a.songCount}', style: muted)),
+                      SizedBox(
+                        width: 60,
+                        child: Text(fmtTime(Duration(seconds: a.duration)), style: muted),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class AlbumsScreen extends StatelessWidget {
+  const AlbumsScreen({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => AlbumListPage(app: app, title: 'Albums', load: () => loadAllAlbums(app));
+}
+
+const playlistSorts = [('name', 'Name'), ('duration', 'Duration'), ('songs', 'Song count'), ('rating', 'Rating')];
+
+/// All playlists as the 1.2 table (#, title, duration, tracks) or a grid. Pins and ratings
+/// are Satsuma extras: pinned playlists come first, and both are set from the row's menu.
+class PlaylistsScreen extends StatefulWidget {
+  const PlaylistsScreen({super.key, required this.app});
+  final AppState app;
+
+  @override
+  State<PlaylistsScreen> createState() => _PlaylistsScreenState();
+}
+
+class _PlaylistsScreenState extends State<PlaylistsScreen> {
+  String _sort = 'name';
+  bool _asc = true;
+  String _query = '';
+  bool _grid = false;
+  bool _ratings = false;
+
+  List<Playlist> _shown(List<Playlist> all) {
+    final q = _query.toLowerCase();
+    final list = [
+      for (final p in all)
+        if (q.isEmpty || p.name.toLowerCase().contains(q)) p,
+    ];
+    switch (_sort) {
+      case 'name':
+        // Pinned playlists (a Satsuma extra) stay on top.
+        list.sort((a, b) => a.pinned != b.pinned ? (a.pinned ? -1 : 1) : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case 'duration':
+        list.sort((a, b) => a.duration.compareTo(b.duration));
+      case 'songs':
+        list.sort((a, b) => a.songCount.compareTo(b.songCount));
+      case 'rating':
+        list.sort((a, b) => b.rating.compareTo(a.rating));
+    }
+    return _asc ? list : list.reversed.toList();
+  }
+
+  Future<void> _play(List<Playlist> list) async {
+    final songs = <Song>[];
+    for (final p in list.take(20)) {
+      songs.addAll(await widget.app.subsonic!.playlistSongs(p.id));
+    }
+    await playSongs(widget.app, songs, 'now');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    return ValueListenableBuilder(
+      valueListenable: app.library,
+      builder: (context, _, _) => FutureBuilder<List<Playlist>>(
+        key: ValueKey(app.library.value),
+        future: loadPlaylists(app),
+        builder: (context, snap) {
+          final shown = _shown(snap.data ?? const []);
+          final nav = NavScope.of(context);
+          return ListPageFrame(
+            header: PageHeaderBar(
+              title: 'Playlists',
+              count: snap.hasData ? shown.length : null,
+              onPlay: shown.isEmpty ? null : () => _play(shown),
+              trailing: [
+                ToolTextButton(label: '+ From YouTube', onTap: () => nav.root(section(app, 'youtube'))),
+                const SizedBox(width: 8),
+              ],
+              search: PageSearch(query: _query, onChanged: (q) => setState(() => _query = q)),
+            ),
+            toolbar: ListToolbar(
+              left: [
+                SortMenu(sorts: playlistSorts, value: _sort, onChanged: (s) => setState(() => _sort = s)),
+                ListToolbar.divider,
+                ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
+                const SizedBox(width: 10),
+                ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: app.libraryChanged),
+              ],
+              right: [
+                ToolTextButton(label: 'Create Playlist', onTap: () => createPlaylistDialog(context, app)),
+                const SizedBox(width: 10),
+                ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: () => setState(() => _grid = !_grid)),
+                const SizedBox(width: 10),
+                MenuAnchor(
+                  menuChildren: [
+                    CheckboxMenuButton(
+                      value: _ratings,
+                      onChanged: (v) => setState(() => _ratings = v == true),
+                      child: const Text('Rating', style: TextStyle(fontSize: 13)),
+                    ),
+                  ],
+                  builder: (context, c, _) => ToolIcon(icon: LucideIcons.settings2, tooltip: 'Table settings', onTap: () => c.isOpen ? c.close() : c.open()),
+                ),
+              ],
+            ),
+            body: !snap.hasData
+                ? Center(child: snap.hasError ? Text('Could not load playlists', style: mutedText(context, size: 14)) : const CircularProgressIndicator())
+                : _grid
+                ? _PlaylistGrid(app: app, playlists: shown)
+                : _PlaylistTable(app: app, playlists: shown, ratings: _ratings),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _PlaylistTable extends StatelessWidget {
+  const _PlaylistTable({required this.app, required this.playlists, required this.ratings});
+  final AppState app;
+  final List<Playlist> playlists;
+  final bool ratings;
+
+  @override
+  Widget build(BuildContext context) {
+    const head = TextStyle(fontSize: 13);
+    final muted = mutedText(context, size: 14);
+    final nav = NavScope.of(context);
+    return Column(
+      children: [
+        Container(
+          height: 40,
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: _line)),
+          ),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 95,
+                child: Center(child: Text('#', style: head)),
+              ),
+              const Expanded(child: Text('TITLE', style: head)),
+              if (ratings) const SizedBox(width: 110),
+              const SizedBox(width: 157, child: Center(child: Icon(LucideIcons.clock, size: 13))),
+              const SizedBox(
+                width: 157,
+                child: Center(child: Text('TRACKS', style: head)),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            itemCount: playlists.length,
+            itemExtent: 66,
+            itemBuilder: (context, i) {
+              final p = playlists[i];
+              return GestureDetector(
+                onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
+                child: InkWell(
+                  onTap: () => nav.open(playlistEntry(app, p)),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 95,
+                        child: Center(child: Text('${i + 1}', style: muted)),
+                      ),
+                      if (p.pinned)
+                        const Padding(
+                          padding: EdgeInsets.only(right: 6),
+                          child: Icon(LucideIcons.pin, size: 13, color: SatsumaColors.primary),
+                        ),
+                      Expanded(
+                        child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                      ),
+                      if (ratings)
+                        SizedBox(
+                          width: 110,
+                          child: Stars(
+                            rating: p.rating,
+                            onRate: (r) {
+                              p.rating = r;
+                              app.hub!.setPlaylistPref(p).then((_) => app.libraryChanged());
+                            },
+                          ),
+                        ),
+                      SizedBox(
+                        width: 157,
+                        child: Center(
+                          child: Text(fmtTime(Duration(seconds: p.duration)), style: muted),
+                        ),
+                      ),
+                      SizedBox(
+                        width: 157,
+                        child: Center(child: Text('${p.songCount}', style: muted)),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlaylistGrid extends StatelessWidget {
+  const _PlaylistGrid({required this.app, required this.playlists});
+  final AppState app;
+  final List<Playlist> playlists;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 16.0;
+      final width = box.maxWidth - 28;
+      final per = max(1, ((width + gap) / (220 + gap)).ceil());
+      final w = (width - (per - 1) * gap) / per;
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(8, 12, 20, 24),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: per, crossAxisSpacing: gap, mainAxisSpacing: 16, childAspectRatio: w / (w + 60)),
+        itemCount: playlists.length,
+        itemBuilder: (context, i) {
+          final p = playlists[i];
+          return MediaCard(
+            width: w,
+            image: PlaylistCover(app, p, size: w, radius: 5),
+            title: p.name,
+            subtitle: count(p.songCount, 'song'),
+            onTap: () => NavScope.of(context).open(playlistEntry(app, p)),
+            onPlay: (how) async => playSongs(app, await app.subsonic!.playlistSongs(p.id), how),
+          );
+        },
+      );
+    },
+  );
+}

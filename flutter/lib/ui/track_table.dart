@@ -22,7 +22,7 @@ const _allColumns = [
   ('favorite', 'Favorite'),
 ];
 
-const _sorts = [
+const songSorts = [
   ('id', 'ID'),
   ('title', 'Title'),
   ('artist', 'Artist'),
@@ -34,6 +34,51 @@ const _sorts = [
   ('favorited', 'Favorited'),
   ('random', 'Random'),
 ];
+
+/// Songs in the order of a [songSorts] id ('id' keeps the given order).
+List<Song> sortSongs(List<Song> songs, String sort, [int seed = 0]) {
+  final list = [...songs];
+  int Function(Song, Song)? cmp = switch (sort) {
+    'title' => (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    'artist' => (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
+    'album' => (a, b) => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
+    'duration' => (a, b) => a.duration.compareTo(b.duration),
+    'genre' => (a, b) => (a.genre ?? '').compareTo(b.genre ?? ''),
+    'year' => (a, b) => (a.year ?? 0).compareTo(b.year ?? 0),
+    'rating' => (a, b) => a.rating.compareTo(b.rating),
+    'favorited' => (a, b) => (a.starred ? 1 : 0).compareTo(b.starred ? 1 : 0),
+    'plays' => (a, b) => a.playCount.compareTo(b.playCount),
+    _ => null,
+  };
+  if (sort == 'random') {
+    list.shuffle(Random(seed));
+  } else if (cmp != null) {
+    list.sort(cmp);
+  }
+  return list;
+}
+
+/// The columns chosen for song tables of [kind].
+Set<String> songColumns(String kind) => _columnsByKind[kind] ?? _defaultColumns;
+
+/// The table settings menu: which song columns to show for tables of [kind].
+Widget songColumnsMenu(String kind, Set<String> current, VoidCallback onChanged) => MenuAnchor(
+      menuChildren: [
+        for (final (id, label) in _allColumns)
+          CheckboxMenuButton(
+            value: current.contains(id),
+            closeOnActivate: false,
+            onChanged: (on) {
+              final cols = {...current};
+              on == true ? cols.add(id) : cols.remove(id);
+              _columnsByKind[kind] = current = cols;
+              onChanged();
+            },
+            child: Text(label, style: const TextStyle(fontSize: 13)),
+          ),
+      ],
+      builder: (context, c, _) => ToolIcon(icon: LucideIcons.settings2, tooltip: 'Table settings', onTap: () => c.isOpen ? c.close() : c.open()),
+    );
 
 /// The 1.2 song table: #, title (cover, title, artist), duration, album, genre, year, favorite,
 /// with a pinned header. With [toolbar] it gets the 1.2 list toolbar (sort, order, filter,
@@ -55,7 +100,11 @@ class TrackTable extends StatefulWidget {
     this.onSave,
     this.albumToolbar = false,
     this.hPad = 0,
+    this.grid = false,
   });
+
+  /// Cards instead of rows, set by a page that has its own toolbar.
+  final bool grid;
 
   /// The album page's toolbar instead: a search field, sort, order and columns.
   final bool albumToolbar;
@@ -91,7 +140,8 @@ class _TrackTableState extends State<TrackTable> {
   bool? _favorited;
   bool? _rated;
   bool _collapsed = false;
-  bool _grid = false;
+  bool _gridOn = false;
+  bool get _grid => _gridOn || widget.grid;
   List<Song>? _editing;
   int _seed = 0;
 
@@ -102,29 +152,14 @@ class _TrackTableState extends State<TrackTable> {
   List<Song> get _shown {
     if (_editing != null) return _editing!;
     final q = _query.toLowerCase();
-    var list = [
+    var list = <Song>[
       for (final s in widget.songs)
         if ((q.isEmpty || '${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) &&
             (_favorited == null || s.starred == _favorited) &&
             (_rated == null || (s.rating > 0) == _rated))
           s,
     ];
-    int Function(Song, Song)? cmp = switch (_sort) {
-      'title' => (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-      'artist' => (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
-      'album' => (a, b) => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
-      'duration' => (a, b) => a.duration.compareTo(b.duration),
-      'genre' => (a, b) => (a.genre ?? '').compareTo(b.genre ?? ''),
-      'year' => (a, b) => (a.year ?? 0).compareTo(b.year ?? 0),
-      'rating' => (a, b) => a.rating.compareTo(b.rating),
-      'favorited' => (a, b) => (a.starred ? 1 : 0).compareTo(b.starred ? 1 : 0),
-      _ => null,
-    };
-    if (_sort == 'random') {
-      list.shuffle(Random(_seed));
-    } else if (cmp != null) {
-      list.sort(cmp);
-    }
+    list = sortSongs(list, _sort, _seed);
     if (!_asc) list = list.reversed.toList();
     return list;
   }
@@ -137,7 +172,7 @@ class _TrackTableState extends State<TrackTable> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final wide = box.maxWidth >= 760;
+        final wide = box.maxWidth >= 560;
         final songs = _shown;
         final columns = wide ? _columns : _columns.intersection({'duration', 'favorite'});
         final covers = !widget.trackNumbers;
@@ -205,13 +240,13 @@ class _TrackTableState extends State<TrackTable> {
         // 1.2's search at the top right of list pages: a button that opens into a field.
         return Stack(children: [
           table,
-          Positioned(top: 16, right: 0, child: _PageSearch(query: _query, onChanged: (q) => setState(() => _query = q))),
+          Positioned(top: 16, right: 0, child: PageSearch(query: _query, onChanged: (q) => setState(() => _query = q))),
         ]);
       });
 
   Widget _sortMenu(bool disabled) => MenuAnchor(
         menuChildren: [
-          for (final (id, label) in _sorts)
+          for (final (id, label) in songSorts)
             MenuItemButton(
               onPressed: () => setState(() {
                 _sort = id;
@@ -221,25 +256,10 @@ class _TrackTableState extends State<TrackTable> {
               child: Text(label, style: const TextStyle(fontSize: 13)),
             ),
         ],
-        builder: (context, c, _) => _TextButton(label: _sorts.firstWhere((s) => s.$1 == _sort).$2, onTap: disabled ? null : () => c.isOpen ? c.close() : c.open()),
+        builder: (context, c, _) => ToolTextButton(label: songSorts.firstWhere((s) => s.$1 == _sort).$2, onTap: disabled ? null : () => c.isOpen ? c.close() : c.open()),
       );
 
-  Widget _columnsMenu() => MenuAnchor(
-        menuChildren: [
-          for (final (id, label) in _allColumns)
-            CheckboxMenuButton(
-              value: _columns.contains(id),
-              closeOnActivate: false,
-              onChanged: (on) => setState(() {
-                final cols = {..._columns};
-                on == true ? cols.add(id) : cols.remove(id);
-                _columnsByKind[widget.kind] = cols;
-              }),
-              child: Text(label, style: const TextStyle(fontSize: 13)),
-            ),
-        ],
-        builder: (context, c, _) => _ToolIcon(icon: LucideIcons.settings2, tooltip: 'Columns', onTap: () => c.isOpen ? c.close() : c.open()),
-      );
+  Widget _columnsMenu() => songColumnsMenu(widget.kind, _columns, () => setState(() {}));
 
   /// 1.2 album pages: a round search field, then sort, order and columns.
   Widget _albumBar(BuildContext context) => Padding(
@@ -265,7 +285,7 @@ class _TrackTableState extends State<TrackTable> {
             const SizedBox(width: 18),
             _sortMenu(false),
             const SizedBox(width: 10),
-            _ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
+            ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
             const SizedBox(width: 10),
             _columnsMenu(),
           ]),
@@ -281,11 +301,11 @@ class _TrackTableState extends State<TrackTable> {
       child: SizedBox(
         height: 34,
         child: Row(children: [
-          _TextButton(label: 'Tracks', icon: LucideIcons.arrowLeftRight, onTap: null),
+          ToolTextButton(label: 'Tracks', icon: LucideIcons.arrowLeftRight, onTap: null),
           divider,
           _sortMenu(editing),
           divider,
-          _ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: editing ? null : () => setState(() => _asc = !_asc)),
+          ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: editing ? null : () => setState(() => _asc = !_asc)),
           const SizedBox(width: 10),
           _FilterButton(
             active: _filtered,
@@ -299,11 +319,11 @@ class _TrackTableState extends State<TrackTable> {
             }),
           ),
           const SizedBox(width: 10),
-          _ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: editing || widget.onRefresh == null ? null : widget.onRefresh),
+          ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: editing || widget.onRefresh == null ? null : widget.onRefresh),
           const SizedBox(width: 10),
           if (widget.onMore != null)
             Builder(
-              builder: (context) => _ToolIcon(
+              builder: (context) => ToolIcon(
                 icon: LucideIcons.ellipsis,
                 tooltip: 'More',
                 onTap: () {
@@ -314,18 +334,18 @@ class _TrackTableState extends State<TrackTable> {
             ),
           const Spacer(),
           if (editing) ...[
-            _TextButton(label: 'SAVE', color: SatsumaColors.primary, onTap: _save),
+            ToolTextButton(label: 'SAVE', color: SatsumaColors.primary, onTap: _save),
             const SizedBox(width: 6),
           ],
           if (widget.onSave != null)
-            _TextButton(
+            ToolTextButton(
               label: editing ? 'CANCEL' : 'EDIT',
               onTap: () => setState(() => _editing = editing ? null : [...widget.songs]),
             ),
           const SizedBox(width: 10),
-          _ToolIcon(icon: _collapsed ? LucideIcons.chevronDown : LucideIcons.chevronUp, size: 18, tooltip: _collapsed ? 'Show header' : 'Hide header', onTap: () => setState(() => _collapsed = !_collapsed)),
+          ToolIcon(icon: _collapsed ? LucideIcons.chevronDown : LucideIcons.chevronUp, size: 18, tooltip: _collapsed ? 'Show header' : 'Hide header', onTap: () => setState(() => _collapsed = !_collapsed)),
           const SizedBox(width: 10),
-          _ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: editing ? null : () => setState(() => _grid = !_grid)),
+          ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: editing ? null : () => setState(() => _gridOn = !_gridOn)),
           const SizedBox(width: 10),
           _columnsMenu(),
         ]),
@@ -334,16 +354,16 @@ class _TrackTableState extends State<TrackTable> {
   }
 }
 
-class _PageSearch extends StatefulWidget {
-  const _PageSearch({required this.query, required this.onChanged});
+class PageSearch extends StatefulWidget {
+  const PageSearch({super.key, required this.query, required this.onChanged});
   final String query;
   final ValueChanged<String> onChanged;
 
   @override
-  State<_PageSearch> createState() => _PageSearchState();
+  State<PageSearch> createState() => PageSearchState();
 }
 
-class _PageSearchState extends State<_PageSearch> {
+class PageSearchState extends State<PageSearch> {
   late bool _open = widget.query.isNotEmpty;
   late final _text = TextEditingController(text: widget.query);
   final _focus = FocusNode();
@@ -386,8 +406,8 @@ class _PageSearchState extends State<_PageSearch> {
       );
 }
 
-class _TextButton extends StatelessWidget {
-  const _TextButton({required this.label, required this.onTap, this.icon, this.color});
+class ToolTextButton extends StatelessWidget {
+  const ToolTextButton({super.key, required this.label, required this.onTap, this.icon, this.color});
   final String label;
   final IconData? icon;
   final VoidCallback? onTap;
@@ -407,8 +427,8 @@ class _TextButton extends StatelessWidget {
       );
 }
 
-class _ToolIcon extends StatelessWidget {
-  const _ToolIcon({required this.icon, required this.tooltip, required this.onTap, this.size = 16, this.active = false});
+class ToolIcon extends StatelessWidget {
+  const ToolIcon({super.key, required this.icon, required this.tooltip, required this.onTap, this.size = 16, this.active = false});
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
@@ -475,7 +495,7 @@ class _FilterButton extends StatelessWidget {
           ),
         ),
       ],
-      builder: (context, c, _) => _ToolIcon(icon: LucideIcons.listFilter, tooltip: 'Filters', active: active, onTap: () => c.isOpen ? c.close() : c.open()),
+      builder: (context, c, _) => ToolIcon(icon: LucideIcons.listFilter, tooltip: 'Filters', active: active, onTap: () => c.isOpen ? c.close() : c.open()),
     );
   }
 }
@@ -507,7 +527,7 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
         SizedBox(width: covers ? 24 : 51, child: Center(child: covers ? const Icon(RemixIcons.hashtag, size: 13) : const Icon(LucideIcons.music, size: 13))),
         const SizedBox(width: 16),
         if (editing) const SizedBox(width: 24),
-        const Expanded(child: Text('TITLE', style: style)),
+        const Expanded(flex: 3, child: Text('TITLE', style: style)),
         ..._cells(
           columns,
           duration: const Center(child: Icon(LucideIcons.clock3, size: 13)),
@@ -534,10 +554,10 @@ List<Widget> _cells(Set<String> columns,
   const gap = SizedBox(width: 16);
   return [
     if (columns.contains('duration')) ...[gap, SizedBox(width: 51, child: duration)],
-    if (columns.contains('artist')) ...[gap, Expanded(child: artist)],
-    if (columns.contains('album')) ...[gap, Expanded(child: album)],
-    if (columns.contains('genre')) ...[gap, Expanded(child: genre)],
-    if (columns.contains('year')) ...[gap, SizedBox(width: 101, child: year)],
+    if (columns.contains('artist')) ...[gap, Expanded(flex: 2, child: artist)],
+    if (columns.contains('album')) ...[gap, Expanded(flex: 2, child: album)],
+    if (columns.contains('genre')) ...[gap, Expanded(flex: 2, child: genre)],
+    if (columns.contains('year')) ...[gap, Expanded(child: year)],
     if (columns.contains('rating')) ...[gap, SizedBox(width: 80, child: rating)],
     if (columns.contains('favorite')) SizedBox(width: 40, child: favorite),
   ];
@@ -618,11 +638,12 @@ class _TrackRowState extends State<TrackRow> {
                 child: const MouseRegion(cursor: SystemMouseCursors.grab, child: SizedBox(width: 24, child: Icon(LucideIcons.gripVertical, size: 16, color: SatsumaColors.muted))),
               ),
             Expanded(
+              flex: 3,
               child: Row(children: [
                 if (widget.cover) ...[Cover(widget.app, s.coverArt, size: 58, radius: 5), const SizedBox(width: 8)],
                 Expanded(
                   child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: titleColor, height: 1.3)),
+                    Text(s.title, maxLines: widget.cover ? 2 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: titleColor, height: 1.3)),
                     if (widget.cover) Padding(padding: const EdgeInsets.only(top: 3), child: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted)),
                   ]),
                 ),

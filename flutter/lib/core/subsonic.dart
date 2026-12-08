@@ -177,6 +177,11 @@ class Subsonic {
   /// Ask the server to pick up new files (after a download finishes).
   Future<void> startScan() => call('startScan');
 
+  Future<({List<Song> songs, List<Album> albums})> starred() async {
+    final r = (await call('getStarred2'))['starred2'];
+    return (songs: _songs(r?['song']), albums: [for (final a in (r?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)]);
+  }
+
   Future<List<Song>> starredSongs() async => _songs((await call('getStarred2'))['starred2']?['song']);
 
   Future<void> star(String id, bool on) => call(on ? 'star' : 'unstar', {'id': id});

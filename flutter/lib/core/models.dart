@@ -95,10 +95,12 @@ class Album {
     this.starred = false,
     this.playCount = 0,
     this.rating = 0,
+    this.compilation = false,
   });
 
   final int playCount;
   int rating;
+  final bool compilation;
   final String id;
   final String name;
   final String artist;
@@ -123,6 +125,7 @@ class Album {
         starred: j['starred'] != null,
         playCount: (j['playCount'] as num?)?.toInt() ?? 0,
         rating: (j['userRating'] as num?)?.toInt() ?? 0,
+        compilation: j['isCompilation'] == true,
       );
 }
 
