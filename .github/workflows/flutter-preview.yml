@@ -1,9 +1,12 @@
-# Flutter preview (flutter/): builds the Android APK and the Windows app on every push that
-# touches flutter/, and puts them on the "satsuma-flutter-preview" pre-release.
+# Flutter builds (flutter/): Android APK, Windows zip and Linux tarball.
+# A push that touches flutter/ updates the "satsuma-flutter-preview" pre-release.
+# Pushing a tag satsuma-vX.Y.Z publishes a real release under that tag.
 name: Flutter preview
 
 on:
   push:
+    branches: ['**']
+    tags: ['satsuma-v*']
     paths: [flutter/**, .github/workflows/flutter-preview.yml]
   workflow_dispatch:
 
@@ -60,22 +63,45 @@ jobs:
           name: satsuma-preview-windows
           path: satsuma-preview-windows.zip
 
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev libmpv-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+      - run: flutter pub get
+      - run: flutter build linux --release
+      - run: tar -czf ../satsuma-preview-linux.tar.gz -C build/linux/x64/release/bundle .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: satsuma-preview-linux
+          path: satsuma-preview-linux.tar.gz
+
   publish:
-    needs: [android, windows]
+    needs: [android, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+      - if: github.ref_type == 'tag'
+        run: |
+          for f in satsuma-preview-*; do mv "$f" "${f/preview/${GITHUB_REF_NAME#satsuma-}}"; done
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: satsuma-flutter-preview
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'satsuma-flutter-preview' }}
           target_commitish: ${{ github.sha }}
-          name: Satsuma Player - Flutter preview
-          prerelease: true
+          name: ${{ github.ref_type == 'tag' && format('Satsuma Player {0}', github.ref_name) || 'Satsuma Player - Flutter preview' }}
+          prerelease: ${{ github.ref_type != 'tag' }}
           body: |
-            Test build of the new Flutter app (flutter/), from ${{ github.ref_name }} at ${{ github.sha }}.
-            Android: install the APK (it installs next to the current app). Windows: unzip and run satsuma.exe.
-          files: |
-            satsuma-preview-android.apk
-            satsuma-preview-windows.zip
+            Built from ${{ github.ref_name }} at ${{ github.sha }}.
+            Android: install the APK. Windows: unzip and run satsuma.exe.
+            Linux: extract the tarball and run ./satsuma (needs libmpv, e.g. `sudo apt install libmpv2`).
+          files: satsuma-*
