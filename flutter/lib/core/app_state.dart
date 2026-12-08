@@ -101,6 +101,9 @@ class AppState extends ChangeNotifier {
     'downloadWifiOnly': false,
     'windowBar': 'auto', // auto, windows, macos or native
     'sidebarLyrics': true, // lyrics under the queue in the right sidebar
+    'zoom': 100, // desktop zoom, percent (1.2: 50-300)
+    'sidebarWidth': 400, // dragged sidebar widths (1.2: 260-400 and 250-960)
+    'queueWidth': 600,
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).

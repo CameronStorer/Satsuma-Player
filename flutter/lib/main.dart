@@ -11,6 +11,7 @@ import 'core/media_controls.dart';
 import 'ui/pages.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
+import 'ui/widgets.dart' show isDesktop;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,7 @@ class _SatsumaAppState extends State<SatsumaApp> {
         scaffoldMessengerKey: _messenger,
         theme: satsumaTheme(),
         debugShowCheckedModeBanner: false,
+        builder: (context, child) => isDesktop ? _Zoom(app: widget.app, child: child!) : child!,
         home: ListenableBuilder(
           listenable: widget.app,
           builder: (context, _) => widget.app.subsonic == null ? LoginPage(app: widget.app) : Shell(app: widget.app),
@@ -82,3 +84,25 @@ class _SatsumaAppState extends State<SatsumaApp> {
       );
 }
 
+
+/// Settings > Zoom percentage (1.2's zoom factor): lays the app out at window size / zoom and
+/// scales it to fit. Always wrapped, so changing the zoom keeps the app's state.
+class _Zoom extends StatelessWidget {
+  const _Zoom({required this.app, required this.child});
+  final AppState app;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app,
+        builder: (context, _) {
+          final mq = MediaQuery.of(context);
+          final size = mq.size / (app.get<int>('zoom').clamp(50, 300) / 100);
+          return FittedBox(
+            fit: BoxFit.fill,
+            alignment: Alignment.topLeft,
+            child: SizedBox.fromSize(size: size, child: MediaQuery(data: mq.copyWith(size: size), child: child)),
+          );
+        },
+      );
+}

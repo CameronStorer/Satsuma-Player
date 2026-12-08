@@ -102,7 +102,7 @@ const _playItems = [('now', RemixIcons.play_fill, 'Play'), ('next', LucideIcons.
 /// The plain card menu: 'now', 'next' or 'last' (or null).
 Future<String?> showPlayMenu(BuildContext context, Offset at) => showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      position: menuAt(context, at),
       items: [for (final (v, i, l) in _playItems) _menuItem(v, i, l)],
     );
 
@@ -111,7 +111,7 @@ Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offs
   final nav = NavScope.of(context);
   final v = await showMenu<String>(
     context: context,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+    position: menuAt(context, at),
     items: [
       for (final (v, i, l) in _playItems) _menuItem(v, i, l),
       const PopupMenuDivider(),
@@ -314,7 +314,7 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
   final h = isDesktop || MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
   final v = await showMenu<String>(
     context: context,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+    position: menuAt(context, at),
     items: [
       PopupMenuItem(value: 'play', height: h, child: const Text('Play')),
       PopupMenuItem(value: 'next', height: h, child: const Text('Play next')),
@@ -710,7 +710,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       PopupMenuItem(value: v, height: 36, child: Row(children: [Icon(icon, size: 16), const SizedBox(width: 12), Text(label, style: const TextStyle(fontSize: 14))]));
   final choice = await showMenu<String>(
     context: context,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+    position: menuAt(context, at),
     items: [
       item('now', RemixIcons.play_fill, 'Play'),
       item('next', LucideIcons.cornerUpRight, 'Add next'),
@@ -938,4 +938,11 @@ Future<void> generateCoversDialog(BuildContext context, AppState app, List<Playl
     await app.savePlaylistPref(p);
   }
   app.libraryChanged();
+}
+
+/// Where a menu opened at the pointer ([at], global) goes, in the overlay's own coordinates,
+/// which differ from global ones when the zoom setting isn't 100%.
+RelativeRect menuAt(BuildContext context, Offset at) {
+  final p = (Overlay.of(context).context.findRenderObject()! as RenderBox).globalToLocal(at);
+  return RelativeRect.fromLTRB(p.dx, p.dy, p.dx + 1, p.dy + 1);
 }

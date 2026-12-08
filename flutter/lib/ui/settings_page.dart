@@ -133,6 +133,7 @@ class _SettingsPageState extends State<SettingsPage> {
           'Application',
           'desktop',
           [
+            (title: 'Zoom percentage', description: 'Sets the zoom percentage for the application (Ctrl+= and Ctrl+-)', control: _number('zoom', min: 50, max: 300, unit: '%')),
             (title: 'Home featured carousel', description: 'Controls whether to show the large featured carousel on the home page', control: _switch('homeCarousel')),
             (
               title: 'Window bar style',

@@ -37,6 +37,20 @@ class _ShellState extends State<Shell> {
   bool _collapsed = false;
   bool _fullScreen = false;
 
+  // 1.2's dragged sidebar widths (left 260-400, right 250-960), saved when the drag ends.
+  late double _sidebarW = widget.app.get<int>('sidebarWidth').toDouble();
+  late double _queueW = widget.app.get<int>('queueWidth').toDouble();
+
+  void _drag(String key, double w, double min, double max) => setState(() {
+        if (key == 'sidebarWidth') {
+          _sidebarW = w.clamp(min, max);
+        } else {
+          _queueW = w.clamp(min, max);
+        }
+      });
+
+  void _save(String key) => widget.app.set(key, (key == 'sidebarWidth' ? _sidebarW : _queueW).round());
+
   void _toggle(String p) => setState(() => p == 'fullscreen' ? _fullScreen = !_fullScreen : _panel = _panel == p ? null : p);
 
   @override
@@ -57,6 +71,9 @@ class _ShellState extends State<Shell> {
         // Windows, Linux and macOS keep the sidebar at any width (narrow windows get the rail).
         if (!isDesktop && box.maxWidth < 900) return _MobileShell(app: widget.app, nav: nav, content: content);
         final collapsed = _collapsed || box.maxWidth < 800;
+        final sidebarW = collapsed ? 80.0 : _sidebarW;
+        // Keeps at least 360 px for the page.
+        final queueW = _queueW.clamp(250.0, (box.maxWidth - sidebarW - 360).clamp(250.0, 960.0));
         final hotkeys = appHotkeys(widget.app, nav, _toggle, palette: () => showCommandPalette(context, widget.app, nav));
         return Focus(
           autofocus: true,
@@ -83,22 +100,36 @@ class _ShellState extends State<Shell> {
                 Expanded(
                   child: _fullScreen
                       ? FullScreenPlayer(app: widget.app, onClose: () => setState(() => _fullScreen = false))
-                      : Row(
+                      : Stack(
                           children: [
-                            SizedBox(
-                              width: collapsed ? 80 : (box.maxWidth >= 1100 ? 400 : 300),
-                              child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
+                            Row(
+                              children: [
+                                SizedBox(
+                                  width: sidebarW,
+                                  child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
+                                ),
+                                const VerticalDivider(width: 1, color: SatsumaColors.surface),
+                                Expanded(child: content),
+                                if (_panel != null) ...[
+                                  const VerticalDivider(width: 1),
+                                  SizedBox(width: queueW, child: _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app)),
+                                ],
+                              ],
                             ),
-                            const VerticalDivider(width: 1, color: SatsumaColors.surface),
-                            Expanded(child: content),
-                            if (_panel != null) ...[
-                              const VerticalDivider(width: 1),
-                              SizedBox(
-                                // 1.2's right sidebar is 600 px; narrower windows keep room for the page.
-                                width: (box.maxWidth - (collapsed ? 80 : (box.maxWidth >= 1100 ? 400 : 300)) - 520).clamp(360.0, 600.0),
-                                child: _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app),
+                            if (!collapsed)
+                              Positioned(
+                                left: sidebarW - 4,
+                                top: 0,
+                                bottom: 0,
+                                child: _ResizeHandle(onDrag: (dx) => _drag('sidebarWidth', _sidebarW + dx, 260, 400), onEnd: () => _save('sidebarWidth')),
                               ),
-                            ],
+                            if (_panel != null)
+                              Positioned(
+                                right: queueW - 4,
+                                top: 0,
+                                bottom: 0,
+                                child: _ResizeHandle(onDrag: (dx) => _drag('queueWidth', _queueW - dx, 250, 960), onEnd: () => _save('queueWidth')),
+                              ),
                           ],
                         ),
                 ),
@@ -385,4 +416,33 @@ class _ContinueCardLocation extends FloatingActionButtonLocation {
   const _ContinueCardLocation();
   @override
   Offset getOffset(ScaffoldPrelayoutGeometry g) => Offset(g.scaffoldSize.width - g.floatingActionButtonSize.width - 24, g.scaffoldSize.height - g.floatingActionButtonSize.height - 112);
+}
+
+/// 1.2's ResizeHandle: a 1 px line with a wider grab area that turns the cursor into a column resizer.
+class _ResizeHandle extends StatefulWidget {
+  const _ResizeHandle({required this.onDrag, required this.onEnd});
+  final void Function(double dx) onDrag;
+  final VoidCallback onEnd;
+  @override
+  State<_ResizeHandle> createState() => _ResizeHandleState();
+}
+
+class _ResizeHandleState extends State<_ResizeHandle> {
+  bool _active = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.resizeColumn,
+        onEnter: (_) => setState(() => _active = true),
+        onExit: (_) => setState(() => _active = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
+          onHorizontalDragEnd: (_) => widget.onEnd(),
+          child: SizedBox(
+            width: 9,
+            child: Center(child: Container(width: _active ? 3 : 1, color: _active ? Theme.of(context).colorScheme.primary : Colors.transparent)),
+          ),
+        ),
+      );
 }

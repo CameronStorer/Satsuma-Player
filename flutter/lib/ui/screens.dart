@@ -406,7 +406,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final saved = o != null && songs.isNotEmpty && songs.every((s) => o.has(s.id));
     final choice = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      position: menuAt(context, at),
       items: [
         const PopupMenuItem(value: 'playlist', height: 36, child: Text('Add to playlist')),
         if (o != null) PopupMenuItem(value: 'offline', height: 36, child: Text(saved ? 'Remove download' : 'Download for offline')),

@@ -5,6 +5,7 @@ import '../core/app_state.dart';
 import 'nav.dart';
 import 'shell.dart' show section;
 import 'sidebar.dart' show searchFocus;
+import 'widgets.dart' show isDesktop;
 
 /// The app hotkeys, as in 1.2's Settings > Hotkeys: (label, keys shown, activator, action).
 List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, AppNav nav, void Function(String panel) togglePanel, {VoidCallback? palette}) {
@@ -40,6 +41,10 @@ List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, A
     ('Skip backward', 'Shift+Left', const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true), () => e.seek(e.position - const Duration(seconds: 10))),
     ('Volume up', 'Ctrl+Up', const SingleActivator(LogicalKeyboardKey.arrowUp, control: true), () => e.setVolume((e.volume + 5).clamp(0, 100))),
     ('Volume down', 'Ctrl+Down', const SingleActivator(LogicalKeyboardKey.arrowDown, control: true), () => e.setVolume((e.volume - 5).clamp(0, 100))),
+    if (isDesktop) ...[
+      ('Zoom in', 'Ctrl+=', const SingleActivator(LogicalKeyboardKey.equal, control: true), () => app.set('zoom', (app.get<int>('zoom') + 5).clamp(50, 300))),
+      ('Zoom out', 'Ctrl+-', const SingleActivator(LogicalKeyboardKey.minus, control: true), () => app.set('zoom', (app.get<int>('zoom') - 5).clamp(50, 300))),
+    ],
     ('Volume mute', 'Ctrl+M', const SingleActivator(LogicalKeyboardKey.keyM, control: true), e.toggleMute),
     ('Toggle shuffle', 'Ctrl+S', const SingleActivator(LogicalKeyboardKey.keyS, control: true), e.shuffleUpcoming),
     ('Toggle repeat', 'Ctrl+R', const SingleActivator(LogicalKeyboardKey.keyR, control: true), e.cycleRepeat),

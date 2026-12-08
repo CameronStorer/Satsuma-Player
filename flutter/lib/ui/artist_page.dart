@@ -247,7 +247,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final app = widget.app;
     final choice = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      position: menuAt(context, at),
       items: const [
         PopupMenuItem(value: 'shuffle', height: 36, child: Text('Shuffle')),
         PopupMenuItem(value: 'playlist', height: 36, child: Text('Add to playlist')),
