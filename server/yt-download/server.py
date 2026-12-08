@@ -29,6 +29,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from hub import Hub
@@ -492,6 +493,72 @@ def valid_url(url):
 # ---------------------------------------------------------------- http
 
 # Requests may arrive under /finsuma when the service shares the music server's URL
+def _nd_api(jwt, path):
+    """A Navidrome native API GET with the app's Navidrome session (x-nd-authorization)."""
+    req = Request(NAVIDROME_URL + "/api/" + path, headers={"x-nd-authorization": "Bearer " + jwt})
+    try:
+        with urlopen(req, timeout=10) as res:
+            return json.load(res)
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise PermissionError("only a Navidrome admin can delete songs") from exc
+        raise
+
+
+def _library_file(rel, library_path):
+    """The song's file on this machine. Navidrome's library folder first; when the server sees
+    the music under another path (Docker), YT_MUSIC_ROOT and the folders above it, or
+    NAVIDROME_MUSIC_FOLDER when set."""
+    roots, here = [library_path], os.path.abspath(MUSIC_ROOT)
+    while os.path.dirname(here) != here:
+        roots.append(here)
+        here = os.path.dirname(here)
+    if os.environ.get("NAVIDROME_MUSIC_FOLDER"):
+        roots = [os.environ["NAVIDROME_MUSIC_FOLDER"]]
+    for root in filter(None, roots):
+        root = os.path.realpath(root)
+        path = os.path.realpath(os.path.join(root, rel.lstrip("/")))
+        if path.startswith(root + os.sep) and os.path.isfile(path):
+            return path, root
+    return None, None
+
+
+AUDIO = (".mp3", ".m4a", ".flac", ".ogg", ".opus", ".wav", ".aac", ".wma", ".aiff", ".ape", ".wv")
+
+
+def delete_songs(jwt, auth, ids):
+    """Deletes song files for a Navidrome admin, then starts a scan."""
+    _nd_api(jwt, "user?_end=1")  # admin only: refuses everyone else
+    deleted, missing = [], []
+    for song_id in ids:
+        song = _nd_api(jwt, "song/" + quote(song_id, safe=""))
+        path, root = _library_file(song.get("path") or "", song.get("libraryPath") or "")
+        if not path:
+            missing.append(song_id)
+            continue
+        os.remove(path)
+        deleted.append(song_id)
+        # Drop the album folder once only cover art and the like are left in it.
+        folder = os.path.dirname(path)
+        left = os.listdir(folder)
+        if folder != root and len(left) <= 3 and not any(f.lower().endswith(AUDIO) or os.path.isdir(os.path.join(folder, f)) for f in left):
+            shutil.rmtree(folder, ignore_errors=True)
+            try:
+                if os.path.dirname(folder) != root:
+                    os.rmdir(os.path.dirname(folder))  # the artist folder, only when now empty
+            except OSError:
+                pass
+    if deleted:
+        from urllib.parse import urlencode
+        query = {k: v[0] for k, v in parse_qs(auth).items() if k in ("u", "t", "s", "p")}
+        query.update(v="1.16.1", c="finsuma-server", f="json")
+        try:
+            urlopen(NAVIDROME_URL + "/rest/startScan?" + urlencode(query), timeout=10).close()
+        except Exception:
+            pass
+    return {"deleted": deleted, "missing": missing}
+
+
 # (reverse proxy or Cloudflare tunnel path rule); the prefix is optional.
 PATH_PREFIX = "/finsuma"
 
@@ -518,7 +585,7 @@ class Handler(BaseHTTPRequestHandler):
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Token, X-Subsonic-Auth, X-Finsuma-User")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Token, X-Subsonic-Auth, X-Finsuma-User, X-ND-Authorization")
 
     def _authed(self):
         if TOKEN and self.headers.get("X-Token") == TOKEN:
@@ -633,6 +700,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._reply(401, {"error": "bad token"})
             self._hub("POST", path, query)
             return
+        if path == "/library/delete":
+            jwt = self.headers.get("X-ND-Authorization", "")
+            if not self._authed() or not jwt:
+                return self._reply(401, {"error": "sign in with Navidrome to delete songs"})
+            try:
+                ids = self._body().get("ids")
+                if not isinstance(ids, list) or not ids or len(ids) > 500:
+                    raise ValueError("ids must be a list of song ids")
+                return self._reply(200, delete_songs(jwt, self.headers.get("X-Subsonic-Auth", ""), [str(i)[:64] for i in ids]))
+            except PermissionError as exc:
+                return self._reply(403, {"error": str(exc)})
+            except (ValueError, json.JSONDecodeError) as exc:
+                return self._reply(400, {"error": str(exc)})
         if path == "/metadata/fill":
             if not self._authed():
                 return self._reply(401, {"error": "bad token"})

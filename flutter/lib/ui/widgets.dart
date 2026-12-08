@@ -1,5 +1,7 @@
-import 'package:flutter/services.dart';
+import 'dart:io';
 import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +11,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import 'nav.dart';
 import 'screens.dart';
+import 'smart_playlist.dart';
 import 'theme.dart';
 
 String fmtTime(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -61,7 +64,7 @@ class Stars extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 1; i <= 5; i++)
-          GestureDetector(
+          Clickable(
             onTap: onRate == null ? null : () => onRate!(i == rating ? 0 : i),
             child: Icon(i <= rating ? Icons.star : Icons.star_border, size: size, color: i <= rating ? SatsumaColors.primary : SatsumaColors.muted),
           ),
@@ -84,7 +87,45 @@ class AlbumCard extends StatelessWidget {
         subtitle: album.artist,
         onTap: onTap,
         onPlay: (how) async => playSongs(app, await app.subsonic!.albumSongs(album.id), how),
+        onMenu: (at) => showAlbumMenu(context, app, album, at),
       );
+}
+
+PopupMenuItem<String> _menuItem(String v, IconData icon, String label) =>
+    PopupMenuItem(value: v, height: 36, child: Row(children: [Icon(icon, size: 16), const SizedBox(width: 12), Text(label, style: const TextStyle(fontSize: 14))]));
+
+const _playItems = [('now', RemixIcons.play_fill, 'Play'), ('next', LucideIcons.cornerUpRight, 'Add next'), ('last', LucideIcons.chevronLast, 'Add last')];
+
+/// The plain card menu: 'now', 'next' or 'last' (or null).
+Future<String?> showPlayMenu(BuildContext context, Offset at) => showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      items: [for (final (v, i, l) in _playItems) _menuItem(v, i, l)],
+    );
+
+/// Right click on an album: play it, add it to a playlist, or go to the artist.
+Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offset at) async {
+  final nav = NavScope.of(context);
+  final v = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+    items: [
+      for (final (v, i, l) in _playItems) _menuItem(v, i, l),
+      const PopupMenuDivider(),
+      _menuItem('playlist', LucideIcons.listPlus, 'Add to playlist...'),
+      if (album.artistId != null) _menuItem('artist', LucideIcons.user, 'Go to artist'),
+    ],
+  );
+  if (v == null || !context.mounted) return;
+  switch (v) {
+    case 'playlist':
+      final songs = await app.subsonic!.albumSongs(album.id);
+      if (context.mounted) await addToPlaylistDialog(context, app, songs);
+    case 'artist':
+      nav.open(artistEntry(app, album.artistId!, album.artist));
+    default:
+      await playSongs(app, await app.subsonic!.albumSongs(album.id), v);
+  }
 }
 
 /// How a play button adds songs: 'now', 'next' or 'last' (1.2's Play, Add next, Add last).
@@ -106,8 +147,11 @@ Future<void> playSongs(AppState app, List<Song> songs, String how) async {
 /// The 1.2 grid card: square image (radius 5), title and muted subtitle; on hover the image
 /// darkens and shows the Add next / Play / Add last buttons.
 class MediaCard extends StatefulWidget {
-  const MediaCard({super.key, required this.width, required this.image, required this.title, this.subtitle, this.onTap, this.onPlay, this.label, this.detail});
+  const MediaCard({super.key, required this.width, required this.image, required this.title, this.subtitle, this.onTap, this.onPlay, this.label, this.detail, this.onMenu});
   final double width;
+
+  /// Right click. Without it, cards that play get Play / Add next / Add last.
+  final void Function(Offset at)? onMenu;
 
   /// A third line under the subtitle (album years on the Albums page).
   final String? detail;
@@ -136,6 +180,14 @@ class _MediaCardState extends State<MediaCard> {
           cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
           child: GestureDetector(
             onTap: widget.onTap,
+            onSecondaryTapUp: widget.onMenu != null
+                ? (d) => widget.onMenu!(d.globalPosition)
+                : widget.onPlay == null
+                    ? null
+                    : (d) async {
+                        final how = await showPlayMenu(context, d.globalPosition);
+                        if (how != null) widget.onPlay!(how);
+                      },
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(5),
@@ -251,10 +303,12 @@ class PlayPills extends StatelessWidget {
 }
 
 /// Right-click / long-press menu for a song.
-Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at, {VoidCallback? onChanged}) async {
+/// [selection]: the selected rows the click was on (for Add to playlist and Delete).
+Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at, {VoidCallback? onChanged, List<Song>? selection}) async {
+  final picked = selection != null && selection.length > 1 && selection.contains(s) ? selection : [s];
   final engine = app.engine!;
   final nav = NavScope.of(context);
-  final h = MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
+  final h = isDesktop || MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
   final v = await showMenu<String>(
     context: context,
     position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
@@ -272,6 +326,12 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       if (s.artistId != null) PopupMenuItem(value: 'artist', height: h, child: const Text('Go to artist')),
       PopupMenuItem(value: 'share', height: h, child: const Text('Share')),
       PopupMenuItem(value: 'info', height: h, child: const Text('Get info')),
+      if (app.navidrome?.isAdmin != false)
+        PopupMenuItem(
+          value: 'delete',
+          height: h,
+          child: Text(picked.length == 1 ? 'Delete from server' : 'Delete ${picked.length} songs from server', style: const TextStyle(color: Color(0xFFEF5350))),
+        ),
       PopupMenuItem(
         value: 'rate',
         enabled: false,
@@ -280,8 +340,12 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
           builder: (context, set) => Stars(
             rating: s.rating,
             onRate: (r) {
+              final old = s.rating;
               set(() => s.rating = r);
-              app.subsonic!.rate(s.id, r);
+              app.setRating(s.id, r, old).then((ok) {
+                if (!ok) s.rating = old;
+                onChanged?.call();
+              });
               onChanged?.call();
             },
           ),
@@ -300,9 +364,14 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
     case 'star':
       s.starred = !s.starred;
       onChanged?.call();
-      await app.subsonic!.star(s.id, s.starred);
+      if (!await app.setStarred(s.id, s.starred)) {
+        s.starred = !s.starred;
+        onChanged?.call();
+      }
     case 'playlist':
-      await addToPlaylistDialog(context, app, [s]);
+      await addToPlaylistDialog(context, app, picked);
+    case 'delete':
+      await deleteSongsFromServer(context, app, picked);
     case 'offline':
       final o = app.offline!;
       o.has(s.id) ? await o.remove([s.id]) : o.download([s]);
@@ -378,6 +447,60 @@ Future<void> showSongInfo(BuildContext context, AppState app, Song s) async {
   );
 }
 
+/// Windows, Linux and macOS always get the desktop layout (sidebar, player bar), whatever the
+/// window width; phones and tablets pick by width.
+final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+/// A clickable area with the hand cursor, for taps that are not buttons (covers, links).
+class Clickable extends StatelessWidget {
+  const Clickable({super.key, required this.onTap, required this.child, this.onSecondaryTapDown});
+  final VoidCallback? onTap;
+  final GestureTapDownCallback? onSecondaryTapDown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(onTap: onTap, onSecondaryTapDown: onSecondaryTapDown, child: child),
+      );
+}
+
+/// Songs dragged out of a song table (1.2: drag onto a playlist or the queue).
+class SongDrag {
+  const SongDrag(this.songs);
+  final List<Song> songs;
+}
+
+/// A drop zone for dragged songs; [builder] gets whether songs are over it.
+class SongDropTarget extends StatelessWidget {
+  const SongDropTarget({super.key, required this.onDrop, required this.builder});
+  final void Function(List<Song> songs) onDrop;
+  final Widget Function(BuildContext context, bool over) builder;
+
+  @override
+  Widget build(BuildContext context) => DragTarget<SongDrag>(
+        onAcceptWithDetails: (d) => onDrop(d.data.songs),
+        builder: (context, candidates, _) => builder(context, candidates.isNotEmpty),
+      );
+}
+
+/// The chip that follows the pointer while dragging songs.
+Widget songDragFeedback(List<Song> songs) => Material(
+      color: SatsumaColors.surface,
+      borderRadius: BorderRadius.circular(5),
+      elevation: 6,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(songs.length == 1 ? songs.first.title : '${songs.length} songs', style: const TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
+      ),
+    );
+
+Future<void> addToPlaylist(BuildContext context, AppState app, Playlist p, List<Song> songs) async {
+  await app.subsonic!.addToPlaylist(p.id, [for (final s in songs) s.id]);
+  app.libraryChanged();
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${songs.length == 1 ? songs.first.title : '${songs.length} songs'} to ${p.name}')));
+}
+
 Future<void> addToPlaylistDialog(BuildContext context, AppState app, List<Song> songs) async {
   final lists = await app.subsonic!.playlists();
   if (!context.mounted) return;
@@ -388,10 +511,8 @@ Future<void> addToPlaylistDialog(BuildContext context, AppState app, List<Song> 
       children: [for (final p in lists) SimpleDialogOption(onPressed: () => Navigator.pop(c, p), child: Text(p.name))],
     ),
   );
-  if (picked == null) return;
-  await app.subsonic!.addToPlaylist(picked.id, [for (final s in songs) s.id]);
-  app.libraryChanged();
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added to ${picked.name}')));
+  if (picked == null || !context.mounted) return;
+  await addToPlaylist(context, app, picked, songs);
 }
 
 /// A horizontal row with a title and arrows, like the desktop home carousels.
@@ -595,6 +716,8 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       item('pin', LucideIcons.pin, p.pinned ? 'Unpin' : 'Pin to top'),
       item('rate', LucideIcons.star, 'Rate'),
       item('cover', LucideIcons.palette, 'Edit cover'),
+      item('image', LucideIcons.imageUp, 'Upload cover image'),
+      if (p.smart) item('rules', LucideIcons.listFilter, 'Edit rules'),
       if (o != null) item('offline', saved ? LucideIcons.circleCheck : LucideIcons.download, saved ? 'Remove download' : 'Download for offline'),
       const PopupMenuDivider(),
       item('rename', LucideIcons.pencil, 'Rename'),
@@ -607,7 +730,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       await playSongs(app, await load(), choice);
     case 'pin':
       p.pinned = !p.pinned;
-      await app.hub!.setPlaylistPref(p);
+      await app.savePlaylistPref(p);
       app.libraryChanged();
     case 'rate':
       final r = await showDialog<int>(
@@ -616,11 +739,15 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       );
       if (r != null) {
         p.rating = r;
-        await app.hub!.setPlaylistPref(p);
+        await app.savePlaylistPref(p);
         app.libraryChanged();
       }
     case 'cover':
       await editPlaylistCover(context, app, p);
+    case 'image':
+      await uploadPlaylistImage(context, app, p);
+    case 'rules':
+      await smartPlaylistDialog(context, app, edit: p);
     case 'offline':
       if (saved) {
         o.remove(list.map((s) => s.id));
@@ -686,6 +813,8 @@ Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) a
           ),
         ]),
         actions: [
+          TextButton(onPressed: () => Navigator.pop(c, 'upload'), child: const Text('Upload image...')),
+          TextButton(onPressed: () => Navigator.pop(c, 'unupload'), child: const Text('Remove uploaded image')),
           if (p.cover != null) TextButton(onPressed: () => Navigator.pop(c, 'reset'), child: const Text('Use album covers')),
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Save')),
@@ -693,9 +822,11 @@ Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) a
       ),
     ),
   );
-  if (result == null) return;
+  if (result == null || !context.mounted) return;
+  if (result == 'upload') return uploadPlaylistImage(context, app, p);
+  if (result == 'unupload') return removePlaylistImage(context, app, p);
   p.cover = result == 'save' ? {...spec, 'letters': letters.text.replaceAll(' ', '').toUpperCase()} : null;
-  await app.hub!.setPlaylistPref(p);
+  await app.savePlaylistPref(p);
   app.libraryChanged();
 }
 
@@ -736,3 +867,72 @@ String fmtBytes(int b) => b >= 1 << 30
     : b >= 1 << 20
         ? '${(b / (1 << 20)).toStringAsFixed(0)} MB'
         : '${(b / 1024).toStringAsFixed(0)} KB';
+
+/// 1.2's "Generate playlist covers": give the checked playlists a gradient cover with their
+/// initials (or put back the album covers).
+Future<void> generateCoversDialog(BuildContext context, AppState app, List<Playlist> playlists) async {
+  var style = 'gradient';
+  var replace = false;
+  final picked = <String>{for (final p in playlists) if (p.cover == null) p.id};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('Generate playlist covers'),
+        content: SizedBox(
+          width: 460,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SegmentedButton<String>(
+              segments: const [ButtonSegment(value: 'gradient', label: Text('Gradient')), ButtonSegment(value: 'default', label: Text('Default (4 albums)'))],
+              selected: {style},
+              onSelectionChanged: (v) => set(() => style = v.first),
+            ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: replace,
+              onChanged: (v) => set(() {
+                replace = v;
+                if (v) picked.addAll(playlists.map((p) => p.id));
+              }),
+              title: const Text('Also replace covers I already set', style: TextStyle(fontSize: 14)),
+            ),
+            Row(children: [
+              Text('${picked.length} of ${playlists.length} selected', style: mutedText(c, size: 12)),
+              const Spacer(),
+              TextButton(onPressed: () => set(() => picked.addAll(playlists.map((p) => p.id))), child: const Text('All')),
+              TextButton(onPressed: () => set(picked.clear), child: const Text('None')),
+            ]),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: ListView(shrinkWrap: true, children: [
+                for (final p in playlists)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: picked.contains(p.id),
+                    enabled: replace || p.cover == null,
+                    onChanged: (v) => set(() => v == true ? picked.add(p.id) : picked.remove(p.id)),
+                    secondary: PlaylistCover(app, p, size: 36),
+                    title: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+              ]),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: picked.isEmpty ? null : () => Navigator.pop(c, true), child: const Text('Apply')),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return;
+  for (final p in playlists) {
+    if (!picked.contains(p.id) || (!replace && p.cover != null)) continue;
+    p.cover = style == 'gradient' ? randomGradient(initialsFor(p.name)) : null;
+    await app.savePlaylistPref(p);
+  }
+  app.libraryChanged();
+}

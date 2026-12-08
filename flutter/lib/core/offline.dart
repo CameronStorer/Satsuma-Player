@@ -71,10 +71,16 @@ class OfflineStore extends ChangeNotifier {
     _run();
   }
 
+  /// False holds downloads back (Download on Wi-Fi only, on mobile data).
+  bool Function() canDownload = () => true;
+
+  /// Starts the held downloads again (the network changed).
+  void resume() => _run();
+
   Future<void> _run() async {
     if (_running) return;
     _running = true;
-    while (pending.isNotEmpty) {
+    while (pending.isNotEmpty && canDownload()) {
       final s = pending.first;
       try {
         await _save(_subsonic.url('download', {'id': s.id}), _file(s.id));

@@ -1,10 +1,10 @@
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' show PlaylistMode;
 import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
-import 'player_ui.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -22,21 +22,26 @@ class PlayerBar extends StatelessWidget {
     final engine = app.engine!;
     return Container(
       height: 90,
-      color: const Color(0xFF0B0B0B),
+      // 1.2: border-top 1px of the theme border (white 10%) at half alpha.
+      decoration: const BoxDecoration(color: Color(0xFF0B0B0B), border: Border(top: BorderSide(color: Color(0x0DFFFFFF)))),
       child: ListenableBuilder(
-        listenable: Listenable.merge([engine, app]),
+        listenable: Listenable.merge([engine.withProgress, app]),
         builder: (context, _) {
           final s = engine.current;
           final total = engine.duration.inMilliseconds;
           final at = engine.position.inMilliseconds;
+          // Narrow windows: a tighter middle, and the volume slider moves into a popover, so every
+          // button still fits.
+          final narrow = MediaQuery.sizeOf(context).width < 1000;
           return Row(children: [
             // Left: cover and song.
             Expanded(
+              flex: narrow ? 4 : 1,
               child: Padding(
                 padding: const EdgeInsets.only(left: 16),
                 child: Row(children: [
-                  GestureDetector(
-                    onTap: s == null ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => NowPlayingPage(app: app))),
+                  Clickable(
+                    onTap: s == null || !app.get<bool>('playerBarFullscreen') ? null : () => onPanel('fullscreen'),
                     child: s == null
                         ? Container(
                             width: 60,
@@ -76,7 +81,7 @@ class PlayerBar extends StatelessWidget {
             ),
             // Center: controls and progress.
             SizedBox(
-              width: 300,
+              width: narrow ? 244 : 300,
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const SizedBox(height: 4),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -126,6 +131,7 @@ class PlayerBar extends StatelessWidget {
             ),
             // Right: rating and Auto DJ, then the buttons and volume.
             Expanded(
+              flex: narrow ? 6 : 1,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -134,8 +140,9 @@ class PlayerBar extends StatelessWidget {
                     child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                       if (s != null)
                         Stars(rating: s.rating, size: 11, onRate: (r) {
+                          final old = s.rating;
                           s.rating = r;
-                          app.subsonic!.rate(s.id, r);
+                          app.setRating(s.id, r, old);
                           engine.touch();
                         }),
                       const SizedBox(width: 12),
@@ -159,7 +166,7 @@ class PlayerBar extends StatelessWidget {
                           ? null
                           : () {
                               s.starred = !s.starred;
-                              app.subsonic!.star(s.id, s.starred);
+                              app.setStarred(s.id, s.starred);
                               engine.touch();
                             },
                     ),
@@ -171,14 +178,33 @@ class PlayerBar extends StatelessWidget {
                       onTap: () => onPanel('queue'),
                     ),
                     const SizedBox(width: 6),
-                    BarButton(
-                      icon: engine.volume == 0 ? LucideIcons.volumeX : engine.volume > 50 ? LucideIcons.volume2 : LucideIcons.volume1,
-                      size: 18,
-                      tooltip: engine.volume == 0 ? 'Unmute' : 'Mute',
-                      onTap: engine.toggleMute,
-                    ),
-                    const SizedBox(width: 6),
-                    SizedBox(width: 70, child: BarSlider(value: engine.volume / 100, onChanged: (v) => engine.setVolume(v * 100))),
+                    if (narrow)
+                      _Popover(
+                        builder: (context) => ListenableBuilder(
+                          listenable: engine,
+                          builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
+                            BarButton(icon: engine.volume == 0 ? LucideIcons.volumeX : LucideIcons.volume2, size: 18, tooltip: engine.volume == 0 ? 'Unmute' : 'Mute', onTap: engine.toggleMute),
+                            const SizedBox(width: 6),
+                            SizedBox(width: 120, child: _wheelVolume(BarSlider(value: engine.volume / 100, onChanged: (v) => engine.setVolume(v * 100)))),
+                          ]),
+                        ),
+                        child: (c) => BarButton(
+                          icon: engine.volume == 0 ? LucideIcons.volumeX : engine.volume > 50 ? LucideIcons.volume2 : LucideIcons.volume1,
+                          size: 18,
+                          tooltip: 'Volume',
+                          onTap: () => c.isOpen ? c.close() : c.open(),
+                        ),
+                      )
+                    else ...[
+                      BarButton(
+                        icon: engine.volume == 0 ? LucideIcons.volumeX : engine.volume > 50 ? LucideIcons.volume2 : LucideIcons.volume1,
+                        size: 18,
+                        tooltip: engine.volume == 0 ? 'Unmute' : 'Mute',
+                        onTap: engine.toggleMute,
+                      ),
+                      const SizedBox(width: 6),
+                      SizedBox(width: 70, child: _wheelVolume(BarSlider(value: engine.volume / 100, onChanged: (v) => engine.setVolume(v * 100)))),
+                    ],
                   ]),
                   const Spacer(),
                 ]),
@@ -189,6 +215,17 @@ class PlayerBar extends StatelessWidget {
       ),
     );
   }
+
+  /// 1.2: the mouse wheel over the volume slider changes the volume by the Volume wheel step.
+  Widget _wheelVolume(Widget slider) => Listener(
+        onPointerSignal: (e) {
+          if (e is! PointerScrollEvent) return;
+          final engine = app.engine!;
+          final step = app.get<int>('volumeWheelStep').toDouble();
+          engine.setVolume((engine.volume + (e.scrollDelta.dy < 0 ? step : -step)).clamp(0, 100));
+        },
+        child: slider,
+      );
 
   static TextStyle _line(Color c) => TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c, height: 1.25);
   static const _time = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: SatsumaColors.muted);
@@ -224,8 +261,9 @@ class BarSlider extends StatelessWidget {
   final ValueChanged<double>? onChanged;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        void at(Offset p) => onChanged?.call((p.dx / box.maxWidth).clamp(0.0, 1.0));
+  // No LayoutBuilder: the slider also sits in popover menus, which measure intrinsic sizes.
+  Widget build(BuildContext context) => Builder(builder: (context) {
+        void at(Offset p) => onChanged?.call((p.dx / context.size!.width).clamp(0.0, 1.0));
         return MouseRegion(
           cursor: onChanged == null ? MouseCursor.defer : SystemMouseCursors.click,
           child: GestureDetector(

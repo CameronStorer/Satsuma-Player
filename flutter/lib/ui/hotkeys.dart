@@ -12,8 +12,9 @@ List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, A
   void rate(int r) {
     final s = e.current;
     if (s == null) return;
+    final old = s.rating;
     s.rating = r;
-    app.subsonic!.rate(s.id, r);
+    app.setRating(s.id, r, old);
     e.touch();
   }
 
@@ -21,7 +22,7 @@ List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, A
     final s = e.current;
     if (s == null) return;
     s.starred = on ?? !s.starred;
-    app.subsonic!.star(s.id, s.starred);
+    app.setStarred(s.id, s.starred);
     e.touch();
   }
 

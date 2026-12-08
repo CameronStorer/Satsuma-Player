@@ -463,7 +463,10 @@ class ListPageFrame extends StatelessWidget {
   final Widget body;
   final Widget? panel;
 
-  static bool roomForPanel(BuildContext context) => MediaQuery.sizeOf(context).width >= 1000;
+  /// Room for the 300 px panel beside a usable table: measured on the page, so an open queue
+  /// counts too. Call it from a tap, not during build.
+  static bool roomForPanel(BuildContext context) => (context.size?.width ?? MediaQuery.sizeOf(context).width) >= _panelMin;
+  static const _panelMin = 720.0;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -471,12 +474,14 @@ class ListPageFrame extends StatelessWidget {
       header,
       toolbar,
       Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (panel != null && roomForPanel(context)) panel!,
-            Expanded(child: body),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (panel != null && box.maxWidth >= _panelMin) panel!,
+              Expanded(child: body),
+            ],
+          ),
         ),
       ),
     ],
@@ -492,16 +497,40 @@ void showFilterDialog(BuildContext context, Widget Function(VoidCallback refresh
 );
 
 final _loads = <String, Future<Object?>>{};
+final _loaded = <String, Object?>{};
+
+/// A rating or favorite saved elsewhere (player bar, menu): show it in the cached lists too.
+void _patchCached(String id, int? rating, bool? starred) {
+  for (final list in _loaded.values) {
+    if (list is! List) continue;
+    for (final item in list) {
+      if (item is Song && item.id == id) {
+        if (rating != null) item.rating = rating;
+        if (starred != null) item.starred = starred;
+      } else if (item is Album && item.id == id) {
+        if (rating != null) item.rating = rating;
+        if (starred != null) item.starred = starred;
+      }
+    }
+  }
+}
 
 /// The big library lists (all tracks, all albums) load once per session, so leaving a page and
 /// coming back is instant; the page's refresh button loads them again.
 Future<T> cachedLoad<T>(AppState app, String key, Future<T> Function() load, {bool refresh = false}) {
   final k = '${app.subsonic?.server}|${app.subsonic?.user}|${app.library.value}|$key';
+  app.onItemSaved ??= _patchCached;
   if (refresh) _loads.remove(k);
-  final f = _loads.putIfAbsent(k, () => load().catchError((Object e) {
-        _loads.remove(k);
-        throw e;
-      }));
+  final f = _loads.putIfAbsent(
+    k,
+    () => load().then((v) {
+      _loaded[k] = v;
+      return v;
+    }).catchError((Object e) {
+      _loads.remove(k);
+      throw e;
+    }),
+  );
   return f.then((v) => v as T);
 }
 
@@ -574,8 +603,7 @@ class _SongListPageState extends State<SongListPage> {
   late Future<List<Song>> _songs = _load();
   final _filters = ListFilters();
 
-  Future<List<Song>> _load({bool refresh = false}) =>
-      widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
+  Future<List<Song>> _load({bool refresh = false}) => widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
 
   // Filtering, sorting and facets over thousands of songs are redone only when their inputs
   // change, not on every rebuild (window resizes rebuild every frame).
@@ -609,15 +637,8 @@ class _SongListPageState extends State<SongListPage> {
       }
       final shown = _shown;
       final columns = songColumns(widget.kind);
-      Widget panel() => FilterPanel(
-        app: widget.app,
-        filters: _filters,
-        noun: 'Song',
-        artists: _artists,
-        genres: _genres,
-        onChanged: () => setState(() {}),
-        onClose: () => setState(() => _panel = false),
-      );
+      Widget panel() =>
+          FilterPanel(app: widget.app, filters: _filters, noun: 'Song', artists: _artists, genres: _genres, onChanged: () => setState(() {}), onClose: () => setState(() => _panel = false));
       return ListPageFrame(
         header: PageHeaderBar(
           title: widget.title,
@@ -772,8 +793,7 @@ class AlbumListPage extends StatefulWidget {
 class _AlbumListPageState extends State<AlbumListPage> {
   late Future<List<Album>> _albums = _load();
 
-  Future<List<Album>> _load({bool refresh = false}) =>
-      widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
+  Future<List<Album>> _load({bool refresh = false}) => widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
 
   Object? _shownKey, _facetsKey;
   List<Album> _shown = const [];
@@ -838,16 +858,8 @@ class _AlbumListPageState extends State<AlbumListPage> {
         _genres = facets(all, (a) => a.genre, (a) => a.genre!);
       }
       final shown = _shown;
-      Widget panel() => FilterPanel(
-        app: widget.app,
-        filters: _filters,
-        noun: 'Album',
-        albumFlags: true,
-        artists: _artists,
-        genres: _genres,
-        onChanged: _changed,
-        onClose: () => setState(() => _panel = false),
-      );
+      Widget panel() =>
+          FilterPanel(app: widget.app, filters: _filters, noun: 'Album', albumFlags: true, artists: _artists, genres: _genres, onChanged: _changed, onClose: () => setState(() => _panel = false));
       return ListPageFrame(
         header: PageHeaderBar(
           title: widget.title,
@@ -926,6 +938,7 @@ class _AlbumGrid extends StatelessWidget {
             detail: a.year == null ? '' : '${a.year}',
             onTap: () => NavScope.of(context).open(albumEntry(app, a)),
             onPlay: (how) async => playSongs(app, await app.subsonic!.albumSongs(a.id), how),
+            onMenu: (at) => showAlbumMenu(context, app, a, at),
           );
         },
       );
@@ -1040,8 +1053,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   String _sort = 'name';
   bool _asc = true;
   String _query = '';
-  bool _grid = false;
-  bool _ratings = false;
+  int _page = 0;
 
   List<Playlist> _shown(List<Playlist> all) {
     final q = _query.toLowerCase();
@@ -1077,17 +1089,25 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
     return ValueListenableBuilder(
       valueListenable: app.library,
       builder: (context, _, _) => FutureBuilder<List<Playlist>>(
-        key: ValueKey(app.library.value),
         future: loadPlaylists(app),
         builder: (context, snap) {
-          final shown = _shown(snap.data ?? const []);
+          final all = _shown(snap.data ?? const []);
+          final grid = app.get<bool>('playlistGrid');
+          final paged = app.get<bool>('playlistPaged');
+          final perPage = app.get<int>('playlistPerPage');
+          final pages = paged ? max(1, (all.length / perPage).ceil()) : 1;
+          final page = _page.clamp(0, pages - 1);
+          final shown = paged ? all.skip(page * perPage).take(perPage).toList() : all;
           final nav = NavScope.of(context);
+          void setLocal(String key, Object v) => app.set(key, v, share: false);
           return ListPageFrame(
             header: PageHeaderBar(
               title: 'Playlists',
-              count: snap.hasData ? shown.length : null,
-              onPlay: shown.isEmpty ? null : () => _play(shown),
+              count: snap.hasData ? all.length : null,
+              onPlay: all.isEmpty ? null : () => _play(all),
               trailing: [
+                ToolTextButton(label: 'Generate covers', onTap: snap.hasData ? () => generateCoversDialog(context, app, snap.data!) : null),
+                const SizedBox(width: 8),
                 ToolTextButton(label: '+ From YouTube', onTap: () => nav.root(section(app, 'youtube'))),
                 const SizedBox(width: 8),
               ],
@@ -1104,25 +1124,92 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
               right: [
                 ToolTextButton(label: 'Create Playlist', onTap: () => createPlaylistDialog(context, app)),
                 const SizedBox(width: 10),
-                ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: () => setState(() => _grid = !_grid)),
+                ToolIcon(icon: grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: grid ? 'Grid' : 'Table', onTap: () => setLocal('playlistGrid', !grid)),
                 const SizedBox(width: 10),
                 MenuAnchor(
                   menuChildren: [
+                    if (!grid) ...[
+                      CheckboxMenuButton(
+                        value: app.get<bool>('playlistImage'),
+                        onChanged: (v) => setLocal('playlistImage', v == true),
+                        child: const Text('Image', style: TextStyle(fontSize: 13)),
+                      ),
+                      CheckboxMenuButton(
+                        value: app.get<bool>('playlistRatings'),
+                        onChanged: (v) => setLocal('playlistRatings', v == true),
+                        child: const Text('Rating', style: TextStyle(fontSize: 13)),
+                      ),
+                      SubmenuButton(
+                        menuChildren: [
+                          for (final (v, label) in const [('compact', 'Compact'), ('default', 'Default'), ('large', 'Large')])
+                            RadioMenuButton(
+                              value: v,
+                              groupValue: app.get<String>('playlistSize'),
+                              onChanged: (_) => setLocal('playlistSize', v),
+                              child: Text(label, style: const TextStyle(fontSize: 13)),
+                            ),
+                        ],
+                        child: const Text('Size', style: TextStyle(fontSize: 13)),
+                      ),
+                    ] else
+                      SubmenuButton(
+                        menuChildren: [
+                          for (final n in const [0, 2, 3, 4, 5, 6, 7, 8, 10, 12])
+                            RadioMenuButton(
+                              value: n,
+                              groupValue: app.get<int>('playlistPerRow'),
+                              onChanged: (_) => setLocal('playlistPerRow', n),
+                              child: Text(n == 0 ? 'As many as fit' : '$n', style: const TextStyle(fontSize: 13)),
+                            ),
+                        ],
+                        child: const Text('Items per row', style: TextStyle(fontSize: 13)),
+                      ),
+                    const Divider(),
                     CheckboxMenuButton(
-                      value: _ratings,
-                      onChanged: (v) => setState(() => _ratings = v == true),
-                      child: const Text('Rating', style: TextStyle(fontSize: 13)),
+                      value: paged,
+                      onChanged: (v) => setLocal('playlistPaged', v == true),
+                      child: const Text('Paginated', style: TextStyle(fontSize: 13)),
+                    ),
+                    SubmenuButton(
+                      menuChildren: [
+                        for (final n in const [10, 25, 50, 100, 250, 500])
+                          RadioMenuButton(
+                            value: n,
+                            groupValue: perPage,
+                            onChanged: (_) => setLocal('playlistPerPage', n),
+                            child: Text('$n', style: const TextStyle(fontSize: 13)),
+                          ),
+                      ],
+                      child: const Text('Items per page', style: TextStyle(fontSize: 13)),
                     ),
                   ],
-                  builder: (context, c, _) => ToolIcon(icon: LucideIcons.settings2, tooltip: 'Table settings', onTap: () => c.isOpen ? c.close() : c.open()),
+                  builder: (context, c, _) => ToolIcon(icon: LucideIcons.settings2, tooltip: 'List settings', onTap: () => c.isOpen ? c.close() : c.open()),
                 ),
               ],
             ),
             body: !snap.hasData
                 ? Center(child: snap.hasError ? Text('Could not load playlists', style: mutedText(context, size: 14)) : const CircularProgressIndicator())
-                : _grid
-                ? _PlaylistGrid(app: app, playlists: shown)
-                : _PlaylistTable(app: app, playlists: shown, ratings: _ratings),
+                : Column(
+                    children: [
+                      Expanded(
+                        child: grid
+                            ? _PlaylistGrid(app: app, playlists: shown, perRow: app.get<int>('playlistPerRow'))
+                            : _PlaylistTable(
+                                app: app,
+                                playlists: shown,
+                                first: paged ? page * perPage : 0,
+                                ratings: app.get<bool>('playlistRatings'),
+                                image: app.get<bool>('playlistImage'),
+                                rowHeight: switch (app.get<String>('playlistSize')) {
+                                  'compact' => 44.0,
+                                  'large' => 88.0,
+                                  _ => 66.0,
+                                },
+                              ),
+                      ),
+                      if (paged && pages > 1) Pager(page: page, pages: pages, onPage: (p) => setState(() => _page = p)),
+                    ],
+                  ),
           );
         },
       ),
@@ -1131,10 +1218,15 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
 }
 
 class _PlaylistTable extends StatelessWidget {
-  const _PlaylistTable({required this.app, required this.playlists, required this.ratings});
+  const _PlaylistTable({required this.app, required this.playlists, required this.ratings, this.image = true, this.rowHeight = 66, this.first = 0});
   final AppState app;
   final List<Playlist> playlists;
   final bool ratings;
+  final bool image;
+  final double rowHeight;
+
+  /// Row number of the first playlist (paged lists).
+  final int first;
 
   @override
   Widget build(BuildContext context) {
@@ -1154,6 +1246,7 @@ class _PlaylistTable extends StatelessWidget {
                 width: 95,
                 child: Center(child: Text('#', style: head)),
               ),
+              if (image) SizedBox(width: rowHeight),
               const Expanded(child: Text('TITLE', style: head)),
               if (ratings) const SizedBox(width: 110),
               const SizedBox(width: 157, child: Center(child: Icon(LucideIcons.clock, size: 13))),
@@ -1167,49 +1260,58 @@ class _PlaylistTable extends StatelessWidget {
         Expanded(
           child: ListView.builder(
             itemCount: playlists.length,
-            itemExtent: 66,
+            itemExtent: rowHeight,
             itemBuilder: (context, i) {
               final p = playlists[i];
-              return GestureDetector(
-                onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
-                child: InkWell(
+              return SongDropTarget(
+                onDrop: (songs) => addToPlaylist(context, app, p, songs),
+                builder: (context, over) => InkWell(
                   onTap: () => nav.open(playlistEntry(app, p)),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 95,
-                        child: Center(child: Text('${i + 1}', style: muted)),
-                      ),
-                      if (p.pinned)
-                        const Padding(
-                          padding: EdgeInsets.only(right: 6),
-                          child: Icon(LucideIcons.pin, size: 13, color: SatsumaColors.primary),
-                        ),
-                      Expanded(
-                        child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
-                      ),
-                      if (ratings)
+                  onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
+                  child: Container(
+                    color: over ? SatsumaColors.hover : null,
+                    child: Row(
+                      children: [
                         SizedBox(
-                          width: 110,
-                          child: Stars(
-                            rating: p.rating,
-                            onRate: (r) {
-                              p.rating = r;
-                              app.hub!.setPlaylistPref(p).then((_) => app.libraryChanged());
-                            },
+                          width: 95,
+                          child: Center(child: Text('${first + i + 1}', style: muted)),
+                        ),
+                        if (image)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: PlaylistCover(app, p, size: rowHeight - 12, radius: 4),
+                          ),
+                        if (p.pinned)
+                          const Padding(
+                            padding: EdgeInsets.only(right: 6),
+                            child: Icon(LucideIcons.pin, size: 13, color: SatsumaColors.primary),
+                          ),
+                        Expanded(
+                          child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                        ),
+                        if (ratings)
+                          SizedBox(
+                            width: 110,
+                            child: Stars(
+                              rating: p.rating,
+                              onRate: (r) {
+                                p.rating = r;
+                                app.savePlaylistPref(p).then((_) => app.libraryChanged());
+                              },
+                            ),
+                          ),
+                        SizedBox(
+                          width: 157,
+                          child: Center(
+                            child: Text(fmtTime(Duration(seconds: p.duration)), style: muted),
                           ),
                         ),
-                      SizedBox(
-                        width: 157,
-                        child: Center(
-                          child: Text(fmtTime(Duration(seconds: p.duration)), style: muted),
+                        SizedBox(
+                          width: 157,
+                          child: Center(child: Text('${p.songCount}', style: muted)),
                         ),
-                      ),
-                      SizedBox(
-                        width: 157,
-                        child: Center(child: Text('${p.songCount}', style: muted)),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1222,16 +1324,19 @@ class _PlaylistTable extends StatelessWidget {
 }
 
 class _PlaylistGrid extends StatelessWidget {
-  const _PlaylistGrid({required this.app, required this.playlists});
+  const _PlaylistGrid({required this.app, required this.playlists, this.perRow = 0});
   final AppState app;
   final List<Playlist> playlists;
+
+  /// Cards per row; 0 fits as many 220 px cards as there is room for.
+  final int perRow;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       const gap = 16.0;
       final width = box.maxWidth - 28;
-      final per = max(1, ((width + gap) / (220 + gap)).ceil());
+      final per = perRow > 0 ? perRow : max(1, ((width + gap) / (220 + gap)).ceil());
       final w = (width - (per - 1) * gap) / per;
       return GridView.builder(
         padding: const EdgeInsets.fromLTRB(8, 12, 20, 24),
@@ -1251,4 +1356,60 @@ class _PlaylistGrid extends StatelessWidget {
       );
     },
   );
+}
+
+/// 1.2's page buttons under a paginated list: previous, the page numbers, next.
+class Pager extends StatelessWidget {
+  const Pager({super.key, required this.page, required this.pages, required this.onPage});
+  final int page, pages;
+  final ValueChanged<int> onPage;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget button(Widget child, int? to, {bool on = false}) => Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: on ? SatsumaColors.primary : SatsumaColors.surface,
+        borderRadius: BorderRadius.circular(4),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: to == null ? null : () => onPage(to),
+          child: SizedBox(
+            height: 32,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+              child: Center(child: child),
+            ),
+          ),
+        ),
+      ),
+    );
+    // Up to 7 numbers around the current page.
+    final from = (page - 3).clamp(0, max(0, pages - 7)).toInt();
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.only(left: 8),
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: _line)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            button(Icon(LucideIcons.chevronLeft, size: 14, color: page > 0 ? SatsumaColors.foreground : SatsumaColors.muted), page > 0 ? page - 1 : null),
+            for (var i = from; i < min(pages, from + 7); i++)
+              button(
+                Text(
+                  '${i + 1}',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: i == page ? Colors.black : SatsumaColors.foreground),
+                ),
+                i,
+                on: i == page,
+              ),
+            button(Icon(LucideIcons.chevronRight, size: 14, color: page < pages - 1 ? SatsumaColors.foreground : SatsumaColors.muted), page < pages - 1 ? page + 1 : null),
+          ],
+        ),
+      ),
+    );
+  }
 }

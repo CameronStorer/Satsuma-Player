@@ -23,6 +23,15 @@ alternative, e.g. for scripts.
 Satsuma Player looks for the service on port 3200 of the machine your Navidrome server is on, then
 on the address saved in the YouTube page settings.
 
+## Deleting songs
+
+Satsuma Player's song menu has "Delete from server" for Navidrome admins. The app sends the
+request here with the user's Navidrome session; the server checks with Navidrome that the user is
+an admin, deletes the file (and the album folder once only cover art is left in it), then starts a
+scan. It finds the file under Navidrome's music folder, or under `YT_MUSIC_ROOT` and the folders
+above it, so the Docker setup above needs nothing extra. When this server sees your music under a
+different path than Navidrome does, set `NAVIDROME_MUSIC_FOLDER` to that path.
+
 ## One URL for everything (no IP or port in the apps)
 
 Satsuma Player apps first try `<your Navidrome URL>/finsuma`, so if that path reaches this service,

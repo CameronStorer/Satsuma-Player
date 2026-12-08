@@ -35,7 +35,7 @@ class Hub {
       if (res.statusCode != 200) throw Exception('hub $path: HTTP ${res.statusCode}');
       return jsonDecode(utf8.decode(res.bodyBytes));
     } catch (_) {
-      _quietUntil = DateTime.now().add(const Duration(minutes: 5));
+      _quietUntil = DateTime.now().add(const Duration(seconds: 30)); // server away: back off briefly
       return null;
     }
   }
@@ -117,8 +117,23 @@ class Hub {
   Future<Map<String, dynamic>> playlistPrefs() async =>
       ((await _req('GET', '/prefs'))?['playlists'] as Map<String, dynamic>?) ?? const {};
 
-  Future<void> setPlaylistPref(Playlist p) =>
-      _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
+  /// Throws when the Satsuma server did not take it.
+  Future<void> setPlaylistPref(Playlist p) async {
+    _quietUntil = DateTime.fromMillisecondsSinceEpoch(0); // a user action: try now, even after a failure
+    final r = await _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
+    if (r == null) throw Exception('Satsuma server did not answer');
+  }
+
+  /// Deletes song files from the music folder (Navidrome admins only; needs their Navidrome
+  /// session). Returns the ids that were deleted. Throws with the server's reason.
+  Future<List<String>> deleteSongs(List<String> ids, String jwt) async {
+    final res = await _http
+        .post(Uri.parse('$base/library/delete'), headers: {..._headers, 'X-ND-Authorization': jwt}, body: jsonEncode({'ids': ids}))
+        .timeout(const Duration(seconds: 60));
+    final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+    if (res.statusCode != 200) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
+    return [for (final id in j['deleted'] as List) '$id'];
+  }
 
   Future<Map<String, dynamic>?> settings() async => (await _req('GET', '/settings'))?['settings'] as Map<String, dynamic>?;
 

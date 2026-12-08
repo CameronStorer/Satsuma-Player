@@ -4,12 +4,16 @@ import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:dbus/dbus.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
+import 'models.dart';
+import 'navidrome.dart';
 import 'offline.dart';
 import 'player.dart';
 import 'sleep_timer.dart';
@@ -30,6 +34,7 @@ class AppState extends ChangeNotifier {
   final SharedPreferences _prefs;
   Subsonic? subsonic;
   Hub? hub;
+  NavidromeApi? navidrome;
   PlayerEngine? engine;
   LyricsService? lyrics;
   OfflineStore? offline;
@@ -83,6 +88,19 @@ class AppState extends ChangeNotifier {
     'radioCount': 50,
     'scrobblePercent': 50,
     'scrobbleSeconds': 240,
+    // Playlists page (1.2's list settings).
+    'playlistGrid': false,
+    'playlistImage': true,
+    'playlistRatings': false,
+    'playlistSize': 'default',
+    'playlistPerRow': 0, // 0: as many as fit
+    'playlistPaged': false,
+    'playlistPerPage': 100,
+    'playerBarFullscreen': true,
+    'volumeWheelStep': 5,
+    'downloadWifiOnly': false,
+    'windowBar': 'auto', // auto, windows, macos or native
+    'sidebarLyrics': true, // lyrics under the queue in the right sidebar
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).
@@ -169,7 +187,128 @@ class AppState extends ChangeNotifier {
     final token = _prefs.getString('token');
     final salt = _prefs.getString('salt');
     if (server != null && user != null && token != null && salt != null) {
-      _start(Subsonic(server: server, user: user, token: token, salt: salt));
+      _start(Subsonic(server: server, user: user, token: token, salt: salt), _prefs.getString('ndToken'));
+    }
+  }
+
+  /// Saves a rating or favorite on the server: tries again once, then says so when it fails,
+  /// so a change is never lost without a word. True when saved.
+  Future<bool> _save(Future<void> Function() call, String what) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        await call();
+        return true;
+      } catch (_) {
+        if (attempt < 2) await Future<void>.delayed(Duration(seconds: 1 + attempt * 2));
+      }
+    }
+    onMessage?.call('Could not save $what to the server. Check the connection and try again.');
+    return false;
+  }
+
+  /// Lets cached lists pick up a rating or favorite changed somewhere else.
+  void Function(String id, int? rating, bool? starred)? onItemSaved;
+
+  void _patch(String id, {int? rating, bool? starred}) {
+    for (final s in engine?.queue ?? const <Song>[]) {
+      if (s.id != id) continue;
+      if (rating != null) s.rating = rating;
+      if (starred != null) s.starred = starred;
+    }
+    onItemSaved?.call(id, rating, starred);
+    engine?.touch(); // repaint the player bar
+  }
+
+  /// Saves a rating; when it can't, every copy goes back to [previous]. True when saved.
+  Future<bool> setRating(String id, int rating, int previous) async {
+    _patch(id, rating: rating);
+    final ok = await _save(() => subsonic!.rate(id, rating), 'the rating');
+    if (!ok) _patch(id, rating: previous);
+    return ok;
+  }
+
+  Future<bool> setStarred(String id, bool on) async {
+    _patch(id, starred: on);
+    final ok = await _save(() => subsonic!.star(id, on), on ? 'the favorite' : 'removing the favorite');
+    if (!ok) _patch(id, starred: !on);
+    return ok;
+  }
+  Future<bool> savePlaylistPref(Playlist p) => _save(() => hub!.setPlaylistPref(p), 'the playlist change');
+
+  /// Before the app exits: tell the other devices where playback stopped, then stop the player.
+  Future<void> shutdown() async {
+    try {
+      await sync?.report(force: true).timeout(const Duration(seconds: 2));
+    } catch (_) {}
+    sync?.stop();
+    engine?.dispose();
+    engine = null;
+  }
+
+  /// A fresh Navidrome session from the password (its own API needs one; Subsonic doesn't).
+  /// The password goes to the system keychain so later sessions renew without asking.
+  Future<bool> navidromeSignIn(String password) async {
+    final jwt = await NavidromeApi.signIn(subsonic!.server, subsonic!.user, password);
+    if (jwt == null) return false;
+    navidrome!.jwt = jwt;
+    await _prefs.setString('ndToken', jwt);
+    await _savePassword(password);
+    return true;
+  }
+
+  /// The system keychain: Keychain (macOS), Android Keystore, Windows DPAPI, libsecret
+  /// (Linux). Every call fails soft: without a keychain the app just asks for the password.
+  static const _keychain = FlutterSecureStorage();
+  static const _passwordKey = 'navidromePassword';
+
+  /// On Linux the keyring is a D-Bus service (Secret Service). The keychain plugin takes the
+  /// whole app down on any keyring error there (Flutter's Linux engine breaks C++ exceptions
+  /// in plugins), so only use it when the service is running and its default keyring is
+  /// unlocked. Checked on every use: a keyring can lock later.
+  static Future<bool> _hasKeychain() async {
+    if (kIsWeb || !Platform.isLinux) return true;
+    DBusClient? bus;
+    try {
+      bus = DBusClient.session();
+      Future<bool> check() async {
+        if (!(await bus!.listNames()).contains('org.freedesktop.secrets')) return false;
+        final service = DBusRemoteObject(bus!, name: 'org.freedesktop.secrets', path: DBusObjectPath('/org/freedesktop/secrets'));
+        final alias = (await service.callMethod('org.freedesktop.Secret.Service', 'ReadAlias', [const DBusString('default')],
+                replySignature: DBusSignature('o')))
+            .returnValues
+            .first as DBusObjectPath;
+        if (alias.value == '/') return false;
+        final locked = await DBusRemoteObject(bus!, name: 'org.freedesktop.secrets', path: alias)
+            .getProperty('org.freedesktop.Secret.Collection', 'Locked', signature: DBusSignature('b'));
+        return locked == const DBusBoolean(false);
+      }
+
+      return await check().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return false;
+    } finally {
+      bus?.close().ignore();
+    }
+  }
+
+  Future<void> _savePassword(String password) async {
+    try {
+      if (await _hasKeychain()) await _keychain.write(key: _passwordKey, value: password);
+    } catch (_) {}
+  }
+
+  Future<String?> _renewSession() async {
+    final s = subsonic;
+    if (s == null) return null;
+    try {
+      if (!await _hasKeychain()) return null;
+      final password = await _keychain.read(key: _passwordKey);
+      if (password == null) return null;
+      final jwt = await NavidromeApi.signIn(s.server, s.user, password);
+      if (jwt == null) await _keychain.delete(key: _passwordKey); // changed password: ask again
+      return jwt;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -179,7 +318,12 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('user', client.user);
     await _prefs.setString('token', client.token);
     await _prefs.setString('salt', client.salt);
-    _start(client);
+    final jwt = await NavidromeApi.signIn(client.server, client.user, password);
+    if (jwt != null) {
+      await _prefs.setString('ndToken', jwt);
+      await _savePassword(password);
+    }
+    _start(client, jwt);
     notifyListeners();
   }
 
@@ -189,17 +333,26 @@ class AppState extends ChangeNotifier {
     sleepTimer = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
-    for (final k in ['server', 'user', 'token', 'salt']) {
+    navidrome = null;
+    try {
+      if (await _hasKeychain()) await _keychain.delete(key: _passwordKey);
+    } catch (_) {}
+    for (final k in ['server', 'user', 'token', 'salt', 'ndToken']) {
       await _prefs.remove(k);
     }
     notifyListeners();
   }
 
-  void _start(Subsonic client) {
+  void _start(Subsonic client, [String? jwt]) {
     subsonic = client;
+    navidrome = NavidromeApi(client.server, jwt, (t) => t == null ? _prefs.remove('ndToken') : _prefs.setString('ndToken', t),
+        renew: _renewSession)
+      ..touch();
     hub = Hub(client, base: hubUrl, token: hubToken);
     lyrics = LyricsService(client);
-    offline = OfflineStore(_supportDir, client)..load();
+    offline = OfflineStore(_supportDir, client)
+      ..canDownload = (() => !(_onMobile && get<bool>('downloadWifiOnly')))
+      ..load();
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     sleepTimer = SleepTimer(engine!);
@@ -207,6 +360,7 @@ class AppState extends ChangeNotifier {
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);
       engine?.maxBitRate = _bitRate;
+      offline?.resume();
     }, onError: (_) {}); // no network service (some Linux setups): treat as Wi-Fi
     sync = DeviceSync(engine: engine!, hub: hub!, subsonic: client, deviceId: deviceId, deviceName: deviceName)
       ..enabled = liveSync

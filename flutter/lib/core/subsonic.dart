@@ -172,6 +172,15 @@ class Subsonic {
   /// Replaces a playlist's songs (createPlaylist with playlistId overwrites the list).
   Future<void> setPlaylistSongs(String id, List<String> songIds) => _multi('createPlaylist', {'playlistId': id}, 'songId', songIds);
 
+  /// 1.2's "Save queue to server" / "Restore queue from server" (Subsonic play queue).
+  Future<void> savePlayQueue(List<String> ids, String? current, Duration position) =>
+      _multi('savePlayQueue', {'current': ?current, 'position': '${position.inMilliseconds}'}, 'id', ids);
+
+  Future<({List<Song> songs, String? current, Duration position})> playQueue() async {
+    final q = (await call('getPlayQueue'))['playQueue'] as Map<String, dynamic>? ?? const {};
+    return (songs: _songs(q['entry']), current: q['current']?.toString(), position: Duration(milliseconds: (q['position'] as num?)?.toInt() ?? 0));
+  }
+
   /// Calls with a repeated parameter (several song ids).
   Future<void> _multi(String method, Map<String, String> params, String key, List<String> values) async {
     final base = url(method, params);
