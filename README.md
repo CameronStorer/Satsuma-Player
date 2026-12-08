@@ -12,7 +12,7 @@
 
 I loved [Feishin](https://github.com/jeffvli/feishin), especially its song queuing and Auto DJ,
 but I wanted a mobile version of it also. Satsuma Player is a
-playlist-ephasized multi-platform music player supporting the subsonic API, server-syncing, and in-app music downloads. I has one codebase for desktop and mobile written in dart.
+playlist-ephasized multi-platform music player supporting the subsonic API, server-syncing, and in-app music downloads. It has one codebase for desktop and mobile written in dart.
 
 Previously this project was titled Finsuma and was two apps: an Electron desktop app built on Feishin and an Android
 app built on [Tempus](https://github.com/eddyizm/tempus). Those live on the
