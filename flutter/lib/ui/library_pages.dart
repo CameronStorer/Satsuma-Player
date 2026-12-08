@@ -463,7 +463,10 @@ class ListPageFrame extends StatelessWidget {
   final Widget body;
   final Widget? panel;
 
-  static bool roomForPanel(BuildContext context) => MediaQuery.sizeOf(context).width >= 1000;
+  /// Room for the 300 px panel beside a usable table: measured on the page, so an open queue
+  /// counts too. Call it from a tap, not during build.
+  static bool roomForPanel(BuildContext context) => (context.size?.width ?? MediaQuery.sizeOf(context).width) >= _panelMin;
+  static const _panelMin = 720.0;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -471,12 +474,14 @@ class ListPageFrame extends StatelessWidget {
       header,
       toolbar,
       Expanded(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (panel != null && roomForPanel(context)) panel!,
-            Expanded(child: body),
-          ],
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (panel != null && box.maxWidth >= _panelMin) panel!,
+              Expanded(child: body),
+            ],
+          ),
         ),
       ),
     ],

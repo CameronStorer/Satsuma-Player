@@ -134,6 +134,11 @@ class _SettingsPageState extends State<SettingsPage> {
           'desktop',
           [
             (title: 'Home featured carousel', description: 'Controls whether to show the large featured carousel on the home page', control: _switch('homeCarousel')),
+            (
+              title: 'Window bar style',
+              description: 'The style of the window title bar (Native: the system frame)',
+              control: _select<String>(app.get('windowBar'), const {'auto': 'Default for this system', 'windows': 'Windows', 'macos': 'macOS', 'native': 'Native'}, (v) => app.set('windowBar', v)),
+            ),
             (title: 'Close to tray', description: 'Closing the window keeps the music playing; quit from the tray icon', control: _switch('closeToTray')),
             (title: 'Playerbar fullscreen toggle', description: 'Allows clicking the album art on the player bar to open the full screen player', control: _switch('playerBarFullscreen')),
             (title: 'Volume wheel step', description: 'The amount of volume to change when scrolling the mouse wheel on the volume slider', control: _number('volumeWheelStep', min: 1, max: 20)),

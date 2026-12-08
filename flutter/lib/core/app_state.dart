@@ -94,6 +94,8 @@ class AppState extends ChangeNotifier {
     'playerBarFullscreen': true,
     'volumeWheelStep': 5,
     'downloadWifiOnly': false,
+    'windowBar': 'auto', // auto, windows, macos or native
+    'sidebarLyrics': true, // lyrics under the queue in the right sidebar
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).

@@ -173,57 +173,111 @@ class LyricsView extends StatefulWidget {
 class _LyricsViewState extends State<LyricsView> {
   final _current = GlobalKey();
   int _shown = -2;
+  int _offsetMs = 0; // 1.2's lyric offset buttons
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
     final engine = widget.app.engine!;
-    return ListenableBuilder(
-      listenable: engine.withProgress,
-      builder: (context, _) {
-        final song = engine.current;
-        if (song == null) return const _Note('Nothing playing');
-        return FutureBuilder<Lyrics?>(
-          key: ValueKey(song.id),
-          future: widget.app.lyrics!.forSong(song),
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-            final l = snap.data;
-            if (l == null) return const _Note('No lyrics found for this song');
-            final at = l.lineAt(engine.position);
-            if (at != _shown) {
-              _shown = at;
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                final c = _current.currentContext;
-                if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.4, duration: const Duration(milliseconds: 300));
-              });
-            }
-            // All lines are built (lyrics are short) so the current one can always be scrolled to.
-            return ListView(
-              padding: const EdgeInsets.fromLTRB(24, 24, 24, 64),
-              children: [
-                for (var i = 0; i < l.lines.length; i++) _line(l, i, at),
-                Padding(padding: const EdgeInsets.only(top: 24), child: Text('Lyrics: ${l.source}', style: mutedText(context, size: 12))),
-              ],
-            );
-          },
-        );
-      },
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: ListenableBuilder(
+        listenable: engine.withProgress,
+        builder: (context, _) {
+          final song = engine.current;
+          if (song == null) return const _Note('Nothing playing');
+          return FutureBuilder<Lyrics?>(
+            key: ValueKey(song.id),
+            future: widget.app.lyrics!.forSong(song),
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+              final l = snap.data;
+              final at = l?.lineAt(engine.position + Duration(milliseconds: _offsetMs)) ?? -1;
+              if (l != null && at != _shown) {
+                _shown = at;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  final c = _current.currentContext;
+                  if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.4, duration: const Duration(milliseconds: 600), curve: Curves.easeOutCubic);
+                });
+              }
+              return Stack(children: [
+                if (l == null)
+                  const _Note('No lyrics found')
+                else
+                  // 1.2: lines fade out toward the top and bottom edges.
+                  ShaderMask(
+                    shaderCallback: (r) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+                      stops: [0, 0.15, 0.85, 1],
+                    ).createShader(r),
+                    blendMode: BlendMode.dstIn,
+                    // All lines are built (lyrics are short) so the current one can always be scrolled to.
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 96, 16, 160),
+                      children: [
+                        for (var i = 0; i < l.lines.length; i++) _line(l, i, at),
+                        Padding(padding: const EdgeInsets.only(top: 24), child: Text('Lyrics: ${l.source}', textAlign: TextAlign.center, style: mutedText(context, size: 12))),
+                      ],
+                    ),
+                  ),
+                // Offset and refresh, shown on hover like 1.2.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 8,
+                  child: AnimatedOpacity(
+                    opacity: _hover ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      IconButton(tooltip: 'Decrease lyric offset', iconSize: 16, onPressed: () => setState(() => _offsetMs -= 250), icon: const Icon(LucideIcons.minus)),
+                      SizedBox(width: 64, child: Text('${_offsetMs >= 0 ? '+' : ''}${(_offsetMs / 1000).toStringAsFixed(2)}s', textAlign: TextAlign.center, style: mutedText(context, size: 12))),
+                      IconButton(tooltip: 'Increase lyric offset', iconSize: 16, onPressed: () => setState(() => _offsetMs += 250), icon: const Icon(LucideIcons.plus)),
+                      const SizedBox(width: 4),
+                      TextButton(
+                        onPressed: () => setState(() => widget.app.lyrics!.forget(song)),
+                        child: const Text('Refresh', style: TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
+                      ),
+                    ]),
+                  ),
+                ),
+              ]);
+            },
+          );
+        },
+      ),
     );
   }
 
+  // 1.2: centered lines, 600 weight; the current line full size and bright, the others smaller
+  // and faded, easing between the two.
   Widget _line(Lyrics l, int i, int at) {
     final engine = widget.app.engine!;
     final line = l.lines[i];
-    final style = TextStyle(
-      fontSize: 20,
-      fontWeight: FontWeight.w700,
-      height: 1.3,
-      color: !l.synced || i == at ? SatsumaColors.foreground : SatsumaColors.muted.withValues(alpha: i < at ? 0.5 : 0.8),
-    );
-    return InkWell(
+    final active = !l.synced || i == at;
+    return MouseRegion(
       key: i == at ? _current : null,
-      onTap: line.at == null ? null : () => engine.seek(line.at!),
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(line.text.isEmpty ? '\u266A' : line.text, style: style)),
+      cursor: line.at == null ? MouseCursor.defer : SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: line.at == null ? null : () => engine.seek(line.at! - Duration(milliseconds: _offsetMs)),
+        child: AnimatedOpacity(
+          opacity: active ? 1 : 0.5,
+          duration: const Duration(milliseconds: 600),
+          curve: Curves.easeOutCubic,
+          child: AnimatedScale(
+            scale: active ? 1 : 0.95,
+            duration: const Duration(milliseconds: 600),
+            curve: Curves.easeOutCubic,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(line.text.isEmpty ? '\u266A' : line.text,
+                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.2, color: SatsumaColors.foreground)),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

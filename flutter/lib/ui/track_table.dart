@@ -618,7 +618,11 @@ class TrackRow extends StatefulWidget {
     this.hPad = 0,
     this.transparent = false,
     this.onPlay,
+    this.songDrag = true,
   });
+
+  /// Rows drag out as songs (onto playlists, the queue); off inside the queue, which reorders.
+  final bool songDrag;
 
   /// No row background (the full screen player draws rows over its tint).
   final bool transparent;
@@ -762,7 +766,7 @@ class _TrackRowState extends State<TrackRow> {
         ),
       ),
     );
-    if (editing || !desktop) return row;
+    if (editing || !desktop || !widget.songDrag) return row;
     // Drag the row (or the selection) onto a sidebar playlist or the queue.
     final songs = songSelection.songsFor(widget.songs, widget.index);
     return Draggable<SongDrag>(
