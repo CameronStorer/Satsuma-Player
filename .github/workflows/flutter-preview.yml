@@ -91,17 +91,31 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
-      - if: github.ref_type == 'tag'
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+          sparse-checkout: docs/finsuma/release-notes
+      # A tag satsuma-vX.Y.Z uses docs/finsuma/release-notes/X.Y.Z.md as the release text.
+      - id: meta
         run: |
-          for f in satsuma-preview-*; do mv "$f" "${f/preview/${GITHUB_REF_NAME#satsuma-}}"; done
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            for f in satsuma-preview-*; do mv "$f" "${f/preview/${GITHUB_REF_NAME#satsuma-}}"; done
+          fi
+          version="${GITHUB_REF_NAME#satsuma-v}"
+          notes="repo/docs/finsuma/release-notes/$version.md"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ -f "$notes" ]; then
+            cp "$notes" body.md
+          else
+            printf '%s\n' "Built from $GITHUB_REF_NAME at $GITHUB_SHA." \
+              "Android: install the APK. Windows: unzip and run satsuma.exe." \
+              "Linux: extract the tarball and run ./satsuma (needs libmpv, WebKitGTK and libsecret, e.g. \`sudo apt install libmpv2 libwebkit2gtk-4.1-0 libsecret-1-0\`)." > body.md
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || 'satsuma-flutter-preview' }}
           target_commitish: ${{ github.sha }}
-          name: ${{ github.ref_type == 'tag' && format('Satsuma Player {0}', github.ref_name) || 'Satsuma Player - Flutter preview' }}
+          name: ${{ github.ref_type == 'tag' && format('Satsuma Player {0}', steps.meta.outputs.version) || 'Satsuma Player - Flutter preview' }}
           prerelease: ${{ github.ref_type != 'tag' }}
-          body: |
-            Built from ${{ github.ref_name }} at ${{ github.sha }}.
-            Android: install the APK. Windows: unzip and run satsuma.exe.
-            Linux: extract the tarball and run ./satsuma (needs libmpv and WebKitGTK, e.g. `sudo apt install libmpv2 libwebkit2gtk-4.1-0 libsecret-1-0`).
+          body_path: body.md
           files: satsuma-*
