@@ -17,6 +17,9 @@ Future<void> main() async {
   MediaKit.ensureInitialized();
   final app = await AppState.load();
   final desktop = DesktopIntegration.supported ? DesktopIntegration(app) : null;
+  // Draw the first frame before the slower start-up work (media controls, tray), so the
+  // window never sits blank while they load.
+  runApp(SatsumaApp(app: app));
   if (Platform.isLinux) AudioServiceMpris.init(dBusName: 'satsuma', identity: 'Satsuma Player', onRaiseRequest: desktop?.show);
   // OS media controls everywhere: Android notification, macOS Now Playing, Windows SMTC, Linux MPRIS.
   try {
@@ -34,7 +37,6 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('Media controls unavailable: $e');
   }
-  runApp(SatsumaApp(app: app));
   try {
     await desktop?.start();
   } catch (e) {

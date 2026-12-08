@@ -34,13 +34,16 @@ class Cover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saved = app.offline?.coverFile(id);
-    final url = app.subsonic?.coverUrl(id, size: (size * 2).clamp(64, 600).round());
+    // Ask for a few fixed sizes only: a size that follows the layout changes the URL on every
+    // pixel of a window resize, and each change downloads and decodes every cover again.
+    final px = const [96, 192, 320, 600].firstWhere((b) => b >= size * 2, orElse: () => 600);
+    final url = app.subsonic?.coverUrl(id, size: px);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox.square(
         dimension: size,
         child: saved != null
-            ? Image.file(saved, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: (size * 2).round())
+            ? Image.file(saved, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: px)
             : url == null
                 ? _placeholder()
                 : Image.network(url, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder()),
