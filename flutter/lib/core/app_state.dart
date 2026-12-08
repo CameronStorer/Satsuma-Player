@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
 import 'offline.dart';
@@ -31,6 +32,7 @@ class AppState extends ChangeNotifier {
   PlayerEngine? engine;
   LyricsService? lyrics;
   OfflineStore? offline;
+  DownloadJobs? downloads;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -158,6 +160,7 @@ class AppState extends ChangeNotifier {
     hub = Hub(client, base: hubUrl, token: hubToken);
     lyrics = LyricsService(client);
     offline = OfflineStore(_supportDir, client)..load();
+    downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {

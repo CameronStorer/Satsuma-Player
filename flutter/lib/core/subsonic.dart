@@ -163,6 +163,9 @@ class Subsonic {
     return _songs(r?['song']).where((s) => s.artistId == id).take(10).toList();
   }
 
+  /// Ask the server to pick up new files (after a download finishes).
+  Future<void> startScan() => call('startScan');
+
   Future<List<Song>> starredSongs() async => _songs((await call('getStarred2'))['starred2']?['song']);
 
   Future<void> star(String id, bool on) => call(on ? 'star' : 'unstar', {'id': id});

@@ -41,9 +41,11 @@ class Hub {
   }
 
   /// Queue a YouTube/SoundCloud download. Throws with the server's reason when it refuses.
-  Future<void> download(String url, String mode) async {
+  /// [artist]/[title] override the tags the server would pick (only for a single song).
+  Future<void> download(String url, String mode, {String? artist, String? title}) async {
     final res = await _http
-        .post(Uri.parse('$base/download'), headers: _headers, body: jsonEncode({'url': url, 'mode': mode}))
+        .post(Uri.parse('$base/download'),
+            headers: _headers, body: jsonEncode({'url': url, 'mode': mode, 'artist': ?artist, 'title': ?title}))
         .timeout(const Duration(seconds: 15));
     if (res.statusCode >= 300) {
       String? why;
@@ -52,6 +54,14 @@ class Hub {
       } catch (_) {}
       throw Exception(why ?? 'HTTP ${res.statusCode}');
     }
+  }
+
+  /// What a single YouTube/SoundCloud link would be saved as: {artist, title, album, thumbnail}.
+  Future<Map<String, dynamic>> preview(String url) async {
+    final res = await _http.get(Uri.parse('$base/preview').replace(queryParameters: {'url': url}), headers: _headers).timeout(const Duration(seconds: 30));
+    final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    if (res.statusCode != 200) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
+    return j;
   }
 
   /// Download jobs, newest first: {id, url, mode, status (queued|running|done|failed), title, progress, error}.

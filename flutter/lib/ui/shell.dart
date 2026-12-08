@@ -1,5 +1,6 @@
 import 'package:media_kit/media_kit.dart' show PlaylistMode;
 import 'package:material_ui/material_ui.dart';
+import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
@@ -8,6 +9,7 @@ import 'nav.dart';
 import 'pages.dart';
 import 'player_ui.dart';
 import 'screens.dart';
+import 'site_browser.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -67,6 +69,8 @@ NavEntry section(AppState app, String id) => switch (id) {
       'tracks' => NavEntry(id, (_) => TracksScreen(app: app)),
       'favorites' => NavEntry(id, (_) => FavoritesScreen(app: app)),
       'albums' => NavEntry(id, (_) => AlbumsScreen(app: app)),
+      'youtube' => NavEntry(id, (_) => SiteBrowser(key: const ValueKey('youtube'), app: app, home: 'https://www.youtube.com/')),
+      'soundcloud' => NavEntry(id, (_) => SiteBrowser(key: const ValueKey('soundcloud'), app: app, home: 'https://soundcloud.com/discover')),
       'downloads' => NavEntry(id, (_) => DownloadsScreen(app: app)),
       'offline' => NavEntry(id, (_) => OfflineScreen(app: app)),
       'settings' => NavEntry(id, (_) => SettingsPage(app: app)),
@@ -82,6 +86,8 @@ class Sidebar extends StatelessWidget {
     ('playlists', 'Playlists', Icons.queue_music),
     ('tracks', 'Tracks', Icons.music_note_outlined),
     ('home', 'Home', Icons.home_outlined),
+    ('youtube', 'YouTube', RemixIcons.youtube_line),
+    ('soundcloud', 'SoundCloud', RemixIcons.soundcloud_line),
     ('favorites', 'Favorites', Icons.favorite_border),
     ('albums', 'Albums', Icons.album_outlined),
     ('offline', 'Offline', Icons.offline_pin_outlined),
@@ -364,6 +370,8 @@ class _MobileShell extends StatelessWidget {
 
   static const _tabs = [
     ('home', 'Home', Icons.home_outlined),
+    ('youtube', 'YouTube', RemixIcons.youtube_line),
+    ('soundcloud', 'SoundCloud', RemixIcons.soundcloud_line),
     ('playlists', 'Playlists', Icons.queue_music),
     ('tracks', 'Tracks', Icons.music_note_outlined),
     ('library', 'Library', Icons.library_music_outlined),
