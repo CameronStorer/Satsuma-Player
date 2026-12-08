@@ -15,6 +15,13 @@ import 'widgets.dart';
 
 /// The 1.2 desktop sidebar (400 px): search with the menu, back and forward buttons, the
 /// "My Library" list, then the playlists.
+/// 1.2's sidebar items that are off by default (Settings > Sidebar configuration).
+const sidebarExtraItems = [
+  ('artists', 'Artists', RemixIcons.user_voice_line, RemixIcons.user_voice_fill),
+  ('genres', 'Genres', RemixIcons.flag_2_line, RemixIcons.flag_2_fill),
+  ('folders', 'Folders', RemixIcons.folder_3_line, RemixIcons.folder_3_fill),
+];
+
 class Sidebar extends StatefulWidget {
   const Sidebar({super.key, required this.app, required this.nav});
   final AppState app;
@@ -38,6 +45,7 @@ class _SidebarState extends State<Sidebar> {
     ('favorites', 'Favorites', RemixIcons.heart_line, RemixIcons.heart_fill),
     ('albums', 'Albums', RemixIcons.album_line, RemixIcons.album_fill),
   ];
+
 
   @override
   Widget build(BuildContext context) {
@@ -65,7 +73,7 @@ class _SidebarState extends State<Sidebar> {
             _Header('My Library', open: _libraryOpen, onToggle: () => setState(() => _libraryOpen = !_libraryOpen)),
             const SizedBox(height: 2),
             if (_libraryOpen) ...[
-              for (final (id, label, icon, activeIcon) in _items)
+              for (final (id, label, icon, activeIcon) in [..._items, ...sidebarExtraItems.where((e) => app.get<String>('sidebarExtra').split(',').contains(e.$1))])
                 _NavItem(label: label, icon: icon, activeIcon: activeIcon, selected: nav.current.id == id, onTap: () => nav.root(section(app, id))),
               const SizedBox(height: 12),
             ],

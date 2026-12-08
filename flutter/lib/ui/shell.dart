@@ -3,6 +3,7 @@ import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import 'downloads.dart';
+import 'browse_pages.dart';
 import 'home.dart';
 import 'hotkeys.dart';
 import 'settings_page.dart';
@@ -100,6 +101,9 @@ NavEntry _section(AppState app, String id) => switch (id) {
   'downloads' => NavEntry(id, (_) => DownloadsScreen(app: app)),
   'offline' => NavEntry(id, (_) => OfflineScreen(app: app)),
   'settings' => NavEntry(id, (_) => SettingsPage(app: app)),
+  'artists' => NavEntry(id, (_) => ArtistsScreen(app: app)),
+  'genres' => NavEntry(id, (_) => GenresScreen(app: app)),
+  'folders' => NavEntry(id, (_) => FoldersScreen(app: app)),
   _ => NavEntry('home', (_) => HomeScreen(app: app)),
 };
 

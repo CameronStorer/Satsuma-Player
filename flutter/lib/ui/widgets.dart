@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -261,12 +262,16 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       PopupMenuItem(value: 'play', height: h, child: const Text('Play')),
       PopupMenuItem(value: 'next', height: h, child: const Text('Play next')),
       PopupMenuItem(value: 'queue', height: h, child: const Text('Add to queue')),
+      PopupMenuItem(value: 'radio', height: h, child: const Text('Track radio')),
+      const PopupMenuDivider(),
       PopupMenuItem(value: 'playlist', height: h, child: const Text('Add to playlist...')),
       PopupMenuItem(value: 'star', height: h, child: Text(s.starred ? 'Remove from favorites' : 'Add to favorites')),
       if (app.offline != null)
         PopupMenuItem(value: 'offline', height: h, child: Text(app.offline!.has(s.id) ? 'Remove download' : 'Download')),
       if (s.albumId != null) PopupMenuItem(value: 'album', height: h, child: const Text('Go to album')),
       if (s.artistId != null) PopupMenuItem(value: 'artist', height: h, child: const Text('Go to artist')),
+      PopupMenuItem(value: 'share', height: h, child: const Text('Share')),
+      PopupMenuItem(value: 'info', height: h, child: const Text('Get info')),
       PopupMenuItem(
         value: 'rate',
         enabled: false,
@@ -305,7 +310,72 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       nav.open(albumEntry(app, Album(id: s.albumId!, name: s.album, artist: s.artist, artistId: s.artistId, coverArt: s.coverArt, year: s.year)));
     case 'artist':
       nav.open(artistEntry(app, s.artistId!, s.artist));
+    case 'radio':
+      final radio = await app.subsonic!.similar(s.id, count: app.get<int>('radioCount'));
+      await engine.setQueue([s, ...radio.where((r) => r.id != s.id)], 0);
+    case 'share':
+      try {
+        final url = await app.subsonic!.share([s.id]);
+        if (url == null) throw Exception();
+        await Clipboard.setData(ClipboardData(text: url));
+        app.onMessage?.call('Share link copied');
+      } catch (_) {
+        app.onMessage?.call('Sharing is off on your Navidrome server (EnableSharing)');
+      }
+    case 'info':
+      await showSongInfo(context, app, s);
   }
+}
+
+/// 1.2's Get info: the song's details as the server reports them.
+Future<void> showSongInfo(BuildContext context, AppState app, Song s) async {
+  final info = await app.subsonic!.songInfo(s.id).catchError((_) => <String, dynamic>{});
+  if (!context.mounted) return;
+  String size(num b) => '${(b / (1 << 20)).toStringAsFixed(2)} MiB';
+  final rows = <(String, String)>[
+    ('Title', s.title),
+    ('Artist', s.artist),
+    ('Album', s.album),
+    if (info['albumArtist'] != null) ('Album artist', '${info['albumArtist']}'),
+    if (info['genre'] != null) ('Genre', '${info['genre']}'),
+    if (info['year'] != null) ('Year', '${info['year']}'),
+    if (info['track'] != null) ('Track', '${info['track']}${info['discNumber'] != null ? ' (disc ${info['discNumber']})' : ''}'),
+    ('Duration', fmtTime(Duration(seconds: s.duration))),
+    if (info['suffix'] != null) ('Format', '${info['suffix']}'.toUpperCase()),
+    if (info['bitRate'] != null) ('Bitrate', '${info['bitRate']} kbps'),
+    if (info['samplingRate'] != null) ('Sample rate', '${info['samplingRate']} Hz'),
+    if (info['bitDepth'] != null && info['bitDepth'] != 0) ('Bit depth', '${info['bitDepth']}'),
+    if (info['channelCount'] != null) ('Channels', '${info['channelCount']}'),
+    if (info['size'] is num) ('Size', size(info['size'] as num)),
+    ('Plays', '${info['playCount'] ?? s.playCount}'),
+    if (info['played'] != null) ('Last played', '${info['played']}'.split('.').first.replaceFirst('T', ' ')),
+    if (info['created'] != null) ('Added', '${info['created']}'.split('T').first),
+    if (info['bpm'] != null && info['bpm'] != 0) ('BPM', '${info['bpm']}'),
+    if (info['comment'] != null && '${info['comment']}'.isNotEmpty) ('Comment', '${info['comment']}'),
+    if (info['path'] != null) ('Path', '${info['path']}'),
+  ];
+  await showDialog<void>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Song details'),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Table(
+            columnWidths: const {0: IntrinsicColumnWidth()},
+            children: [
+              for (final (k, v) in rows)
+                TableRow(children: [
+                  Padding(padding: const EdgeInsets.fromLTRB(0, 5, 24, 5), child: Text(k, style: mutedText(context, size: 13))),
+                  Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: SelectableText(v, style: const TextStyle(fontSize: 13))),
+                ]),
+            ],
+          ),
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+    ),
+  );
 }
 
 Future<void> addToPlaylistDialog(BuildContext context, AppState app, List<Song> songs) async {

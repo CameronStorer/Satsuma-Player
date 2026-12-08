@@ -82,6 +82,45 @@ class Subsonic {
   Future<List<Song>> allSongs({int offset = 0, int size = 500}) async =>
       _songs((await call('search3', {'query': '', 'songCount': '$size', 'songOffset': '$offset', 'albumCount': '0', 'artistCount': '0'}))['searchResult3']?['song']);
 
+  /// Genres with album counts too, for the Genres page.
+  Future<List<({String name, int songs, int albums})>> genreList() async {
+    final r = await call('getGenres');
+    return [
+      for (final g in (r['genres']?['genre'] as List? ?? const []))
+        (name: '${(g as Map)['value']}', songs: (g['songCount'] as num?)?.toInt() ?? 0, albums: (g['albumCount'] as num?)?.toInt() ?? 0),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  }
+
+  /// Songs of a genre (up to 5000).
+  Future<List<Song>> genreSongs(String genre) async {
+    final all = <Song>[];
+    while (true) {
+      final page = _songs((await call('getSongsByGenre', {'genre': genre, 'count': '500', 'offset': '${all.length}'}))['songsByGenre']?['song']);
+      all.addAll(page);
+      if (page.length < 500 || all.length >= 5000) return all;
+    }
+  }
+
+  /// The top folders of the music library.
+  Future<List<({String id, String name})>> folders() async {
+    final r = await call('getIndexes');
+    return [
+      for (final index in (r['indexes']?['index'] as List? ?? const []))
+        for (final a in ((index as Map)['artist'] as List? ?? const [])) (id: '${(a as Map)['id']}', name: '${a['name']}'),
+    ];
+  }
+
+  /// A folder's subfolders and songs.
+  Future<({String name, List<({String id, String name})> folders, List<Song> songs})> folder(String id) async {
+    final d = (await call('getMusicDirectory', {'id': id}))['directory'] as Map<String, dynamic>? ?? const {};
+    final children = (d['child'] as List? ?? const []).cast<Map<String, dynamic>>();
+    return (
+      name: '${d['name'] ?? ''}',
+      folders: [for (final c in children) if (c['isDir'] == true) (id: '${c['id']}', name: '${c['title'] ?? c['name'] ?? ''}')],
+      songs: [for (final c in children) if (c['isDir'] != true) Song.fromJson(c)],
+    );
+  }
+
   Future<List<({String name, int songs})>> genres() async {
     final r = await call('getGenres');
     return [
@@ -196,6 +235,16 @@ class Subsonic {
   }
 
   Future<List<Song>> starredSongs() async => _songs((await call('getStarred2'))['starred2']?['song']);
+
+  /// Everything the server knows about a song, as it sends it (for Get info).
+  Future<Map<String, dynamic>> songInfo(String id) async => ((await call('getSong', {'id': id}))['song'] as Map<String, dynamic>?) ?? const {};
+
+  /// A public link to songs, albums or playlists (Navidrome needs EnableSharing on).
+  Future<String?> share(List<String> ids) async {
+    final r = await call('createShare', {'id': ids.first});
+    final list = r['shares']?['share'] as List?;
+    return list == null || list.isEmpty ? null : (list.first as Map)['url'] as String?;
+  }
 
   Future<void> star(String id, bool on) => call(on ? 'star' : 'unstar', {'id': id});
 

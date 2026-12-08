@@ -40,6 +40,22 @@ ThemeData satsumaTheme() {
       overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
       thumbColor: SatsumaColors.foreground,
     ),
+    // Menus and dialogs on a raised dark surface with a thin border, like 1.2's Mantine popovers.
+    popupMenuTheme: const PopupMenuThemeData(
+      color: Color(0xFF161616),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(side: BorderSide(color: Color(0xFF2A2A2A)), borderRadius: BorderRadius.all(Radius.circular(5))),
+      textStyle: TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+    ),
+    menuTheme: const MenuThemeData(
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(Color(0xFF161616)),
+        surfaceTintColor: WidgetStatePropertyAll(Colors.transparent),
+        side: WidgetStatePropertyAll(BorderSide(color: Color(0xFF2A2A2A))),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(5)))),
+      ),
+    ),
+    dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF141414), surfaceTintColor: Colors.transparent),
     appBarTheme: const AppBarTheme(backgroundColor: SatsumaColors.background, elevation: 0, scrolledUnderElevation: 0),
     navigationBarTheme: const NavigationBarThemeData(backgroundColor: SatsumaColors.backgroundAlt, indicatorColor: Color(0x33FF8C00)),
     inputDecorationTheme: const InputDecorationTheme(

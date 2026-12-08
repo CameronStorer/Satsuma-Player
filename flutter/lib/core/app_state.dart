@@ -70,6 +70,7 @@ class AppState extends ChangeNotifier {
     'homeCarousel': true,
     'externalLinks': true,
     'sidebarPlaylists': true,
+    'sidebarExtra': '',
     'radioCount': 50,
     'scrobblePercent': 50,
     'scrobbleSeconds': 240,

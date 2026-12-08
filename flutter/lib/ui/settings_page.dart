@@ -7,6 +7,7 @@ import '../core/app_state.dart';
 import 'hotkeys.dart';
 import 'library_pages.dart' show Segmented;
 import 'nav.dart';
+import 'sidebar.dart' show sidebarExtraItems;
 import 'theme.dart';
 import 'track_table.dart' show PageSearch, ToolTextButton;
 
@@ -78,6 +79,29 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _quality(int value, void Function(int) set) =>
       _select<int>(value, const {0: 'Original', 320: '320 kbps', 192: '192 kbps', 128: '128 kbps', 96: '96 kbps'}, set);
 
+  Future<void> _editSidebar() => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Sidebar configuration'),
+          content: ListenableBuilder(
+            listenable: app,
+            builder: (context, _) {
+              final on = app.get<String>('sidebarExtra').split(',').where((e) => e.isNotEmpty).toSet();
+              return Column(mainAxisSize: MainAxisSize.min, children: [
+                for (final (id, label, icon, _) in sidebarExtraItems)
+                  CheckboxListTile(
+                    value: on.contains(id),
+                    secondary: Icon(icon, size: 16),
+                    title: Text(label, style: const TextStyle(fontSize: 14)),
+                    onChanged: (v) => app.set('sidebarExtra', (v == true ? ({...on, id}) : (on..remove(id))).join(',')),
+                  ),
+              ]);
+            },
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Done'))],
+        ),
+      );
+
   Future<void> _editHub() async {
     final url = TextEditingController(text: app.hubUrl);
     final token = TextEditingController(text: app.hubToken);
@@ -133,7 +157,10 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         (
           'Sidebar',
-          [(title: 'Sidebar playlist list', description: 'Show or hide the playlist list in the sidebar', control: _switch('sidebarPlaylists'))],
+          [
+            (title: 'Sidebar playlist list', description: 'Show or hide the playlist list in the sidebar', control: _switch('sidebarPlaylists')),
+            (title: 'Sidebar configuration', description: 'Select the extra pages that appear in the sidebar', control: ToolTextButton(label: 'Edit', onTap: _editSidebar)),
+          ],
         ),
         (
           'Scrobble',
