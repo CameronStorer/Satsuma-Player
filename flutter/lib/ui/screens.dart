@@ -1,9 +1,14 @@
+import 'dart:math';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:remixicon/remixicon.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import 'dominant_color.dart';
 import 'nav.dart';
 import 'shell.dart' show section;
 import 'theme.dart';
@@ -103,50 +108,234 @@ class DetailHeader extends StatelessWidget {
       );
 }
 
-class AlbumScreen extends StatelessWidget {
+/// The 1.2 album page: a header tinted with the cover's color (cover, label, title, year /
+/// tracks / length / size / plays, artist, play pills, album radio, rating, favorite, menu),
+/// genres and external links, then a search bar and the numbered track list.
+class AlbumScreen extends StatefulWidget {
   const AlbumScreen({super.key, required this.app, required this.album});
   final AppState app;
   final Album album;
 
   @override
-  Widget build(BuildContext context) => Loader<List<Song>>(
-        load: () => app.subsonic!.albumSongs(album.id),
-        builder: (context, songs, _) {
-          final length = songs.fold<int>(0, (t, s) => t + s.duration);
-          return TrackTable(
-            app: app,
-            songs: songs,
-            trackNumbers: true,
-            header: DetailHeader(
-              app: app,
-              cover: album.coverArt,
-              label: 'ALBUM',
-              title: album.name,
-              songs: songs,
-              meta: [
-                Text([if (album.year != null) '${album.year}', count(songs.length, 'track'), fmtLength(length)].join(' • '), style: const TextStyle(fontSize: 14)),
-                const SizedBox(height: 6),
-                InkWell(
-                  onTap: album.artistId == null ? null : () => NavScope.of(context).open(artistEntry(app, album.artistId!, album.artist)),
-                  child: Text(album.artist, style: const TextStyle(fontWeight: FontWeight.w600)),
+  State<AlbumScreen> createState() => _AlbumScreenState();
+}
+
+class _AlbumScreenState extends State<AlbumScreen> {
+  late final Future<List<Song>> _songs = widget.app.subsonic!.albumSongs(widget.album.id);
+  Color? _tint;
+
+  @override
+  void initState() {
+    super.initState();
+    final url = widget.app.subsonic?.coverUrl(widget.album.coverArt, size: 64);
+    if (url != null) {
+      dominantColor(NetworkImage(url)).then((c) {
+        if (mounted) setState(() => _tint = c);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: _songs,
+        builder: (context, snap) {
+          if (snap.hasError) return Center(child: Text("Couldn't load this album", style: mutedText(context, size: 14)));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final songs = snap.data!;
+          return TrackTable(app: widget.app, songs: songs, trackNumbers: true, albumToolbar: true, hPad: 32, kind: 'album', header: _header(context, songs));
+        },
+      );
+
+  Widget _header(BuildContext context, List<Song> songs) {
+    final app = widget.app, album = widget.album;
+    final nav = NavScope.of(context);
+    final length = songs.fold<int>(0, (t, s) => t + s.duration);
+    final bytes = songs.fold<int>(0, (t, s) => t + s.size);
+    final plays = album.playCount > 0 ? album.playCount : songs.fold<int>(0, (t, s) => t + s.playCount);
+    const dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
+    final meta = <String>[
+      if (album.year != null) '♫ ${album.year}',
+      count(songs.length, 'track'),
+      fmtLength(length),
+      if (bytes > 0) '${(bytes / (1 << 20)).toStringAsFixed(2)} MiB',
+      if (plays > 0) count(plays, 'play'),
+    ];
+    final genres = {for (final s in songs) if (s.genre != null && s.genre!.isNotEmpty) s.genre!, if (album.genre != null && album.genre!.isNotEmpty) album.genre!};
+    final q = Uri.encodeComponent('${album.artist} ${album.name}'.trim());
+    final links = [
+      ('lastfm', 'Last.fm', 'https://www.last.fm/music/${Uri.encodeComponent(album.artist)}/${Uri.encodeComponent(album.name)}'),
+      ('listenbrainz', 'ListenBrainz', 'https://listenbrainz.org/search/?search_term=$q'),
+      ('qobuz', 'Qobuz', 'https://www.qobuz.com/us-en/search/albums/$q'),
+      ('spotify', 'Spotify', 'https://open.spotify.com/search/$q'),
+    ];
+    final tint = _tint ?? SatsumaColors.surface;
+    return Stack(children: [
+      Positioned.fill(
+        child: CustomPaint(painter: _FadePainter(Color.lerp(tint, Colors.black, 0.34)!)),
+      ),
+      Padding(
+      padding: const EdgeInsets.fromLTRB(32, 83, 32, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Container(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 20, offset: Offset(0, 6))]),
+            child: Cover(app, album.coverArt, size: 225, radius: 5),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('ALBUM', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: DetailHeader.titleSize(context, album.name), fontWeight: FontWeight.w800, height: 1.2)),
+              const SizedBox(height: 6),
+              Wrap(children: [
+                for (var i = 0; i < meta.length; i++) ...[if (i > 0) dot, Text(meta[i], style: const TextStyle(fontSize: 14))],
+              ]),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: album.artistId == null ? null : () => nav.open(artistEntry(app, album.artistId!, album.artist)),
+                child: Text(album.artist, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+              ),
+              const SizedBox(height: 20),
+              Row(children: [
+                PlayPills(app: app, songs: songs),
+                const SizedBox(width: 16),
+                IconButton(
+                  tooltip: 'Album radio',
+                  iconSize: 16,
+                  icon: const Icon(LucideIcons.radio),
+                  onPressed: () async {
+                    final radio = await app.subsonic!.similar(album.id, count: 50);
+                    if (radio.isNotEmpty) await app.engine!.setQueue(radio, 0);
+                  },
                 ),
-              ],
-              trailing: [
-                OfflineButton(app: app, songs: songs),
+                const Spacer(),
+                StatefulBuilder(
+                  builder: (context, set) => Stars(
+                    rating: album.rating,
+                    size: 16,
+                    onRate: (r) {
+                      set(() => album.rating = r);
+                      app.subsonic!.rate(album.id, r);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 28),
                 StatefulBuilder(
                   builder: (context, set) => IconButton(
-                    icon: Icon(album.starred ? Icons.favorite : Icons.favorite_border, color: album.starred ? SatsumaColors.primary : null),
+                    tooltip: album.starred ? 'Remove from favorites' : 'Add to favorites',
+                    iconSize: 16,
+                    icon: Icon(album.starred ? RemixIcons.heart_fill : LucideIcons.heart, color: album.starred ? SatsumaColors.primary : null),
                     onPressed: () {
                       set(() => album.starred = !album.starred);
                       app.subsonic!.star(album.id, album.starred);
                     },
                   ),
                 ),
-              ],
-            ),
-          );
-        },
-      );
+                const SizedBox(width: 16),
+                Builder(
+                  builder: (context) => IconButton(
+                    tooltip: 'More',
+                    iconSize: 16,
+                    icon: const Icon(LucideIcons.ellipsis),
+                    onPressed: () {
+                      final box = context.findRenderObject() as RenderBox;
+                      _albumMenu(context, songs, box.localToGlobal(Offset(0, box.size.height)));
+                    },
+                  ),
+                ),
+              ]),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 44),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (genres.isNotEmpty) ...[
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('GENRE', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, children: [
+                for (final g in genres)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(5),
+                    onTap: () async => app.engine!.setQueue(await app.subsonic!.random(size: 100, genre: g), 0),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
+                      decoration: BoxDecoration(color: const Color(0x800C0C0C), borderRadius: BorderRadius.circular(5), border: Border.all(color: const Color(0xFF2E2E2E))),
+                      child: Text(g, style: const TextStyle(fontSize: 14, color: Color(0xFFC9C9C9))),
+                    ),
+                  ),
+              ]),
+            ]),
+            const SizedBox(width: 24),
+          ],
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Row(children: [
+              for (final (icon, name, url) in links)
+                Tooltip(
+                  message: 'Open in $name',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(4),
+                    onTap: () => launchUrl(Uri.parse(url)),
+                    child: Padding(padding: const EdgeInsets.all(10), child: Image.asset('assets/brands/$icon.png', width: 20, height: 20)),
+                  ),
+                ),
+            ]),
+          ]),
+        ]),
+      ]),
+      ),
+    ]);
+  }
+
+  Future<void> _albumMenu(BuildContext context, List<Song> songs, Offset at) async {
+    final app = widget.app;
+    final o = app.offline;
+    final saved = o != null && songs.isNotEmpty && songs.every((s) => o.has(s.id));
+    final choice = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      items: [
+        const PopupMenuItem(value: 'playlist', height: 36, child: Text('Add to playlist')),
+        if (o != null) PopupMenuItem(value: 'offline', height: 36, child: Text(saved ? 'Remove download' : 'Download for offline')),
+        if (widget.album.artistId != null) const PopupMenuItem(value: 'artist', height: 36, child: Text('Go to artist')),
+      ],
+    );
+    if (choice == null || !context.mounted) return;
+    switch (choice) {
+      case 'playlist':
+        await addToPlaylistDialog(context, app, songs);
+      case 'offline':
+        if (saved) {
+          o.remove(songs.map((s) => s.id));
+        } else {
+          o?.download(songs);
+        }
+      case 'artist':
+        NavScope.of(context).open(artistEntry(app, widget.album.artistId!, widget.album.artist));
+    }
+  }
+}
+
+/// A top-to-bottom fade into the page background, drawn in bands (a plain LinearGradient over a
+/// tall box renders cut off on some Linux GPUs).
+class _FadePainter extends CustomPainter {
+  _FadePainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const bands = 64;
+    final h = min(size.height, 400) / bands; // 1.2 fades out over 400 px
+    for (var i = 0; i < bands; i++) {
+      canvas.drawRect(Rect.fromLTWH(0, i * h, size.width, h + 1), Paint()..color = Color.lerp(color, SatsumaColors.background, (i + 0.5) / bands)!);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FadePainter old) => old.color != color;
 }
 
 class PlaylistScreen extends StatefulWidget {

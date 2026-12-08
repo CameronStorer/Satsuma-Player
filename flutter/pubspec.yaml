@@ -50,6 +50,7 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   remixicon: ^4.9.3
   webview_all: ^1.5.5
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -76,6 +77,7 @@ flutter:
   assets:
     - assets/icon.png
     - assets/tray.png
+    - assets/brands/
   fonts:
     # Inter as the 1.2 desktop uses it: static weights cut from the variable font, plus a display
     # cut (optical size 32) for big titles, like the browser picks for large text.

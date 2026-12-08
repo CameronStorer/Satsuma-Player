@@ -15,10 +15,16 @@ class Song {
     this.rating = 0,
     this.year,
     this.track,
+    this.size = 0,
+    this.playCount = 0,
   });
 
   final int? year;
   final int? track;
+
+  /// File size in bytes and how often you played it (Navidrome sends both).
+  final int size;
+  final int playCount;
 
   final String id;
   final String title;
@@ -48,6 +54,8 @@ class Song {
         rating: (j['userRating'] as num?)?.toInt() ?? 0,
         year: (j['year'] as num?)?.toInt(),
         track: (j['track'] as num?)?.toInt(),
+        size: (j['size'] as num?)?.toInt() ?? 0,
+        playCount: (j['playCount'] as num?)?.toInt() ?? 0,
       );
 
   /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).
@@ -85,8 +93,12 @@ class Album {
     this.songCount = 0,
     this.duration = 0,
     this.starred = false,
+    this.playCount = 0,
+    this.rating = 0,
   });
 
+  final int playCount;
+  int rating;
   final String id;
   final String name;
   final String artist;
@@ -109,6 +121,8 @@ class Album {
         songCount: (j['songCount'] as num?)?.toInt() ?? 0,
         duration: (j['duration'] as num?)?.toInt() ?? 0,
         starred: j['starred'] != null,
+        playCount: (j['playCount'] as num?)?.toInt() ?? 0,
+        rating: (j['userRating'] as num?)?.toInt() ?? 0,
       );
 }
 

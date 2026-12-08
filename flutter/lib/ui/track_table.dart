@@ -53,7 +53,15 @@ class TrackTable extends StatefulWidget {
     this.onRefresh,
     this.onMore,
     this.onSave,
+    this.albumToolbar = false,
+    this.hPad = 0,
   });
+
+  /// The album page's toolbar instead: a search field, sort, order and columns.
+  final bool albumToolbar;
+
+  /// Space on both sides of the table (album pages: 32).
+  final double hPad;
   final AppState app;
   final List<Song> songs;
   final Widget? header;
@@ -138,7 +146,8 @@ class _TrackTableState extends State<TrackTable> {
           builder: (context, _) => CustomScrollView(slivers: [
             if (widget.header != null && !_collapsed) SliverToBoxAdapter(child: widget.header),
             if (widget.toolbar) SliverToBoxAdapter(child: _toolbar(context)),
-            if (!_grid) SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(columns: columns, covers: covers, editing: _editing != null)),
+            if (widget.albumToolbar) SliverToBoxAdapter(child: _albumBar(context)),
+            if (!_grid) SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(columns: columns, covers: covers, editing: _editing != null, hPad: widget.hPad)),
             if (_editing != null)
               SliverReorderableList(
                 itemCount: songs.length,
@@ -150,6 +159,7 @@ class _TrackTableState extends State<TrackTable> {
                   index: i,
                   columns: columns,
                   cover: covers,
+                  hPad: widget.hPad,
                   editIndex: i,
                   onRemove: () => setState(() => _editing!.removeAt(i)),
                 ),
@@ -178,7 +188,7 @@ class _TrackTableState extends State<TrackTable> {
             else
               SliverList.builder(
                 itemCount: songs.length,
-                itemBuilder: (context, i) => TrackRow(app: widget.app, songs: songs, index: i, wide: wide, columns: columns, cover: covers),
+                itemBuilder: (context, i) => TrackRow(app: widget.app, songs: songs, index: i, wide: wide, columns: columns, cover: covers, hPad: widget.hPad),
               ),
             if (songs.isEmpty)
               SliverToBoxAdapter(
@@ -199,6 +209,69 @@ class _TrackTableState extends State<TrackTable> {
         ]);
       });
 
+  Widget _sortMenu(bool disabled) => MenuAnchor(
+        menuChildren: [
+          for (final (id, label) in _sorts)
+            MenuItemButton(
+              onPressed: () => setState(() {
+                _sort = id;
+                _seed++;
+              }),
+              trailingIcon: _sort == id ? const Icon(LucideIcons.check, size: 14) : null,
+              child: Text(label, style: const TextStyle(fontSize: 13)),
+            ),
+        ],
+        builder: (context, c, _) => _TextButton(label: _sorts.firstWhere((s) => s.$1 == _sort).$2, onTap: disabled ? null : () => c.isOpen ? c.close() : c.open()),
+      );
+
+  Widget _columnsMenu() => MenuAnchor(
+        menuChildren: [
+          for (final (id, label) in _allColumns)
+            CheckboxMenuButton(
+              value: _columns.contains(id),
+              closeOnActivate: false,
+              onChanged: (on) => setState(() {
+                final cols = {..._columns};
+                on == true ? cols.add(id) : cols.remove(id);
+                _columnsByKind[widget.kind] = cols;
+              }),
+              child: Text(label, style: const TextStyle(fontSize: 13)),
+            ),
+        ],
+        builder: (context, c, _) => _ToolIcon(icon: LucideIcons.settings2, tooltip: 'Columns', onTap: () => c.isOpen ? c.close() : c.open()),
+      );
+
+  /// 1.2 album pages: a round search field, then sort, order and columns.
+  Widget _albumBar(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(widget.hPad, 0, widget.hPad, 16),
+        child: SizedBox(
+          height: 36,
+          child: Row(children: [
+            Expanded(
+              child: TextField(
+                onChanged: (q) => setState(() => _query = q),
+                style: const TextStyle(fontSize: 13, color: Color(0xFFC9C9C9)),
+                decoration: const InputDecoration(
+                  hintText: 'Search',
+                  filled: false,
+                  prefixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
+                  prefixIconConstraints: BoxConstraints(minWidth: 34, minHeight: 36),
+                  contentPadding: EdgeInsets.symmetric(vertical: 11),
+                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF242424)), borderRadius: BorderRadius.all(Radius.circular(16))),
+                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF3A3A3A)), borderRadius: BorderRadius.all(Radius.circular(16))),
+                ),
+              ),
+            ),
+            const SizedBox(width: 18),
+            _sortMenu(false),
+            const SizedBox(width: 10),
+            _ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
+            const SizedBox(width: 10),
+            _columnsMenu(),
+          ]),
+        ),
+      );
+
   /// The 1.2 list toolbar under the page header.
   Widget _toolbar(BuildContext context) {
     final editing = _editing != null;
@@ -210,20 +283,7 @@ class _TrackTableState extends State<TrackTable> {
         child: Row(children: [
           _TextButton(label: 'Tracks', icon: LucideIcons.arrowLeftRight, onTap: null),
           divider,
-          MenuAnchor(
-            menuChildren: [
-              for (final (id, label) in _sorts)
-                MenuItemButton(
-                  onPressed: () => setState(() {
-                    _sort = id;
-                    _seed++;
-                  }),
-                  trailingIcon: _sort == id ? const Icon(LucideIcons.check, size: 14) : null,
-                  child: Text(label, style: const TextStyle(fontSize: 13)),
-                ),
-            ],
-            builder: (context, c, _) => _TextButton(label: _sorts.firstWhere((s) => s.$1 == _sort).$2, onTap: editing ? null : () => c.isOpen ? c.close() : c.open()),
-          ),
+          _sortMenu(editing),
           divider,
           _ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: editing ? null : () => setState(() => _asc = !_asc)),
           const SizedBox(width: 10),
@@ -267,22 +327,7 @@ class _TrackTableState extends State<TrackTable> {
           const SizedBox(width: 10),
           _ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: editing ? null : () => setState(() => _grid = !_grid)),
           const SizedBox(width: 10),
-          MenuAnchor(
-            menuChildren: [
-              for (final (id, label) in _allColumns)
-                CheckboxMenuButton(
-                  value: _columns.contains(id),
-                  closeOnActivate: false,
-                  onChanged: (on) => setState(() {
-                    final cols = {..._columns};
-                    on == true ? cols.add(id) : cols.remove(id);
-                    _columnsByKind[widget.kind] = cols;
-                  }),
-                  child: Text(label, style: const TextStyle(fontSize: 13)),
-                ),
-            ],
-            builder: (context, c, _) => _ToolIcon(icon: LucideIcons.settings2, tooltip: 'Columns', onTap: () => c.isOpen ? c.close() : c.open()),
-          ),
+          _columnsMenu(),
         ]),
       ),
     );
@@ -438,7 +483,8 @@ class _FilterButton extends StatelessWidget {
 /// Column widths from the 1.2 table: # 24, then title / album / genre share the rest, duration
 /// 67, year 117, favorite 40, 16 px between columns.
 class _HeaderDelegate extends SliverPersistentHeaderDelegate {
-  _HeaderDelegate({required this.columns, required this.covers, required this.editing});
+  _HeaderDelegate({required this.columns, required this.covers, required this.editing, required this.hPad});
+  final double hPad;
   final Set<String> columns;
   final bool covers;
   final bool editing;
@@ -451,11 +497,14 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
     const style = TextStyle(fontSize: 13, color: SatsumaColors.foreground);
-    return Container(
-      decoration: const BoxDecoration(color: SatsumaColors.background, border: Border(bottom: BorderSide(color: Color(0xFF1E1E1E)))),
+    return ColoredBox(
+      color: SatsumaColors.background,
+      child: Container(
+      margin: EdgeInsets.symmetric(horizontal: hPad),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF1E1E1E)))),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(children: [
-        SizedBox(width: 24, child: Center(child: covers ? const Icon(RemixIcons.hashtag, size: 13) : const Icon(LucideIcons.music, size: 13))),
+        SizedBox(width: covers ? 24 : 51, child: Center(child: covers ? const Icon(RemixIcons.hashtag, size: 13) : const Icon(LucideIcons.music, size: 13))),
         const SizedBox(width: 16),
         if (editing) const SizedBox(width: 24),
         const Expanded(child: Text('TITLE', style: style)),
@@ -471,11 +520,12 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
         ),
         if (editing) const SizedBox(width: 40),
       ]),
+    ),
     );
   }
 
   @override
-  bool shouldRebuild(_HeaderDelegate old) => old.columns != columns || old.covers != covers || old.editing != editing;
+  bool shouldRebuild(_HeaderDelegate old) => old.columns != columns || old.covers != covers || old.editing != editing || old.hPad != hPad;
 }
 
 /// The cells after the title, in 1.2 order, for the visible [columns].
@@ -504,7 +554,9 @@ class TrackRow extends StatefulWidget {
     this.cover = true,
     this.editIndex,
     this.onRemove,
+    this.hPad = 0,
   });
+  final double hPad;
   final AppState app;
   final List<Song> songs;
   final int index;
@@ -545,11 +597,12 @@ class _TrackRowState extends State<TrackRow> {
         onLongPressStart: widget.editIndex != null ? null : (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
         child: Container(
           height: widget.cover ? 66 : 40,
+          margin: EdgeInsets.symmetric(horizontal: widget.hPad),
           color: _hover || playingThis ? SatsumaColors.hover : SatsumaColors.background,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(children: [
             SizedBox(
-              width: 24,
+              width: widget.cover ? 24 : 51,
               child: Center(
                 child: playingThis
                     ? const Icon(RemixIcons.play_fill, color: SatsumaColors.primary, size: 16)
