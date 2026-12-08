@@ -70,7 +70,7 @@ jobs:
         working-directory: flutter
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev libmpv-dev
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev libmpv-dev libwebkit2gtk-4.1-dev
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -103,5 +103,5 @@ jobs:
           body: |
             Built from ${{ github.ref_name }} at ${{ github.sha }}.
             Android: install the APK. Windows: unzip and run satsuma.exe.
-            Linux: extract the tarball and run ./satsuma (needs libmpv, e.g. `sudo apt install libmpv2`).
+            Linux: extract the tarball and run ./satsuma (needs libmpv and WebKitGTK, e.g. `sudo apt install libmpv2 libwebkit2gtk-4.1-0`).
           files: satsuma-*
