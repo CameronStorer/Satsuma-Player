@@ -11,13 +11,13 @@
 ## Why Satsuma Player
 
 I loved [Feishin](https://github.com/jeffvli/feishin), especially its song queuing and Auto DJ,
-but I listen through my playlists and wanted the same experience on my phone. Satsuma Player is a
-playlist-first music player for Navidrome, with one codebase for desktop and phone.
+but I wanted a mobile version of it too. Satsuma Player is a
+playlist-ephasized music player supporting Navidrome, with one codebase for desktop and phone in dart.
 
-Up to 1.2 (then called Finsuma) it was two apps: an Electron app built on Feishin and an Android
+Previously this project was titled Finsuma and was two apps: an Electron desktop app built on Feishin and an Android
 app built on [Tempus](https://github.com/eddyizm/tempus). Those live on the
 [`legacy`](https://github.com/CameronStorer/satsuma-player/tree/legacy)
-branch. From here on it is a single [Flutter](https://flutter.dev) app.
+branch. From here on it is a single [Flutter](https://flutter.dev) app for easier readability and future developments.
 
 <p align="center">
   <img src="docs/images/flutter-desktop.png" width="80%" alt="Satsuma Player on desktop" />
