@@ -9,8 +9,13 @@ import 'player.dart';
 /// Desktop extras from the 1.2 app: a tray icon with playback controls, and closing the window
 /// to the tray (setting). Media keys come from audio_service (SMTC on Windows, MPRIS on Linux).
 class DesktopIntegration {
-  DesktopIntegration(this.app);
+  DesktopIntegration(this.app) {
+    instance = this;
+  }
   final AppState app;
+
+  /// The running integration, for the app menu's Quit.
+  static DesktopIntegration? instance;
   TrayIcon? _tray;
   MenuItem? _playPause;
 

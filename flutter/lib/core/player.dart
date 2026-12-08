@@ -56,6 +56,20 @@ class PlayerEngine extends ChangeNotifier {
   bool autoDj = false;
   bool smoothTransitions = true;
   double volume = 100;
+  double rate = 1;
+  double _unmuted = 100;
+
+  void toggleMute() {
+    if (volume > 0) _unmuted = volume;
+    setVolume(volume > 0 ? 0 : _unmuted);
+  }
+
+  /// Playback speed (the 1.2 player settings popover).
+  Future<void> setRate(double r) async {
+    rate = r;
+    await mpv.setRate(r);
+    notifyListeners();
+  }
 
   /// Seconds of overlap between songs; 0 means gapless.
   int crossfade = 0;
@@ -169,6 +183,12 @@ class PlayerEngine extends ChangeNotifier {
 
   Future<void> toggle() => mpv.playOrPause();
   Future<void> pause() => mpv.pause();
+
+  /// The 1.2 stop button: pause and go back to the start of the song.
+  Future<void> stop() async {
+    await mpv.pause();
+    await seek(Duration.zero);
+  }
   Future<void> play() => mpv.play();
   Future<void> seek(Duration d) async {
     _stopCrossfade();
@@ -305,11 +325,13 @@ class PlayerEngine extends ChangeNotifier {
   String autoDjSource = 'similar'; // similar | library_random
   bool onlySimilar = false;
   bool allowRepeats = false;
+  int autoDjCount = 5; // items added each time
+  int autoDjTiming = 1; // songs left in the queue when Auto DJ adds more
 
-  /// Auto DJ: keeps the queue going when two songs or fewer are left.
+  /// Auto DJ: adds [autoDjCount] songs or albums when [autoDjTiming] songs or fewer are left.
   Future<void> _maybeAutoDj() async {
     final seed = current;
-    if (!autoDj || _fetchingDj || seed == null || queue.length - index - 1 >= 2) return;
+    if (!autoDj || _fetchingDj || seed == null || queue.length - index - 1 >= autoDjTiming) return;
     _fetchingDj = true;
     try {
       final picked = autoDjMode == 'albums' ? await _djAlbum(seed) : await _djSongs(seed);
@@ -324,7 +346,7 @@ class PlayerEngine extends ChangeNotifier {
   /// Songs: similar songs first, then the same genre, then random; or just random from the
   /// library. Only similar stops after the similar step when it found anything.
   Future<List<Song>> _djSongs(Song seed) async {
-    const want = 10;
+    final want = autoDjCount;
     final have = allowRepeats ? <String>{} : {for (final s in queue) s.id};
     final picked = <Song>[];
     void take(List<Song> pool) {
@@ -346,9 +368,20 @@ class PlayerEngine extends ChangeNotifier {
     return picked;
   }
 
-  /// Albums: the album of a similar song that isn't queued yet, or a random album.
+  /// Albums: albums of similar songs that aren't queued yet, or random albums.
   Future<List<Song>> _djAlbum(Song seed) async {
-    final queued = allowRepeats ? <String>{} : {for (final s in queue) s.albumId};
+    final songs = <Song>[];
+    final queued = allowRepeats ? <String?>{} : {for (final s in queue) s.albumId};
+    for (var i = 0; i < autoDjCount; i++) {
+      final id = await _djAlbumId(seed, queued);
+      if (id == null) break;
+      queued.add(id);
+      songs.addAll(await subsonic.albumSongs(id));
+    }
+    return songs;
+  }
+
+  Future<String?> _djAlbumId(Song seed, Set<String?> queued) async {
     String? albumId;
     if (autoDjSource == 'similar') {
       final similar = await subsonic.similar(seed.id, count: 40).catchError((_) => <Song>[]);
@@ -358,7 +391,7 @@ class PlayerEngine extends ChangeNotifier {
       final random = await subsonic.albums('random', size: 10);
       albumId = random.map((a) => a.id).firstWhere((id) => !queued.contains(id), orElse: () => random.first.id);
     }
-    return albumId == null ? const [] : subsonic.albumSongs(albumId);
+    return albumId;
   }
 
   void setAutoDj(bool on) {

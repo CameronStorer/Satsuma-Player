@@ -12,6 +12,7 @@ import 'hub.dart';
 import 'lyrics.dart';
 import 'offline.dart';
 import 'player.dart';
+import 'sleep_timer.dart';
 import 'subsonic.dart';
 import 'sync.dart';
 
@@ -33,6 +34,7 @@ class AppState extends ChangeNotifier {
   LyricsService? lyrics;
   OfflineStore? offline;
   DownloadJobs? downloads;
+  SleepTimer? sleepTimer;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -54,6 +56,8 @@ class AppState extends ChangeNotifier {
     'autoDjSource': ('autoDJ', 'songStrategy', 'similar'),
     'onlySimilar': ('autoDJ', 'onlySimilar', false),
     'allowRepeats': ('autoDJ', 'allowDuplicates', false),
+    'autoDjCount': ('autoDJ', 'itemCount', 5),
+    'autoDjTiming': ('autoDJ', 'timing', 1),
     'crossfade': ('playback', 'crossfade', 0),
     'replayGain': ('playback', 'replayGain', 'track'),
     'scrobble': ('playback', 'scrobble', true),
@@ -95,6 +99,8 @@ class AppState extends ChangeNotifier {
       ..autoDjSource = get('autoDjSource')
       ..onlySimilar = get('onlySimilar')
       ..allowRepeats = get('allowRepeats')
+      ..autoDjCount = get('autoDjCount')
+      ..autoDjTiming = get('autoDjTiming')
       ..crossfade = crossfade
       ..scrobbling = get('scrobble');
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
@@ -147,6 +153,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     sync?.stop();
+    sleepTimer?.dispose();
+    sleepTimer = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     for (final k in ['server', 'user', 'token', 'salt']) {
@@ -162,6 +170,7 @@ class AppState extends ChangeNotifier {
     offline = OfflineStore(_supportDir, client)..load();
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
+    sleepTimer = SleepTimer(engine!);
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);

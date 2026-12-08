@@ -14,7 +14,7 @@ import 'widgets.dart';
 // (screenshots in the project's flutter-parity folder).
 
 NavEntry albumEntry(AppState app, Album a) => NavEntry('albums', (_) => AlbumScreen(app: app, album: a));
-NavEntry playlistEntry(AppState app, Playlist p) => NavEntry('playlists', (_) => PlaylistScreen(app: app, playlist: p));
+NavEntry playlistEntry(AppState app, Playlist p) => NavEntry('playlists', (_) => PlaylistScreen(app: app, playlist: p), id: 'playlist:${p.id}');
 NavEntry artistEntry(AppState app, String id, String name) => NavEntry('albums', (_) => ArtistScreen(app: app, id: id, name: name));
 
 /// Loads once, shows a spinner, then builds.

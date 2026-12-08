@@ -106,8 +106,12 @@ class Subsonic {
   Future<List<Song>> similar(String id, {int count = 20}) async =>
       _songs((await call('getSimilarSongs', {'id': id, 'count': '$count'}))['similarSongs']?['song']);
 
-  Future<List<Song>> random({int size = 50, String? genre}) async =>
-      _songs((await call('getRandomSongs', {'size': '$size', 'genre': ?genre}))['randomSongs']?['song']);
+  Future<List<Song>> random({int size = 50, String? genre, int? fromYear, int? toYear}) async => _songs((await call('getRandomSongs', {
+        'size': '$size',
+        'genre': ?genre,
+        if (fromYear != null) 'fromYear': '$fromYear',
+        if (toYear != null) 'toYear': '$toYear',
+      }))['randomSongs']?['song']);
 
   Future<List<Playlist>> playlists() async {
     final r = await call('getPlaylists');

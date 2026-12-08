@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// One screen in the content area. [section] is the sidebar / bottom bar entry it belongs to.
 class NavEntry {
-  NavEntry(this.section, this.build, {this.kind});
+  NavEntry(this.section, this.build, {this.kind, this.id});
   final String section;
+
+  /// What this screen shows ('home', `playlist:ID`, ...), so the sidebar can light it up.
+  final String? id;
 
   /// Entries of the same kind replace each other instead of piling up (search as you type).
   final String? kind;
