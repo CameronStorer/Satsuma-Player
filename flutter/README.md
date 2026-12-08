@@ -1,7 +1,7 @@
 # Satsuma Player app
 
 One Dart/Flutter app for Android, Windows, Linux and macOS. It replaces the 1.2 Electron and
-Android apps (on the `archive/electron-android` branch).
+Android apps (on the `legacy` branch).
 
 - `lib/core/subsonic.dart`: Navidrome/Subsonic client (token auth; the password is never stored).
 - `lib/core/player.dart`: playback on libmpv via media_kit: gapless or crossfade, ReplayGain,

@@ -16,7 +16,7 @@ playlist-first music player for Navidrome, with one codebase for desktop and pho
 
 Up to 1.2 (then called Finsuma) it was two apps: an Electron app built on Feishin and an Android
 app built on [Tempus](https://github.com/eddyizm/tempus). Those live on the
-[`archive/electron-android`](https://github.com/CameronStorer/satsuma-player/tree/archive/electron-android)
+[`legacy`](https://github.com/CameronStorer/satsuma-player/tree/legacy)
 branch. From here on it is a single [Flutter](https://flutter.dev) app.
 
 <p align="center">

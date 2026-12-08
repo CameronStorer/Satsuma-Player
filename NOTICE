@@ -5,7 +5,7 @@ This program is free software, licensed under the GNU General Public License v3.
 (see LICENSE).
 
 Up to version 1.2 Satsuma Player was built from these GPL-3.0 projects; that code lives on
-the archive/electron-android branch, and the current app's design follows them:
+the legacy branch, and the current app's design follows them:
 
 - Feishin, https://github.com/jeffvli/feishin
   Copyright (C) jeffvli and Feishin contributors.

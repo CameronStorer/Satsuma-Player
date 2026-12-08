@@ -7,7 +7,7 @@
 
 One Flutter app for Android, Windows, Linux and macOS, plus the Satsuma server.
 The Electron (Feishin-based) and Android (Tempus-based) apps up to 1.2 live on the
-`archive/electron-android` branch.
+`legacy` branch.
 
 Layout:
 

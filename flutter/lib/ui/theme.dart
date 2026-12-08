@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Colors and type from the 1.2 desktop app's default dark theme
-/// (archive/electron-android branch, desktop/src/shared/themes/default.ts).
+/// (legacy branch, desktop/src/shared/themes/default.ts).
 class SatsumaColors {
   static const background = Color(0xFF0C0C0C);
   static const backgroundAlt = Color(0xFF080808); // sidebar

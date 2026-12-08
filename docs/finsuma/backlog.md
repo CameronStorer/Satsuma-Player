@@ -1,7 +1,7 @@
 # Satsuma Player backlog
 
 Small items noted while building the main plan. Newest first. The Desktop and Android sections
-were written for the 1.2 apps (now on the `archive/electron-android` branch); they still describe
+were written for the 1.2 apps (now on the `legacy` branch); they still describe
 what the Flutter app should do.
 
 ## Everywhere
