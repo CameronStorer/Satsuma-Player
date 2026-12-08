@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/satsuma-banner.png" alt="Satsuma Player: playlist-first music for Navidrome, on desktop and Android" />
+  <img src="docs/images/satsuma-banner.png" alt="Satsuma Player: playlist-first music for Navidrome" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/CameronStorer/satsuma-player/releases/latest"><b>Download</b></a> ·
+  <a href="https://github.com/CameronStorer/satsuma-player/releases"><b>Download</b></a> ·
   <a href="server/README.md">Satsuma server</a> ·
   <a href="docs/finsuma/backlog.md">Roadmap</a>
 </p>
@@ -12,55 +12,51 @@
 
 I loved [Feishin](https://github.com/jeffvli/feishin), especially its song queuing and Auto DJ,
 but I listen through my playlists and wanted the same experience on my phone. Satsuma Player is a
-playlist-first take on Feishin, plus an Android app built to match it, so desktop and phone work
-the same way.
+playlist-first music player for Navidrome, with one codebase for desktop and phone.
 
-Satsuma Player was called Finsuma up to version 1.2. It started as a fork of Feishin and has
-grown into its own app, so it is no longer tied to Feishin's fork network.
+Up to 1.2 (then called Finsuma) it was two apps: an Electron app built on Feishin and an Android
+app built on [Tempus](https://github.com/eddyizm/tempus). Those live on the
+[`legacy`](https://github.com/CameronStorer/satsuma-player/tree/legacy)
+branch. From here on it is a single [Flutter](https://flutter.dev) app.
 
 <p align="center">
-  <img src="mobile/fastlane/metadata/android/en-US/images/phoneScreenshots/1_home.png" width="24%" />
-  <img src="mobile/fastlane/metadata/android/en-US/images/phoneScreenshots/2_playlists.png" width="24%" />
-  <img src="mobile/fastlane/metadata/android/en-US/images/phoneScreenshots/5_player.png" width="24%" />
-  <img src="mobile/fastlane/metadata/android/en-US/images/phoneScreenshots/4_library.png" width="24%" />
+  <img src="docs/images/flutter-desktop.png" width="80%" alt="Satsuma Player on desktop" />
 </p>
 
 ## Features
 
-- **Playlists first:** playlists lead everywhere, with ratings, pins, favorites and generated covers.
-- **Auto DJ** on desktop and Android: keeps the queue going with similar songs, or whole albums.
-- **The same queue everywhere:** play next, shuffle and add-to-queue behave the same on both.
-- **Car and headphones (Android):** press play with the app closed, or start playing when Bluetooth connects.
-- **YouTube and SoundCloud downloads** into your library, with the optional Satsuma server.
-- Everything else from Feishin and Tempus: lyrics, scrobbling, smart playlists, Android Auto, offline downloads, themes.
+- **Playlists first:** ratings and pins for playlists, shown first everywhere.
+- **Auto DJ:** keeps the queue going with similar songs, then the same genre, then anything.
+- **Gapless or crossfade**, ReplayGain, and separate streaming quality for Wi-Fi and mobile data.
+- **Your devices:** the music follows you. Start playing on one device and the others pause and
+  hold your place.
+- **Made for you:** daily mixes and play history from the Satsuma server.
 
 ## Get it
 
-Grab Windows, Linux or Android builds from the
-[latest release](https://github.com/CameronStorer/satsuma-player/releases/latest), then sign in to your
-Navidrome (or other Subsonic) server.
+Test builds for Android and Windows are on the
+[Flutter preview](https://github.com/CameronStorer/satsuma-player/releases/tag/satsuma-flutter-preview)
+release. Sign in with your Navidrome (or other Subsonic) server.
 
 **Optional:** run the [Satsuma server](server/README.md) next to Navidrome (`docker compose up -d`)
-for downloads and synced playlist ratings and pins. Satsuma Player finds it at `<your server>/finsuma` or
-on port 3200 and signs in with your Navidrome login.
+for downloads, synced playlist ratings and pins, device sync and daily mixes. Satsuma Player finds
+it at `<your server>/finsuma`, or set its address in Settings.
 
 ## Build from source
 
 | Part | Folder | Command |
 | --- | --- | --- |
-| Desktop (Electron, built on Feishin) | `desktop/` | `pnpm install && pnpm run dev` |
-| Android (built on [Tempus](https://github.com/eddyizm/tempus)) | `mobile/` | `./gradlew assembleDegoogledDebug` |
+| App (Flutter) | `flutter/` | `flutter run` (add `-d windows`, `-d linux` or a phone) |
 | Server (Python) | `server/` | see [server/README.md](server/README.md) |
-
-Release builds and store notes: [docs/finsuma/releasing.md](docs/finsuma/releasing.md).
 
 ## Credits
 
-Built on [Feishin](https://github.com/jeffvli/feishin) by jeffvli and
+Satsuma Player's design follows [Feishin](https://github.com/jeffvli/feishin) by jeffvli and
 [Tempus](https://github.com/eddyizm/tempus) by eddyizm (originally
 [Tempo](https://github.com/CappielloAntonio/tempo)), with their contributors. See [NOTICE](NOTICE).
-Downloads use [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/).
+Playback uses [media_kit](https://github.com/media-kit/media-kit) (libmpv). Downloads use
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [FFmpeg](https://ffmpeg.org/).
 
 ## License
 
-[GPL-3.0](LICENSE), the same as Feishin and Tempus.
+[GPL-3.0](LICENSE).

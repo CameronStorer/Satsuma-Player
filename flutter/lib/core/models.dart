@@ -1,0 +1,238 @@
+// Library items as the Subsonic API returns them, kept to the fields the app uses.
+
+class Song {
+  Song({
+    required this.id,
+    required this.title,
+    this.artist = '',
+    this.artistId,
+    this.album = '',
+    this.albumId,
+    this.coverArt,
+    this.duration = 0,
+    this.genre,
+    this.starred = false,
+    this.rating = 0,
+    this.year,
+    this.track,
+    this.size = 0,
+    this.playCount = 0,
+  });
+
+  final int? year;
+  final int? track;
+
+  /// File size in bytes and how often you played it (Navidrome sends both).
+  final int size;
+  final int playCount;
+
+  final String id;
+  final String title;
+  bool starred;
+  int rating;
+  final String artist;
+  final String? artistId;
+  final String album;
+  final String? albumId;
+  final String? coverArt;
+
+  /// Seconds.
+  final int duration;
+  final String? genre;
+
+  factory Song.fromJson(Map<String, dynamic> j) => Song(
+        id: '${j['id']}',
+        title: (j['title'] ?? j['name'] ?? '') as String,
+        artist: (j['artist'] ?? '') as String,
+        artistId: j['artistId'] as String?,
+        album: (j['album'] ?? '') as String,
+        albumId: j['albumId'] as String?,
+        coverArt: j['coverArt'] as String?,
+        duration: (j['duration'] as num?)?.toInt() ?? 0,
+        genre: j['genre'] as String?,
+        starred: j['starred'] != null,
+        rating: (j['userRating'] as num?)?.toInt() ?? 0,
+        year: (j['year'] as num?)?.toInt(),
+        track: (j['track'] as num?)?.toInt(),
+        size: (j['size'] as num?)?.toInt() ?? 0,
+        playCount: (j['playCount'] as num?)?.toInt() ?? 0,
+      );
+
+  /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).
+  Map<String, dynamic> toHub() => {
+        'id': id,
+        'title': title,
+        'artist': artist,
+        if (artistId != null) 'artistId': artistId,
+        'album': album,
+        if (albumId != null) 'albumId': albumId,
+        if (coverArt != null) 'coverArt': coverArt,
+        'duration': duration,
+      };
+
+  /// Everything [Song.fromJson] reads back, for the offline index.
+  Map<String, dynamic> toJson() => {
+        ...toHub(),
+        if (genre != null) 'genre': genre,
+        if (year != null) 'year': year,
+        if (track != null) 'track': track,
+        if (starred) 'starred': true,
+        if (rating > 0) 'userRating': rating,
+      };
+}
+
+class Album {
+  Album({
+    required this.id,
+    required this.name,
+    this.artist = '',
+    this.coverArt,
+    this.year,
+    this.artistId,
+    this.genre,
+    this.songCount = 0,
+    this.duration = 0,
+    this.starred = false,
+    this.playCount = 0,
+    this.rating = 0,
+    this.compilation = false,
+    this.releaseType = 'Album',
+  });
+
+  /// The first OpenSubsonic release type ('Album', 'EP', 'Single', ...).
+  final String releaseType;
+
+  final int playCount;
+  int rating;
+  final bool compilation;
+  final String id;
+  final String name;
+  final String artist;
+  final String? coverArt;
+  final int? year;
+  final String? artistId;
+  final String? genre;
+  final int songCount;
+  final int duration;
+  bool starred;
+
+  factory Album.fromJson(Map<String, dynamic> j) => Album(
+        id: '${j['id']}',
+        name: (j['name'] ?? j['title'] ?? '') as String,
+        artist: (j['artist'] ?? '') as String,
+        coverArt: j['coverArt'] as String?,
+        year: (j['year'] as num?)?.toInt(),
+        artistId: j['artistId'] as String?,
+        genre: j['genre'] as String?,
+        songCount: (j['songCount'] as num?)?.toInt() ?? 0,
+        duration: (j['duration'] as num?)?.toInt() ?? 0,
+        starred: j['starred'] != null,
+        playCount: (j['playCount'] as num?)?.toInt() ?? 0,
+        rating: (j['userRating'] as num?)?.toInt() ?? 0,
+        compilation: j['isCompilation'] == true,
+        releaseType: (j['releaseTypes'] as List?)?.whereType<String>().firstOrNull ?? 'Album',
+      );
+}
+
+/// A daily mix from the hub: songs come as hub song objects.
+class Mix {
+  Mix({required this.id, required this.title, required this.description, required this.songs});
+
+  final String id;
+  final String title;
+  final String description;
+  final List<Song> songs;
+
+  factory Mix.fromJson(Map<String, dynamic> j) => Mix(
+        id: '${j['id']}',
+        title: (j['title'] ?? '') as String,
+        description: (j['description'] ?? '') as String,
+        songs: [for (final s in (j['songs'] as List? ?? const [])) Song.fromJson(s as Map<String, dynamic>)],
+      );
+}
+
+/// Another device's session, as the hub reports it.
+class HubDevice {
+  HubDevice({
+    required this.id,
+    required this.name,
+    required this.playing,
+    required this.online,
+    required this.position,
+    required this.updated,
+    required this.index,
+    required this.queue,
+    this.song,
+    this.started,
+  });
+
+  final String id;
+  final String name;
+  final bool playing;
+  final bool online;
+  final double position;
+  final double updated;
+  final int index;
+  final List<String> queue;
+  final Song? song;
+  final double? started;
+
+  factory HubDevice.fromJson(Map<String, dynamic> j) => HubDevice(
+        id: '${j['id']}',
+        name: (j['name'] ?? 'Another device') as String,
+        playing: j['playing'] == true,
+        online: j['online'] == true,
+        position: (j['position'] as num?)?.toDouble() ?? 0,
+        updated: (j['updated'] as num?)?.toDouble() ?? 0,
+        index: (j['index'] as num?)?.toInt() ?? 0,
+        queue: [for (final q in (j['queue'] as List? ?? const [])) '$q'],
+        song: j['song'] is Map ? Song.fromJson(j['song'] as Map<String, dynamic>) : null,
+        started: (j['started'] as num?)?.toDouble(),
+      );
+
+  /// Where this device is in its song at server time [now], in seconds.
+  double positionAt(double now) => position + (playing ? (now - updated).clamp(0, double.infinity) : 0);
+}
+
+class Artist {
+  Artist({required this.id, required this.name, this.coverArt, this.albumCount = 0});
+
+  final String id;
+  final String name;
+  final String? coverArt;
+  final int albumCount;
+
+  factory Artist.fromJson(Map<String, dynamic> j) => Artist(
+        id: '${j['id']}',
+        name: (j['name'] ?? '') as String,
+        coverArt: j['coverArt'] as String?,
+        albumCount: (j['albumCount'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class Playlist {
+  Playlist({required this.id, required this.name, this.coverArt, this.songCount = 0, this.duration = 0, this.owner = ''});
+
+  final String id;
+  final String name;
+  final String? coverArt;
+  final int songCount;
+  final int duration;
+  final String owner;
+
+  /// Satsuma-only, kept on the Satsuma server (Navidrome can't store them for playlists).
+  int rating = 0;
+  bool pinned = false;
+
+  /// A generated cover the app draws: {"angle", "colors": [3 x "#rrggbb"], "letters"}. Null: the server's cover.
+  Map<String, dynamic>? cover;
+
+  factory Playlist.fromJson(Map<String, dynamic> j) => Playlist(
+        id: '${j['id']}',
+        name: (j['name'] ?? '') as String,
+        coverArt: j['coverArt'] as String?,
+        songCount: (j['songCount'] as num?)?.toInt() ?? 0,
+        duration: (j['duration'] as num?)?.toInt() ?? 0,
+        owner: (j['owner'] ?? '') as String,
+      );
+}

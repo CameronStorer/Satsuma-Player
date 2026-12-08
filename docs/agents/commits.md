@@ -1,10 +1,6 @@
 # Commits
 
-Paths here are relative to `desktop/`, where the desktop app lives.
-
-Conventional Commits for history that can feed release notes and scoped changelogs. Enforced by commitlint (`commitlint.config.mjs`) and the Test workflow.
-
-Automatic Weblate translation commits (subject `Translated using Weblate`) are skipped via the config's `ignores` list, since they do not follow the conventional format.
+Conventional Commits for history that can feed release notes and scoped changelogs. Enforced by commitlint (`commitlint.config.mjs`) and the Commitlint workflow.
 
 ## Format
 
@@ -33,36 +29,29 @@ Prefer `feat` / `fix` / `perf` for user-facing notes; keep chore/build/ci out of
 
 ## Scopes
 
-Scope = product area a release-note reader cares about — not Electron process (`main` / `preload`) and not “settings” (scope the feature the setting belongs to).
-
-Scope is optional. When present, it must be one of (see `commitlint.config.mjs` — source of truth):
-
-### Product
+Scope = product area a release-note reader cares about. Scope is optional. When present, it must be
+one of (see `commitlint.config.mjs`, the source of truth):
 
 | Scope | Use for |
 |-------|---------|
-| `player` | Queue, engines, mpv/web, playerbar, now-playing playback (any process) |
-| `radio` | Radio stations / radio playback |
-| `lyrics` | Lyrics fetch, display, lyrics-specific options |
-| `library` | Albums, artists, songs, folders, genres, favorites, search, playlists |
-| `servers` | Server list, login, connection |
-| `remote` | Remote-control SPA and remote server |
-| `theme` | Themes, CSS variables, custom themes |
-| `ui` | Pages, styling, and shared UI with no single feature owner |
-| `visualizer` | Butterchurn / audio-motion visualizers |
-| `window` | Titlebar, minimize/restore, fullscreen chrome |
-| `sharing` | Shares |
-| `tag-editor` | Tag editing |
+| `player` | Playback engine, queue, crossfade, ReplayGain, player bar, now playing |
+| `library` | Albums, artists, songs, favorites, ratings, search, playlists |
+| `servers` | Navidrome login and connection |
+| `sync` | Device sync, continue on another device, shared settings |
+| `settings` | The settings screen and stored preferences |
+| `theme` | Colors, fonts, theming |
+| `ui` | Layout, navigation and shared widgets with no single feature owner |
+| `server` | The Satsuma server (`server/`) |
+| `flutter` | App-wide Flutter changes (project setup, platform folders) |
 
 ### Meta
 
 | Scope | Use for |
 |-------|---------|
-| `api` | Multi-backend controller / normalize / query keys with no single feature owner |
-| `i18n` | Locales / Weblate |
 | `ci` | GitHub Actions / workflows |
 | `deps` | Dependency bumps |
 | `release` | Versioning, changelogs, publish / packaging config |
+| `docs` | Documentation only |
 
 Add a new scope in `commitlint.config.mjs` first, then document it here.
 
@@ -75,9 +64,7 @@ Add a new scope in `commitlint.config.mjs` first, then document it here.
 ## Local check
 
 ```bash
-pnpm exec commitlint --last
-# or
-echo "feat(player): your subject" | pnpm exec commitlint
+echo "feat(player): your subject" | npx -p @commitlint/cli -p @commitlint/config-conventional commitlint
 ```
 
-CI runs commitlint over the PR or push range (see `.github/workflows/test.yml`).
+CI runs commitlint over each pull request (see `.github/workflows/commitlint.yml`).

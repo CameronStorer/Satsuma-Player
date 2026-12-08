@@ -1,0 +1,81 @@
+# Flutter preview (flutter/): builds the Android APK and the Windows app on every push that
+# touches flutter/, and puts them on the "satsuma-flutter-preview" pre-release.
+name: Flutter preview
+
+on:
+  push:
+    paths: [flutter/**, .github/workflows/flutter-preview.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flutter-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter build apk --release
+      - run: mv build/app/outputs/flutter-apk/app-release.apk ../satsuma-preview-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: satsuma-preview-android
+          path: satsuma-preview-android.apk
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.2
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --release
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath ../satsuma-preview-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: satsuma-preview-windows
+          path: satsuma-preview-windows.zip
+
+  publish:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: satsuma-flutter-preview
+          target_commitish: ${{ github.sha }}
+          name: Satsuma Player - Flutter preview
+          prerelease: true
+          body: |
+            Test build of the new Flutter app (flutter/), from ${{ github.ref_name }} at ${{ github.sha }}.
+            Android: install the APK (it installs next to the current app). Windows: unzip and run satsuma.exe.
+          files: |
+            satsuma-preview-android.apk
+            satsuma-preview-windows.zip

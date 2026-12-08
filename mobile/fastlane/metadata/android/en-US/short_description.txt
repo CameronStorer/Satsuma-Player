@@ -1,1 +1,0 @@
-Playlist-first music player for Navidrome and Subsonic, with Auto DJ
