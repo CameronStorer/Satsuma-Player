@@ -4,6 +4,7 @@ import 'package:remixicon/remixicon.dart';
 import '../core/app_state.dart';
 import 'downloads.dart';
 import 'browse_pages.dart';
+import 'command_palette.dart';
 import 'home.dart';
 import 'hotkeys.dart';
 import 'settings_page.dart';
@@ -29,6 +30,7 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   late final AppNav nav = AppNav(section(widget.app, 'home'));
   String? _panel; // 'queue' or 'lyrics' beside the content
+  bool _collapsed = false;
 
   void _toggle(String p) => setState(() => _panel = _panel == p ? null : p);
 
@@ -49,7 +51,7 @@ class _ShellState extends State<Shell> {
         );
         if (box.maxWidth < 900) return _MobileShell(app: widget.app, nav: nav, content: content);
         return CallbackShortcuts(
-          bindings: {for (final (_, _, keys, action) in appHotkeys(widget.app, nav, _toggle)) keys: action},
+          bindings: {for (final (_, _, keys, action) in appHotkeys(widget.app, nav, _toggle, palette: () => showCommandPalette(context, widget.app, nav))) keys: action},
           child: Focus(
             autofocus: true,
             child: Scaffold(
@@ -59,8 +61,8 @@ class _ShellState extends State<Shell> {
                     child: Row(
                       children: [
                         SizedBox(
-                          width: box.maxWidth >= 1100 ? 400 : 300,
-                          child: Sidebar(app: widget.app, nav: nav),
+                          width: _collapsed ? 64 : (box.maxWidth >= 1100 ? 400 : 300),
+                          child: Sidebar(app: widget.app, nav: nav, collapsed: _collapsed, onCollapse: () => setState(() => _collapsed = !_collapsed)),
                         ),
                         const VerticalDivider(width: 1, color: SatsumaColors.surface),
                         Expanded(child: content),

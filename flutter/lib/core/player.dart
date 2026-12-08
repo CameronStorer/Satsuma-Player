@@ -83,6 +83,9 @@ class PlayerEngine extends ChangeNotifier {
   /// Scrobble to Navidrome (and so Last.fm/ListenBrainz if set up there).
   bool scrobbling = true;
 
+  /// Private mode (1.2): plays stay out of your history and other devices don't see this one.
+  bool privateMode = false;
+
   /// Called on song, play/pause and queue changes, for device sync and the OS media controls.
   VoidCallback? onStateChange;
 
@@ -250,7 +253,7 @@ class PlayerEngine extends ChangeNotifier {
     if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total * scrobblePercent / 100 || pos.inSeconds >= scrobbleSeconds)) {
       _scrobbled = song.id;
       if (scrobbling) subsonic.scrobble(song.id, submission: true).then((_) {}, onError: (_) {});
-      hub.addPlay(song, deviceId);
+      if (!privateMode) hub.addPlay(song, deviceId);
     }
     _crossfadeTick(pos, total);
     notifyListeners();

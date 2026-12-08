@@ -50,6 +50,7 @@ class DeviceSync {
   }
 
   Future<void> report({bool force = false}) async {
+    if (engine.privateMode) return;
     final song = engine.current;
     // While paused the position only moves by seeking (or a restore landing), so it is part of the key.
     final key = '${song?.id}|${engine.playing}|${engine.queue.length}|${engine.playing ? '' : engine.position.inSeconds ~/ 2}';

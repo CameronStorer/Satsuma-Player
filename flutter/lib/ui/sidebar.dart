@@ -7,6 +7,7 @@ import 'package:remixicon/remixicon.dart';
 import '../core/app_state.dart';
 import '../core/desktop.dart';
 import '../core/models.dart';
+import 'command_palette.dart';
 import 'nav.dart';
 import 'screens.dart';
 import 'shell.dart' show section;
@@ -23,9 +24,13 @@ const sidebarExtraItems = [
 ];
 
 class Sidebar extends StatefulWidget {
-  const Sidebar({super.key, required this.app, required this.nav});
+  const Sidebar({super.key, required this.app, required this.nav, this.collapsed = false, this.onCollapse});
   final AppState app;
   final AppNav nav;
+
+  /// 1.2's collapsed sidebar: a narrow rail of icons.
+  final bool collapsed;
+  final VoidCallback? onCollapse;
 
   @override
   State<Sidebar> createState() => _SidebarState();
@@ -47,9 +52,38 @@ class _SidebarState extends State<Sidebar> {
   ];
 
 
+  Widget _rail(AppState app, AppNav nav) => ColoredBox(
+        color: SatsumaColors.backgroundAlt,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([nav, app]),
+          builder: (context, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(8, 15, 8, 0),
+            child: Column(children: [
+              AppMenu(app: app, nav: nav, collapsed: true, onCollapse: widget.onCollapse),
+              const SizedBox(height: 16),
+              for (final (id, label, icon, activeIcon) in [..._items, ...sidebarExtraItems.where((e) => app.get<String>('sidebarExtra').split(',').contains(e.$1))])
+                Tooltip(
+                  message: label,
+                  preferBelow: false,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(5),
+                    onTap: () => nav.root(section(app, id)),
+                    child: SizedBox(
+                      height: 44,
+                      width: double.infinity,
+                      child: Icon(nav.current.id == id ? activeIcon : icon, size: 20, color: nav.current.id == id ? SatsumaColors.primary : SatsumaColors.foreground),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final app = widget.app, nav = widget.nav;
+    if (widget.collapsed) return _rail(app, nav);
     return ColoredBox(
       color: SatsumaColors.backgroundAlt,
       child: ListenableBuilder(
@@ -62,7 +96,7 @@ class _SidebarState extends State<Sidebar> {
               child: Row(children: [
                 Expanded(child: _SearchField(onChanged: (q) => searchAsYouType(nav, app, 'search', q))),
                 const SizedBox(width: 8),
-                AppMenu(app: app, nav: nav),
+                AppMenu(app: app, nav: nav, onCollapse: widget.onCollapse),
                 const SizedBox(width: 9),
                 SidebarButton(icon: LucideIcons.chevronLeft, tooltip: 'Go back', onTap: nav.canBack ? nav.back : null),
                 const SizedBox(width: 8),
@@ -145,9 +179,11 @@ class SidebarButton extends StatelessWidget {
 
 /// The hamburger menu (1.2 app menu): settings and the rest of the app's pages, version, quit.
 class AppMenu extends StatelessWidget {
-  const AppMenu({super.key, required this.app, required this.nav});
+  const AppMenu({super.key, required this.app, required this.nav, this.collapsed = false, this.onCollapse});
   final AppState app;
   final AppNav nav;
+  final bool collapsed;
+  final VoidCallback? onCollapse;
 
   static const version = '1.3.0';
 
@@ -158,9 +194,16 @@ class AppMenu extends StatelessWidget {
     return MenuAnchor(
       alignmentOffset: const Offset(0, 4),
       menuChildren: [
+        item(LucideIcons.search, 'Command palette', () => showCommandPalette(context, app, nav)),
+        item(LucideIcons.arrowLeft, 'Go back', nav.back),
+        item(LucideIcons.arrowRight, 'Go forward', nav.forward),
+        if (onCollapse != null)
+          item(collapsed ? LucideIcons.panelLeftOpen : LucideIcons.panelLeftClose, collapsed ? 'Expand sidebar' : 'Collapse sidebar', onCollapse!),
+        const Divider(),
         item(LucideIcons.settings2, 'Settings', () => nav.open(section(app, 'settings'))),
         item(LucideIcons.download, 'Downloads', () => nav.open(section(app, 'downloads'))),
         item(LucideIcons.hardDriveDownload, 'Offline', () => nav.open(section(app, 'offline'))),
+        item(app.privateMode ? LucideIcons.eye : LucideIcons.eyeOff, app.privateMode ? 'Turn off private mode' : 'Turn on private mode', () => app.setPrivateMode(!app.privateMode)),
         const Divider(),
         item(LucideIcons.info, 'Version $version', () => showAboutDialog(context: context, applicationName: 'Satsuma Player', applicationVersion: version)),
         if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) item(LucideIcons.x, 'Quit', () => DesktopIntegration.instance == null ? exit(0) : DesktopIntegration.instance!.quit()),

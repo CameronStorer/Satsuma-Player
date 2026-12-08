@@ -7,7 +7,7 @@ import 'shell.dart' show section;
 import 'sidebar.dart' show searchFocus;
 
 /// The app hotkeys, as in 1.2's Settings > Hotkeys: (label, keys shown, activator, action).
-List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, AppNav nav, void Function(String panel) togglePanel) {
+List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, AppNav nav, void Function(String panel) togglePanel, {VoidCallback? palette}) {
   final e = app.engine!;
   void rate(int r) {
     final s = e.current;
@@ -26,7 +26,8 @@ List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, A
   }
 
   return [
-    ('Global search', 'Ctrl+K', const SingleActivator(LogicalKeyboardKey.keyK, control: true), searchFocus.requestFocus),
+    ('Command palette', 'Ctrl+K', const SingleActivator(LogicalKeyboardKey.keyK, control: true), palette ?? () {}),
+    ('In-page search', 'Ctrl+F', const SingleActivator(LogicalKeyboardKey.keyF, control: true), searchFocus.requestFocus),
     ('Browser back', 'Alt+Left', const SingleActivator(LogicalKeyboardKey.arrowLeft, alt: true), nav.back),
     ('Browser forward', 'Alt+Right', const SingleActivator(LogicalKeyboardKey.arrowRight, alt: true), nav.forward),
     ('Navigate to home', 'Ctrl+H', const SingleActivator(LogicalKeyboardKey.keyH, control: true), () => nav.root(section(app, 'home'))),

@@ -43,6 +43,15 @@ class AppState extends ChangeNotifier {
   final library = ValueNotifier(0);
   void libraryChanged() => library.value++;
 
+  bool get privateMode => engine?.privateMode ?? false;
+
+  /// Private mode for this session: no play history and no device status sent to the hub.
+  void setPrivateMode(bool on) {
+    engine?.privateMode = on;
+    onMessage?.call(on ? 'Private mode on: plays stay out of your history and other devices' : 'Private mode off');
+    notifyListeners();
+  }
+
   String get hubUrl => _prefs.getString('hubUrl') ?? '';
   String get hubToken => _prefs.getString('hubToken') ?? '';
   bool get liveSync => _prefs.getBool('liveSync') ?? true;
