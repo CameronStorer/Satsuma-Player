@@ -1,6 +1,8 @@
 # Flutter builds (flutter/): Android APK, Windows zip and Linux tarball.
 # A push that touches flutter/ updates the "satsuma-flutter-preview" pre-release.
-# Pushing a tag satsuma-vX.Y.Z publishes a real release under that tag.
+# Pushing a tag satsuma-vX.Y.Z, or publishing a GitHub release with one, builds the files for
+# that release (a release made on GitHub may or may not also send the tag push; the
+# concurrency group keeps a single run).
 name: Flutter preview
 
 on:
@@ -8,6 +10,8 @@ on:
     branches: ['**']
     tags: ['satsuma-v*']
     paths: [flutter/**, .github/workflows/flutter-preview.yml]
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
