@@ -126,6 +126,13 @@ class Subsonic {
   Future<void> addToPlaylist(String id, List<String> songIds) =>
       _multi('updatePlaylist', {'playlistId': id}, 'songIdToAdd', songIds);
 
+  Future<void> deletePlaylist(String id) => call('deletePlaylist', {'id': id});
+
+  Future<void> renamePlaylist(String id, String name) => call('updatePlaylist', {'playlistId': id, 'name': name});
+
+  /// Replaces a playlist's songs (createPlaylist with playlistId overwrites the list).
+  Future<void> setPlaylistSongs(String id, List<String> songIds) => _multi('createPlaylist', {'playlistId': id}, 'songId', songIds);
+
   /// Calls with a repeated parameter (several song ids).
   Future<void> _multi(String method, Map<String, String> params, String key, List<String> values) async {
     final base = url(method, params);

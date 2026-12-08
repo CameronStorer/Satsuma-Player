@@ -1,51 +1,447 @@
+import 'dart:math';
+
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The song table from the desktop app: #, title (cover, title, artist), length, album, genre,
-/// year, favorite. Narrow screens keep #, title, length and favorite.
-class TrackTable extends StatelessWidget {
-  const TrackTable({super.key, required this.app, required this.songs, this.header, this.footer, this.showAlbum = true, this.trackNumbers = false});
+/// Which columns a song table shows, remembered per kind of table for this session.
+final _columnsByKind = <String, Set<String>>{};
+const _defaultColumns = {'duration', 'album', 'genre', 'year', 'favorite'};
+const _allColumns = [
+  ('duration', 'Duration'),
+  ('artist', 'Artist'),
+  ('album', 'Album'),
+  ('genre', 'Genre'),
+  ('year', 'Year'),
+  ('rating', 'Rating'),
+  ('favorite', 'Favorite'),
+];
+
+const _sorts = [
+  ('id', 'ID'),
+  ('title', 'Title'),
+  ('artist', 'Artist'),
+  ('album', 'Album'),
+  ('duration', 'Duration'),
+  ('genre', 'Genre'),
+  ('year', 'Year'),
+  ('rating', 'Rating'),
+  ('favorited', 'Favorited'),
+  ('random', 'Random'),
+];
+
+/// The 1.2 song table: #, title (cover, title, artist), duration, album, genre, year, favorite,
+/// with a pinned header. With [toolbar] it gets the 1.2 list toolbar (sort, order, filter,
+/// refresh, more, edit, collapse header, table/grid, columns). Narrow screens keep #, title,
+/// duration and favorite.
+class TrackTable extends StatefulWidget {
+  const TrackTable({
+    super.key,
+    required this.app,
+    required this.songs,
+    this.header,
+    this.footer,
+    this.showAlbum = true,
+    this.trackNumbers = false,
+    this.toolbar = false,
+    this.kind = 'songs',
+    this.onRefresh,
+    this.onMore,
+    this.onSave,
+  });
   final AppState app;
   final List<Song> songs;
   final Widget? header;
   final Widget? footer;
   final bool showAlbum;
 
-  /// Album pages number by track and leave out covers, like the desktop album view.
+  /// Album pages number by track and leave out covers, like the 1.2 album view.
   final bool trackNumbers;
+  final bool toolbar;
+
+  /// Key for the remembered column choice ('playlist', 'tracks', ...).
+  final String kind;
+  final VoidCallback? onRefresh;
+  final void Function(BuildContext context, Offset at)? onMore;
+
+  /// Set when the songs can be reordered and removed (playlists): saves the new list.
+  final Future<void> Function(List<Song> songs)? onSave;
+
+  @override
+  State<TrackTable> createState() => _TrackTableState();
+}
+
+class _TrackTableState extends State<TrackTable> {
+  String _sort = 'id';
+  bool _asc = true;
+  String _query = '';
+  bool? _favorited;
+  bool? _rated;
+  bool _collapsed = false;
+  bool _grid = false;
+  List<Song>? _editing;
+  int _seed = 0;
+
+  Set<String> get _columns => _columnsByKind[widget.kind] ?? (widget.showAlbum && !widget.trackNumbers ? _defaultColumns : const {'duration', 'favorite'});
+
+  bool get _filtered => _query.isNotEmpty || _favorited != null || _rated != null;
+
+  List<Song> get _shown {
+    if (_editing != null) return _editing!;
+    final q = _query.toLowerCase();
+    var list = [
+      for (final s in widget.songs)
+        if ((q.isEmpty || '${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) &&
+            (_favorited == null || s.starred == _favorited) &&
+            (_rated == null || (s.rating > 0) == _rated))
+          s,
+    ];
+    int Function(Song, Song)? cmp = switch (_sort) {
+      'title' => (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+      'artist' => (a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()),
+      'album' => (a, b) => a.album.toLowerCase().compareTo(b.album.toLowerCase()),
+      'duration' => (a, b) => a.duration.compareTo(b.duration),
+      'genre' => (a, b) => (a.genre ?? '').compareTo(b.genre ?? ''),
+      'year' => (a, b) => (a.year ?? 0).compareTo(b.year ?? 0),
+      'rating' => (a, b) => a.rating.compareTo(b.rating),
+      'favorited' => (a, b) => (a.starred ? 1 : 0).compareTo(b.starred ? 1 : 0),
+      _ => null,
+    };
+    if (_sort == 'random') {
+      list.shuffle(Random(_seed));
+    } else if (cmp != null) {
+      list.sort(cmp);
+    }
+    if (!_asc) list = list.reversed.toList();
+    return list;
+  }
+
+  Future<void> _save() async {
+    final list = _editing!;
+    await widget.onSave!(list);
+    if (mounted) setState(() => _editing = null);
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 760;
-        return ListenableBuilder(
-          listenable: app.engine!,
+        final songs = _shown;
+        final columns = wide ? _columns : _columns.intersection({'duration', 'favorite'});
+        final covers = !widget.trackNumbers;
+        final table = ListenableBuilder(
+          listenable: widget.app.engine!,
           builder: (context, _) => CustomScrollView(slivers: [
-            if (header != null) SliverToBoxAdapter(child: header),
-            SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(wide: wide, showAlbum: showAlbum && !trackNumbers, covers: !trackNumbers)),
-            SliverList.builder(
-              itemCount: songs.length,
-              itemBuilder: (context, i) => TrackRow(app: app, songs: songs, index: i, wide: wide, showAlbum: showAlbum && !trackNumbers, cover: !trackNumbers),
-            ),
+            if (widget.header != null && !_collapsed) SliverToBoxAdapter(child: widget.header),
+            if (widget.toolbar) SliverToBoxAdapter(child: _toolbar(context)),
+            if (!_grid) SliverPersistentHeader(pinned: true, delegate: _HeaderDelegate(columns: columns, covers: covers, editing: _editing != null)),
+            if (_editing != null)
+              SliverReorderableList(
+                itemCount: songs.length,
+                onReorderItem: (from, to) => setState(() => _editing!.insert(to, _editing!.removeAt(from))),
+                itemBuilder: (context, i) => TrackRow(
+                  key: ObjectKey(songs[i]),
+                  app: widget.app,
+                  songs: songs,
+                  index: i,
+                  columns: columns,
+                  cover: covers,
+                  editIndex: i,
+                  onRemove: () => setState(() => _editing!.removeAt(i)),
+                ),
+              )
+            else if (_grid)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
+                sliver: SliverLayoutBuilder(builder: (context, c) {
+                  const gap = 12.0;
+                  final per = ((c.crossAxisExtent + gap) / (180 + gap)).floor().clamp(1, 12);
+                  final w = (c.crossAxisExtent - (per - 1) * gap) / per;
+                  return SliverGrid.builder(
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: per, crossAxisSpacing: gap, mainAxisSpacing: 24, childAspectRatio: w / (w + 52)),
+                    itemCount: songs.length,
+                    itemBuilder: (context, i) => MediaCard(
+                      width: w,
+                      image: Cover(widget.app, songs[i].coverArt, size: w, radius: 5),
+                      title: songs[i].title,
+                      subtitle: songs[i].artist,
+                      onTap: () => widget.app.engine!.setQueue(songs, i),
+                      onPlay: (how) => playSongs(widget.app, [songs[i]], how),
+                    ),
+                  );
+                }),
+              )
+            else
+              SliverList.builder(
+                itemCount: songs.length,
+                itemBuilder: (context, i) => TrackRow(app: widget.app, songs: songs, index: i, wide: wide, columns: columns, cover: covers),
+              ),
             if (songs.isEmpty)
               SliverToBoxAdapter(
-                child: Padding(padding: const EdgeInsets.all(32), child: Center(child: Text('No songs here yet', style: mutedText(context, size: 14)))),
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Center(child: Text(_filtered ? 'No songs match the filters' : 'No songs here yet', style: mutedText(context, size: 14))),
+                ),
               ),
-            if (footer != null) SliverToBoxAdapter(child: footer),
+            if (widget.footer != null) SliverToBoxAdapter(child: widget.footer),
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ]),
         );
+        if (!widget.toolbar || _collapsed) return table;
+        // 1.2's search at the top right of list pages: a button that opens into a field.
+        return Stack(children: [
+          table,
+          Positioned(top: 16, right: 0, child: _PageSearch(query: _query, onChanged: (q) => setState(() => _query = q))),
+        ]);
       });
+
+  /// The 1.2 list toolbar under the page header.
+  Widget _toolbar(BuildContext context) {
+    final editing = _editing != null;
+    const divider = SizedBox(height: 20, child: VerticalDivider(width: 17, color: Color(0xFF2A2A2A)));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(8, _collapsed ? 12 : 17, 8, 4),
+      child: SizedBox(
+        height: 34,
+        child: Row(children: [
+          _TextButton(label: 'Tracks', icon: LucideIcons.arrowLeftRight, onTap: null),
+          divider,
+          MenuAnchor(
+            menuChildren: [
+              for (final (id, label) in _sorts)
+                MenuItemButton(
+                  onPressed: () => setState(() {
+                    _sort = id;
+                    _seed++;
+                  }),
+                  trailingIcon: _sort == id ? const Icon(LucideIcons.check, size: 14) : null,
+                  child: Text(label, style: const TextStyle(fontSize: 13)),
+                ),
+            ],
+            builder: (context, c, _) => _TextButton(label: _sorts.firstWhere((s) => s.$1 == _sort).$2, onTap: editing ? null : () => c.isOpen ? c.close() : c.open()),
+          ),
+          divider,
+          _ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: editing ? null : () => setState(() => _asc = !_asc)),
+          const SizedBox(width: 10),
+          _FilterButton(
+            active: _filtered,
+            query: _query,
+            favorited: _favorited,
+            rated: _rated,
+            onChanged: (q, f, r) => setState(() {
+              _query = q;
+              _favorited = f;
+              _rated = r;
+            }),
+          ),
+          const SizedBox(width: 10),
+          _ToolIcon(icon: LucideIcons.rotateCw, tooltip: 'Refresh', onTap: editing || widget.onRefresh == null ? null : widget.onRefresh),
+          const SizedBox(width: 10),
+          if (widget.onMore != null)
+            Builder(
+              builder: (context) => _ToolIcon(
+                icon: LucideIcons.ellipsis,
+                tooltip: 'More',
+                onTap: () {
+                  final box = context.findRenderObject() as RenderBox;
+                  widget.onMore!(context, box.localToGlobal(Offset(0, box.size.height)));
+                },
+              ),
+            ),
+          const Spacer(),
+          if (editing) ...[
+            _TextButton(label: 'SAVE', color: SatsumaColors.primary, onTap: _save),
+            const SizedBox(width: 6),
+          ],
+          if (widget.onSave != null)
+            _TextButton(
+              label: editing ? 'CANCEL' : 'EDIT',
+              onTap: () => setState(() => _editing = editing ? null : [...widget.songs]),
+            ),
+          const SizedBox(width: 10),
+          _ToolIcon(icon: _collapsed ? LucideIcons.chevronDown : LucideIcons.chevronUp, size: 18, tooltip: _collapsed ? 'Show header' : 'Hide header', onTap: () => setState(() => _collapsed = !_collapsed)),
+          const SizedBox(width: 10),
+          _ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: editing ? null : () => setState(() => _grid = !_grid)),
+          const SizedBox(width: 10),
+          MenuAnchor(
+            menuChildren: [
+              for (final (id, label) in _allColumns)
+                CheckboxMenuButton(
+                  value: _columns.contains(id),
+                  closeOnActivate: false,
+                  onChanged: (on) => setState(() {
+                    final cols = {..._columns};
+                    on == true ? cols.add(id) : cols.remove(id);
+                    _columnsByKind[widget.kind] = cols;
+                  }),
+                  child: Text(label, style: const TextStyle(fontSize: 13)),
+                ),
+            ],
+            builder: (context, c, _) => _ToolIcon(icon: LucideIcons.settings2, tooltip: 'Columns', onTap: () => c.isOpen ? c.close() : c.open()),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
+class _PageSearch extends StatefulWidget {
+  const _PageSearch({required this.query, required this.onChanged});
+  final String query;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_PageSearch> createState() => _PageSearchState();
+}
+
+class _PageSearchState extends State<_PageSearch> {
+  late bool _open = widget.query.isNotEmpty;
+  late final _text = TextEditingController(text: widget.query);
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: _open ? 220 : 48,
+        height: 36,
+        child: _open
+            ? TextField(
+                controller: _text,
+                focusNode: _focus,
+                autofocus: true,
+                onChanged: widget.onChanged,
+                onTapOutside: (_) {
+                  if (_text.text.isEmpty) setState(() => _open = false);
+                },
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: 'Search',
+                  prefixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
+                  prefixIconConstraints: BoxConstraints(minWidth: 34, minHeight: 36),
+                  contentPadding: EdgeInsets.symmetric(vertical: 11),
+                  border: OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.all(Radius.circular(3))),
+                ),
+              )
+            : InkWell(
+                borderRadius: BorderRadius.circular(3),
+                onTap: () => setState(() => _open = true),
+                child: const Center(child: Icon(LucideIcons.search, size: 16)),
+              ),
+      );
+}
+
+class _TextButton extends StatelessWidget {
+  const _TextButton({required this.label, required this.onTap, this.icon, this.color});
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onTap;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[Icon(icon, size: 14), const SizedBox(width: 8)],
+            Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: color ?? SatsumaColors.foreground)),
+          ]),
+        ),
+      );
+}
+
+class _ToolIcon extends StatelessWidget {
+  const _ToolIcon({required this.icon, required this.tooltip, required this.onTap, this.size = 16, this.active = false});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+  final double size;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: tooltip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: 34,
+            child: Icon(icon, size: size, color: active ? SatsumaColors.primary : onTap == null ? SatsumaColors.muted : SatsumaColors.foreground),
+          ),
+        ),
+      );
+}
+
+/// The 1.2 filter button: search text, favorited and rated.
+class _FilterButton extends StatelessWidget {
+  const _FilterButton({required this.active, required this.query, required this.favorited, required this.rated, required this.onChanged});
+  final bool active;
+  final String query;
+  final bool? favorited, rated;
+  final void Function(String query, bool? favorited, bool? rated) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget choice(String label, bool? value, void Function(bool?) set) => Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 6),
+            SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: const [ButtonSegment(value: 0, label: Text('None')), ButtonSegment(value: 1, label: Text('Yes')), ButtonSegment(value: 2, label: Text('No'))],
+              selected: {value == null ? 0 : (value ? 1 : 2)},
+              onSelectionChanged: (v) => set(v.first == 0 ? null : v.first == 1),
+            ),
+          ]),
+        );
+    return MenuAnchor(
+      style: const MenuStyle(padding: WidgetStatePropertyAll(EdgeInsets.all(16))),
+      menuChildren: [
+        SizedBox(
+          width: 275,
+          child: StatefulBuilder(
+            builder: (context, set) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Expanded(child: Text('Filters', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w500))),
+                TextButton(onPressed: () => onChanged('', null, null), child: const Text('Reset')),
+              ]),
+              const SizedBox(height: 8),
+              TextFormField(
+                initialValue: query,
+                decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(LucideIcons.search, size: 14)),
+                onChanged: (q) => onChanged(q, favorited, rated),
+              ),
+              choice('Is favorited', favorited, (v) => onChanged(query, v, rated)),
+              choice('Is rated', rated, (v) => onChanged(query, favorited, v)),
+            ]),
+          ),
+        ),
+      ],
+      builder: (context, c, _) => _ToolIcon(icon: LucideIcons.listFilter, tooltip: 'Filters', active: active, onTap: () => c.isOpen ? c.close() : c.open()),
+    );
+  }
+}
+
+/// Column widths from the 1.2 table: # 24, then title / album / genre share the rest, duration
+/// 67, year 117, favorite 40, 16 px between columns.
 class _HeaderDelegate extends SliverPersistentHeaderDelegate {
-  _HeaderDelegate({required this.wide, required this.showAlbum, required this.covers});
-  final bool wide;
-  final bool showAlbum;
+  _HeaderDelegate({required this.columns, required this.covers, required this.editing});
+  final Set<String> columns;
   final bool covers;
+  final bool editing;
 
   @override
   double get minExtent => 40;
@@ -54,38 +450,71 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    const style = TextStyle(fontSize: 13, letterSpacing: 0.5, color: SatsumaColors.foreground);
+    const style = TextStyle(fontSize: 13, color: SatsumaColors.foreground);
     return Container(
-      decoration: const BoxDecoration(color: SatsumaColors.background, border: Border(bottom: BorderSide(color: SatsumaColors.divider))),
+      decoration: const BoxDecoration(color: SatsumaColors.background, border: Border(bottom: BorderSide(color: Color(0xFF1E1E1E)))),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(children: [
-        const SizedBox(width: 32, child: Center(child: Text('#', style: style))),
-        SizedBox(width: covers ? 16 : 32),
-        const Expanded(flex: 4, child: Text('TITLE', style: style)),
-        const SizedBox(width: 64, child: Center(child: Icon(Icons.schedule, size: 16))),
-        if (wide && showAlbum) ...[
-          const SizedBox(width: 24),
-          const Expanded(flex: 3, child: Text('ALBUM', style: style)),
-          const Expanded(flex: 3, child: Text('GENRE', style: style)),
-          const SizedBox(width: 64, child: Text('YEAR', style: style)),
-        ],
-        const SizedBox(width: 40, child: Center(child: Icon(Icons.favorite_border, size: 16))),
+        SizedBox(width: 24, child: Center(child: covers ? const Icon(RemixIcons.hashtag, size: 13) : const Icon(LucideIcons.music, size: 13))),
+        const SizedBox(width: 16),
+        if (editing) const SizedBox(width: 24),
+        const Expanded(child: Text('TITLE', style: style)),
+        ..._cells(
+          columns,
+          duration: const Center(child: Icon(LucideIcons.clock3, size: 13)),
+          artist: const Text('ARTIST', style: style),
+          album: const Text('ALBUM', style: style),
+          genre: const Text('GENRE', style: style),
+          year: const Text('YEAR', style: style),
+          rating: const Text('RATING', style: style),
+          favorite: const Center(child: Icon(LucideIcons.heart, size: 13)),
+        ),
+        if (editing) const SizedBox(width: 40),
       ]),
     );
   }
 
   @override
-  bool shouldRebuild(_HeaderDelegate old) => old.wide != wide || old.showAlbum != showAlbum;
+  bool shouldRebuild(_HeaderDelegate old) => old.columns != columns || old.covers != covers || old.editing != editing;
+}
+
+/// The cells after the title, in 1.2 order, for the visible [columns].
+List<Widget> _cells(Set<String> columns,
+    {required Widget duration, required Widget artist, required Widget album, required Widget genre, required Widget year, required Widget rating, required Widget favorite}) {
+  const gap = SizedBox(width: 16);
+  return [
+    if (columns.contains('duration')) ...[gap, SizedBox(width: 51, child: duration)],
+    if (columns.contains('artist')) ...[gap, Expanded(child: artist)],
+    if (columns.contains('album')) ...[gap, Expanded(child: album)],
+    if (columns.contains('genre')) ...[gap, Expanded(child: genre)],
+    if (columns.contains('year')) ...[gap, SizedBox(width: 101, child: year)],
+    if (columns.contains('rating')) ...[gap, SizedBox(width: 80, child: rating)],
+    if (columns.contains('favorite')) SizedBox(width: 40, child: favorite),
+  ];
 }
 
 class TrackRow extends StatefulWidget {
-  const TrackRow({super.key, required this.app, required this.songs, required this.index, this.wide = true, this.showAlbum = true, this.cover = true});
+  const TrackRow({
+    super.key,
+    required this.app,
+    required this.songs,
+    required this.index,
+    this.wide = true,
+    this.columns = _defaultColumns,
+    this.cover = true,
+    this.editIndex,
+    this.onRemove,
+  });
   final AppState app;
   final List<Song> songs;
   final int index;
   final bool wide;
-  final bool showAlbum;
+  final Set<String> columns;
   final bool cover;
+
+  /// In edit mode: the row's index for the drag handle, and removing it.
+  final int? editIndex;
+  final VoidCallback? onRemove;
 
   @override
   State<TrackRow> createState() => _TrackRowState();
@@ -102,59 +531,81 @@ class _TrackRowState extends State<TrackRow> {
     final playingThis = widget.app.engine!.current?.id == s.id;
     final titleColor = playingThis ? SatsumaColors.primary : SatsumaColors.foreground;
     final desktop = widget.wide;
+    final muted = mutedText(context, size: 14);
+    final number = widget.cover ? widget.index + 1 : (s.track ?? widget.index + 1);
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        // Desktop plays on double click like the current app; phones on a tap.
-        onDoubleTap: desktop ? _play : null,
-        onTap: desktop ? null : _play,
+        // Desktop plays on double click like 1.2; phones on a tap.
+        onDoubleTap: desktop && widget.editIndex == null ? _play : null,
+        onTap: desktop || widget.editIndex != null ? null : _play,
         onSecondaryTapDown: (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
-        onLongPressStart: (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
+        onLongPressStart: widget.editIndex != null ? null : (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
         child: Container(
           height: widget.cover ? 66 : 40,
-          color: _hover || playingThis ? SatsumaColors.hover : null,
+          color: _hover || playingThis ? SatsumaColors.hover : SatsumaColors.background,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: Row(children: [
             SizedBox(
-              width: 32,
+              width: 24,
               child: Center(
                 child: playingThis
-                    ? const Icon(Icons.play_arrow, color: SatsumaColors.primary, size: 18)
-                    : Text('${widget.index + 1}', style: mutedText(context, size: 14)),
+                    ? const Icon(RemixIcons.play_fill, color: SatsumaColors.primary, size: 16)
+                    : _hover && widget.editIndex == null
+                        ? InkWell(onTap: _play, child: const Icon(RemixIcons.play_fill, size: 16))
+                        : Text('$number', style: muted),
               ),
             ),
-            SizedBox(width: widget.cover ? 8 : 32),
-            if (widget.cover) ...[Cover(widget.app, s.coverArt, size: 58), const SizedBox(width: 8)],
+            const SizedBox(width: 16),
+            if (widget.editIndex != null)
+              ReorderableDragStartListener(
+                index: widget.editIndex!,
+                child: const MouseRegion(cursor: SystemMouseCursors.grab, child: SizedBox(width: 24, child: Icon(LucideIcons.gripVertical, size: 16, color: SatsumaColors.muted))),
+              ),
             Expanded(
-              flex: 4,
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14.5, color: titleColor)),
-                if (widget.cover) Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedText(context)),
+              child: Row(children: [
+                if (widget.cover) ...[Cover(widget.app, s.coverArt, size: 58, radius: 5), const SizedBox(width: 8)],
+                Expanded(
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: titleColor, height: 1.3)),
+                    if (widget.cover) Padding(padding: const EdgeInsets.only(top: 3), child: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted)),
+                  ]),
+                ),
               ]),
             ),
-            SizedBox(width: 64, child: Center(child: Text(fmtTime(Duration(seconds: s.duration)), style: mutedText(context, size: 14)))),
-            if (widget.wide && widget.showAlbum) ...[
-              const SizedBox(width: 24),
-              Expanded(flex: 3, child: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedText(context, size: 14))),
-              Expanded(flex: 3, child: Text(s.genre ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedText(context, size: 14))),
-              SizedBox(width: 64, child: Text(s.year == null ? '' : '${s.year}', style: mutedText(context, size: 14))),
-            ],
-            SizedBox(
-              width: 40,
-              child: (s.starred || _hover || !desktop)
-                  ? IconButton(
-                      iconSize: 16,
-                      padding: EdgeInsets.zero,
-                      icon: Icon(s.starred ? Icons.favorite : Icons.favorite_border, color: s.starred ? SatsumaColors.primary : null),
-                      onPressed: () async {
+            ..._cells(
+              widget.columns,
+              duration: Center(child: Text(fmtTime(Duration(seconds: s.duration)), style: muted)),
+              artist: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+              album: Text(s.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+              genre: Text(s.genre ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: muted),
+              year: Text(s.year == null ? '' : '${s.year}', style: muted),
+              rating: Stars(
+                rating: s.rating,
+                size: 13,
+                onRate: (r) {
+                  setState(() => s.rating = r);
+                  widget.app.subsonic!.rate(s.id, r);
+                },
+              ),
+              favorite: (s.starred || _hover || !desktop)
+                  ? InkWell(
+                      borderRadius: BorderRadius.circular(4),
+                      onTap: () async {
                         setState(() => s.starred = !s.starred);
                         await widget.app.subsonic!.star(s.id, s.starred);
                       },
+                      child: SizedBox(
+                        height: 32,
+                        child: Icon(s.starred ? RemixIcons.heart_fill : LucideIcons.heart, size: 14, color: s.starred ? SatsumaColors.primary : SatsumaColors.foreground),
+                      ),
                     )
-                  : null,
+                  : const SizedBox(),
             ),
+            if (widget.onRemove != null)
+              SizedBox(width: 40, child: IconButton(iconSize: 16, tooltip: 'Remove', icon: const Icon(LucideIcons.x), onPressed: widget.onRemove)),
           ]),
         ),
       ),

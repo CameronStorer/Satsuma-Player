@@ -66,14 +66,20 @@ class DetailHeader extends StatelessWidget {
   final List<Widget> meta;
   final List<Widget> trailing;
 
+  /// 1.2's calculateTitleSize: clamp(1.75rem, 3vw, 2.75rem), smaller for long titles.
+  static double titleSize(BuildContext context, String title) {
+    final n = title.length;
+    final vw = n > 90 ? 1.3 : n > 80 ? 1.4 : n > 70 ? 1.5 : n > 60 ? 1.75 : n > 50 ? 1.875 : n > 40 ? 2 : n > 30 ? 2.25 : n > 20 ? 2.5 : 3;
+    return (MediaQuery.sizeOf(context).width * vw / 100).clamp(28.0, 44.0);
+  }
+
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF2A2214), SatsumaColors.background], begin: Alignment.topCenter, end: Alignment.bottomCenter)),
-        padding: const EdgeInsets.fromLTRB(32, 32, 32, 24),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
         child: LayoutBuilder(builder: (context, box) {
           final small = box.maxWidth < 560;
-          final size = small ? 140.0 : 224.0;
-          final radius = round ? size / 2 : 6.0;
+          final size = small ? 140.0 : 200.0;
+          final radius = round ? size / 2 : 5.0;
           final art = playlist != null
               ? PlaylistCover(app, playlist!, size: size, radius: radius)
               : image != null
@@ -83,11 +89,11 @@ class DetailHeader extends StatelessWidget {
                     )
                   : Cover(app, cover, size: size, radius: radius);
           final info = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: small ? 30 : 44, fontWeight: FontWeight.w800, height: 1.15)),
+            Text(label.toUpperCase(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            ...meta,
-            const SizedBox(height: 16),
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: small ? 28 : titleSize(context, title), fontWeight: FontWeight.w800, height: 1.2)),
+            if (meta.isNotEmpty) ...[const SizedBox(height: 4), ...meta],
+            const SizedBox(height: 8),
             Row(children: [PlayPills(app: app, songs: songs), const Spacer(), ...trailing]),
           ]);
           return small
@@ -143,53 +149,49 @@ class AlbumScreen extends StatelessWidget {
       );
 }
 
-class PlaylistScreen extends StatelessWidget {
+class PlaylistScreen extends StatefulWidget {
   const PlaylistScreen({super.key, required this.app, required this.playlist});
   final AppState app;
   final Playlist playlist;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(
-        valueListenable: app.library, // cover and rating edits
-        builder: (context, _, _) => _build(context),
-      );
+  State<PlaylistScreen> createState() => _PlaylistScreenState();
+}
 
-  Widget _build(BuildContext context) => Loader<List<Song>>(
-        load: () => app.subsonic!.playlistSongs(playlist.id),
-        builder: (context, songs, _) => TrackTable(
-          app: app,
-          songs: songs,
-          header: DetailHeader(
+class _PlaylistScreenState extends State<PlaylistScreen> {
+  late Future<List<Song>> _songs = _load();
+
+  Future<List<Song>> _load() => widget.app.subsonic!.playlistSongs(widget.playlist.id);
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app, playlist = widget.playlist;
+    return ValueListenableBuilder(
+      valueListenable: app.library, // cover and rating edits
+      builder: (context, _, _) => FutureBuilder(
+        future: _songs,
+        builder: (context, snap) {
+          if (snap.hasError) return Center(child: Text("Couldn't load this playlist", style: mutedText(context, size: 14)));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final songs = snap.data!;
+          return TrackTable(
             app: app,
-            cover: playlist.coverArt,
-            playlist: playlist,
-            label: 'PLAYLIST',
-            title: playlist.name,
             songs: songs,
-            meta: [Text('${count(songs.length, 'track')} • ${fmtLength(songs.fold(0, (t, s) => t + s.duration))}', style: const TextStyle(fontSize: 14))],
-            trailing: [
-              OfflineButton(app: app, songs: songs),
-              IconButton(
-                tooltip: 'Edit cover',
-                icon: const Icon(Icons.palette_outlined),
-                onPressed: () => editPlaylistCover(context, app, playlist),
-              ),
-              const SizedBox(width: 8),
-              StatefulBuilder(
-                builder: (context, set) => Stars(
-                  rating: playlist.rating,
-                  size: 18,
-                  onRate: (r) {
-                    set(() => playlist.rating = r);
-                    app.hub!.setPlaylistPref(playlist);
-                    app.libraryChanged();
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+            toolbar: true,
+            kind: 'playlist',
+            onRefresh: () => setState(() => _songs = _load()),
+            onMore: (context, at) => showPlaylistMenu(context, app, playlist, at, songs: songs, onDeleted: () => NavScope.of(context).back()),
+            onSave: (list) async {
+              await app.subsonic!.setPlaylistSongs(playlist.id, [for (final s in list) s.id]);
+              app.libraryChanged();
+              setState(() => _songs = _load());
+            },
+            header: DetailHeader(app: app, cover: playlist.coverArt, playlist: playlist, label: 'Playlist', title: playlist.name, songs: songs),
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// All playlists as a table: #, title, length, tracks; with your ratings and pins.

@@ -209,11 +209,11 @@ class PillButton extends StatelessWidget {
         message: tooltip ?? '',
         child: Material(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           child: InkWell(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(16),
             onTap: onPressed,
-            child: SizedBox(width: 66, height: 36, child: Icon(icon, color: Colors.black, size: 22)),
+            child: SizedBox(width: 66, height: 36, child: Icon(icon, color: Colors.black, size: 16)),
           ),
         ),
       );
@@ -230,13 +230,13 @@ class PlayPills extends StatelessWidget {
     final engine = app.engine!;
     final none = songs.isEmpty;
     return Wrap(spacing: 12, runSpacing: 8, children: [
-      PillButton(icon: Icons.play_arrow, tooltip: 'Play', onPressed: none ? null : () => engine.setQueue(songs, 0)),
-      PillButton(icon: Icons.redo, tooltip: 'Play next', onPressed: none ? null : () async {
+      PillButton(icon: RemixIcons.play_fill, tooltip: 'Play', onPressed: none ? null : () => engine.setQueue(songs, 0)),
+      PillButton(icon: LucideIcons.cornerUpRight, tooltip: 'Add next', onPressed: none ? null : () async {
         for (final s in songs.reversed) {
           await engine.playNext(s);
         }
       }),
-      PillButton(icon: Icons.last_page, tooltip: 'Add to queue', onPressed: none ? null : () => engine.append(songs)),
+      PillButton(icon: LucideIcons.chevronLast, tooltip: 'Add last', onPressed: none ? null : () => engine.append(songs)),
     ]);
   }
 }
@@ -497,6 +497,89 @@ String initialsFor(String name) => name
     .toUpperCase();
 
 /// Pick a generated cover for a playlist, or go back to the server's cover.
+/// The playlist menu (1.2 "more" button and right click): play, pin, rate, cover, offline,
+/// rename, delete.
+Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Offset at, {List<Song>? songs, VoidCallback? onDeleted}) async {
+  Future<List<Song>> load() async => songs ?? await app.subsonic!.playlistSongs(p.id);
+  final o = app.offline;
+  final list = songs ?? const <Song>[];
+  final saved = o != null && list.isNotEmpty && list.every((s) => o.has(s.id));
+  PopupMenuItem<String> item(String v, IconData icon, String label) =>
+      PopupMenuItem(value: v, height: 36, child: Row(children: [Icon(icon, size: 16), const SizedBox(width: 12), Text(label, style: const TextStyle(fontSize: 14))]));
+  final choice = await showMenu<String>(
+    context: context,
+    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+    items: [
+      item('now', RemixIcons.play_fill, 'Play'),
+      item('next', LucideIcons.cornerUpRight, 'Add next'),
+      item('last', LucideIcons.chevronLast, 'Add last'),
+      const PopupMenuDivider(),
+      item('pin', LucideIcons.pin, p.pinned ? 'Unpin' : 'Pin to top'),
+      item('rate', LucideIcons.star, 'Rate'),
+      item('cover', LucideIcons.palette, 'Edit cover'),
+      if (o != null) item('offline', saved ? LucideIcons.circleCheck : LucideIcons.download, saved ? 'Remove download' : 'Download for offline'),
+      const PopupMenuDivider(),
+      item('rename', LucideIcons.pencil, 'Rename'),
+      item('delete', LucideIcons.trash2, 'Delete'),
+    ],
+  );
+  if (choice == null || !context.mounted) return;
+  switch (choice) {
+    case 'now' || 'next' || 'last':
+      await playSongs(app, await load(), choice);
+    case 'pin':
+      p.pinned = !p.pinned;
+      await app.hub!.setPlaylistPref(p);
+      app.libraryChanged();
+    case 'rate':
+      final r = await showDialog<int>(
+        context: context,
+        builder: (c) => AlertDialog(title: Text('Rate ${p.name}'), content: Stars(rating: p.rating, size: 28, onRate: (r) => Navigator.pop(c, r))),
+      );
+      if (r != null) {
+        p.rating = r;
+        await app.hub!.setPlaylistPref(p);
+        app.libraryChanged();
+      }
+    case 'cover':
+      await editPlaylistCover(context, app, p);
+    case 'offline':
+      if (saved) {
+        o.remove(list.map((s) => s.id));
+      } else {
+        o?.download(await load());
+      }
+    case 'rename':
+      final name = TextEditingController(text: p.name);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Rename playlist'),
+          content: TextField(controller: name, autofocus: true, onSubmitted: (_) => Navigator.pop(c, true)),
+          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Save'))],
+        ),
+      );
+      if (ok == true && name.text.trim().isNotEmpty) {
+        await app.subsonic!.renamePlaylist(p.id, name.text.trim());
+        app.libraryChanged();
+      }
+    case 'delete':
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Delete playlist'),
+          content: Text('Delete "${p.name}"? This cannot be undone.'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete'))],
+        ),
+      );
+      if (ok == true) {
+        await app.subsonic!.deletePlaylist(p.id);
+        app.libraryChanged();
+        onDeleted?.call();
+      }
+  }
+}
+
 Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) async {
   var spec = p.cover ?? randomGradient(initialsFor(p.name));
   final letters = TextEditingController(text: '${spec['letters'] ?? ''}');
