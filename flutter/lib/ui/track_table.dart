@@ -689,7 +689,8 @@ class _TrackRowState extends State<TrackRow> {
         behavior: HitTestBehavior.opaque,
         // Desktop selects on click and plays on double click like 1.2; phones play on a tap.
         onTap: editing ? null : (desktop ? _click : _play),
-        onSecondaryTapDown: (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
+        onSecondaryTapDown: (d) => showSongMenu(context, widget.app, s, d.globalPosition,
+            onChanged: () => setState(() {}), selection: songSelection.songsFor(widget.songs, widget.index)),
         onLongPressStart: editing || desktop ? null : (d) => showSongMenu(context, widget.app, s, d.globalPosition, onChanged: () => setState(() {})),
         child: Container(
           height: widget.cover ? 66 : 40,

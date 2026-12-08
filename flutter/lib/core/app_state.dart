@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
+import 'navidrome.dart';
 import 'offline.dart';
 import 'player.dart';
 import 'sleep_timer.dart';
@@ -30,6 +31,7 @@ class AppState extends ChangeNotifier {
   final SharedPreferences _prefs;
   Subsonic? subsonic;
   Hub? hub;
+  NavidromeApi? navidrome;
   PlayerEngine? engine;
   LyricsService? lyrics;
   OfflineStore? offline;
@@ -182,8 +184,17 @@ class AppState extends ChangeNotifier {
     final token = _prefs.getString('token');
     final salt = _prefs.getString('salt');
     if (server != null && user != null && token != null && salt != null) {
-      _start(Subsonic(server: server, user: user, token: token, salt: salt));
+      _start(Subsonic(server: server, user: user, token: token, salt: salt), _prefs.getString('ndToken'));
     }
+  }
+
+  /// A fresh Navidrome session from the password (its own API needs one; Subsonic doesn't).
+  Future<bool> navidromeSignIn(String password) async {
+    final jwt = await NavidromeApi.signIn(subsonic!.server, subsonic!.user, password);
+    if (jwt == null) return false;
+    navidrome!.jwt = jwt;
+    await _prefs.setString('ndToken', jwt);
+    return true;
   }
 
   Future<void> login(String server, String user, String password) async {
@@ -192,7 +203,9 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('user', client.user);
     await _prefs.setString('token', client.token);
     await _prefs.setString('salt', client.salt);
-    _start(client);
+    final jwt = await NavidromeApi.signIn(client.server, client.user, password);
+    if (jwt != null) await _prefs.setString('ndToken', jwt);
+    _start(client, jwt);
     notifyListeners();
   }
 
@@ -202,14 +215,16 @@ class AppState extends ChangeNotifier {
     sleepTimer = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
-    for (final k in ['server', 'user', 'token', 'salt']) {
+    navidrome = null;
+    for (final k in ['server', 'user', 'token', 'salt', 'ndToken']) {
       await _prefs.remove(k);
     }
     notifyListeners();
   }
 
-  void _start(Subsonic client) {
+  void _start(Subsonic client, [String? jwt]) {
     subsonic = client;
+    navidrome = NavidromeApi(client.server, jwt, (t) => t == null ? _prefs.remove('ndToken') : _prefs.setString('ndToken', t))..touch();
     hub = Hub(client, base: hubUrl, token: hubToken);
     lyrics = LyricsService(client);
     offline = OfflineStore(_supportDir, client)

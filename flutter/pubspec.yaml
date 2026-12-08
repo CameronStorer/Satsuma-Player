@@ -51,6 +51,7 @@ dependencies:
   remixicon: ^4.9.3
   webview_all: ^1.5.5
   url_launcher: ^6.3.3
+  file_picker: ^13.6.0
 
 dev_dependencies:
   flutter_test:

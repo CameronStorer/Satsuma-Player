@@ -120,6 +120,17 @@ class Hub {
   Future<void> setPlaylistPref(Playlist p) =>
       _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
 
+  /// Deletes song files from the music folder (Navidrome admins only; needs their Navidrome
+  /// session). Returns the ids that were deleted. Throws with the server's reason.
+  Future<List<String>> deleteSongs(List<String> ids, String jwt) async {
+    final res = await _http
+        .post(Uri.parse('$base/library/delete'), headers: {..._headers, 'X-ND-Authorization': jwt}, body: jsonEncode({'ids': ids}))
+        .timeout(const Duration(seconds: 60));
+    final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
+    if (res.statusCode != 200) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
+    return [for (final id in j['deleted'] as List) '$id'];
+  }
+
   Future<Map<String, dynamic>?> settings() async => (await _req('GET', '/settings'))?['settings'] as Map<String, dynamic>?;
 
   Future<void> putSettings(Map<String, dynamic> changes) => _req('PUT', '/settings', changes);

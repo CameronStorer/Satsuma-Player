@@ -11,6 +11,7 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import 'nav.dart';
 import 'screens.dart';
+import 'smart_playlist.dart';
 import 'theme.dart';
 
 String fmtTime(Duration d) => '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -302,7 +303,9 @@ class PlayPills extends StatelessWidget {
 }
 
 /// Right-click / long-press menu for a song.
-Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at, {VoidCallback? onChanged}) async {
+/// [selection]: the selected rows the click was on (for Add to playlist and Delete).
+Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at, {VoidCallback? onChanged, List<Song>? selection}) async {
+  final picked = selection != null && selection.length > 1 && selection.contains(s) ? selection : [s];
   final engine = app.engine!;
   final nav = NavScope.of(context);
   final h = isDesktop || MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
@@ -323,6 +326,12 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       if (s.artistId != null) PopupMenuItem(value: 'artist', height: h, child: const Text('Go to artist')),
       PopupMenuItem(value: 'share', height: h, child: const Text('Share')),
       PopupMenuItem(value: 'info', height: h, child: const Text('Get info')),
+      if (app.navidrome?.isAdmin != false)
+        PopupMenuItem(
+          value: 'delete',
+          height: h,
+          child: Text(picked.length == 1 ? 'Delete from server' : 'Delete ${picked.length} songs from server', style: const TextStyle(color: Color(0xFFEF5350))),
+        ),
       PopupMenuItem(
         value: 'rate',
         enabled: false,
@@ -353,7 +362,9 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       onChanged?.call();
       await app.subsonic!.star(s.id, s.starred);
     case 'playlist':
-      await addToPlaylistDialog(context, app, [s]);
+      await addToPlaylistDialog(context, app, picked);
+    case 'delete':
+      await deleteSongsFromServer(context, app, picked);
     case 'offline':
       final o = app.offline!;
       o.has(s.id) ? await o.remove([s.id]) : o.download([s]);
@@ -698,6 +709,8 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       item('pin', LucideIcons.pin, p.pinned ? 'Unpin' : 'Pin to top'),
       item('rate', LucideIcons.star, 'Rate'),
       item('cover', LucideIcons.palette, 'Edit cover'),
+      item('image', LucideIcons.imageUp, 'Upload cover image'),
+      if (p.smart) item('rules', LucideIcons.listFilter, 'Edit rules'),
       if (o != null) item('offline', saved ? LucideIcons.circleCheck : LucideIcons.download, saved ? 'Remove download' : 'Download for offline'),
       const PopupMenuDivider(),
       item('rename', LucideIcons.pencil, 'Rename'),
@@ -724,6 +737,10 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
       }
     case 'cover':
       await editPlaylistCover(context, app, p);
+    case 'image':
+      await uploadPlaylistImage(context, app, p);
+    case 'rules':
+      await smartPlaylistDialog(context, app, edit: p);
     case 'offline':
       if (saved) {
         o.remove(list.map((s) => s.id));
@@ -789,6 +806,8 @@ Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) a
           ),
         ]),
         actions: [
+          TextButton(onPressed: () => Navigator.pop(c, 'upload'), child: const Text('Upload image...')),
+          TextButton(onPressed: () => Navigator.pop(c, 'unupload'), child: const Text('Remove uploaded image')),
           if (p.cover != null) TextButton(onPressed: () => Navigator.pop(c, 'reset'), child: const Text('Use album covers')),
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(c, 'save'), child: const Text('Save')),
@@ -796,7 +815,9 @@ Future<void> editPlaylistCover(BuildContext context, AppState app, Playlist p) a
       ),
     ),
   );
-  if (result == null) return;
+  if (result == null || !context.mounted) return;
+  if (result == 'upload') return uploadPlaylistImage(context, app, p);
+  if (result == 'unupload') return removePlaylistImage(context, app, p);
   p.cover = result == 'save' ? {...spec, 'letters': letters.text.replaceAll(' ', '').toUpperCase()} : null;
   await app.hub!.setPlaylistPref(p);
   app.libraryChanged();

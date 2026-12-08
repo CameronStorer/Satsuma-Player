@@ -13,6 +13,7 @@ import 'artist_page.dart';
 import 'library_pages.dart' show cachedLoad;
 import 'nav.dart';
 import 'shell.dart' show section;
+import 'smart_playlist.dart';
 import 'theme.dart';
 import 'track_table.dart';
 import 'widgets.dart';
@@ -519,10 +520,17 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 Future<List<Playlist>> loadPlaylists(AppState app, {bool refresh = false}) => cachedLoad(app, 'playlists', () => _fetchPlaylists(app), refresh: refresh);
 
 Future<List<Playlist>> _fetchPlaylists(AppState app) async {
-  final results = await Future.wait([app.subsonic!.playlists(), app.hub!.playlistPrefs()]);
+  final nd = app.navidrome;
+  final results = await Future.wait([
+    app.subsonic!.playlists(),
+    app.hub!.playlistPrefs(),
+    if (nd != null && nd.signedIn) nd.smartPlaylists().catchError((_) => <String, Map<String, dynamic>>{}),
+  ]);
   final list = results[0] as List<Playlist>;
   final prefs = results[1] as Map<String, dynamic>;
+  final smart = results.length > 2 ? results[2] as Map<String, Map<String, dynamic>> : const {};
   for (final p in list) {
+    p.smart = smart.containsKey(p.id);
     final pref = prefs[p.id];
     if (pref is Map) {
       p.rating = (pref['rating'] as num?)?.toInt() ?? 0;
@@ -537,24 +545,43 @@ Future<List<Playlist>> _fetchPlaylists(AppState app) async {
   });
 }
 
+/// 1.2's Create playlist: a name, and a switch that goes on to the smart playlist rules.
 Future<void> createPlaylistDialog(BuildContext context, AppState app) async {
   final name = TextEditingController();
+  var smart = false;
   final ok = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: const Text('Create playlist'),
-      content: TextField(
-        controller: name,
-        autofocus: true,
-        decoration: const InputDecoration(labelText: 'Name'),
-        onSubmitted: (_) => Navigator.pop(c, true),
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: const Text('Create playlist'),
+        content: SizedBox(
+          width: 380,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: name,
+              autofocus: true,
+              decoration: const InputDecoration(labelText: 'Name'),
+              onSubmitted: (_) => Navigator.pop(c, true),
+            ),
+            const SizedBox(height: 12),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: const Text('Is smart playlist?'),
+              subtitle: const Text('Songs come from rules, like rating or artist, and update by themselves'),
+              value: smart,
+              onChanged: (v) => set(() => smart = v),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(smart ? 'Next' : 'Create')),
+        ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Create')),
-      ],
     ),
   );
+  if (ok == true && smart && context.mounted) return smartPlaylistDialog(context, app, name: name.text.trim());
   if (ok == true && name.text.trim().isNotEmpty) {
     await app.subsonic!.createPlaylist(name.text.trim(), const []);
     app.libraryChanged();
