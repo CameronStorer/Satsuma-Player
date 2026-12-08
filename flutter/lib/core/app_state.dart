@@ -32,6 +32,9 @@ class AppState extends ChangeNotifier {
   }
 
   final SharedPreferences _prefs;
+
+  /// For UI state that isn't a setting (grid columns per page).
+  SharedPreferences get prefs => _prefs;
   Subsonic? subsonic;
   Hub? hub;
   NavidromeApi? navidrome;
@@ -104,6 +107,10 @@ class AppState extends ChangeNotifier {
     'zoom': 100, // desktop zoom, percent (1.2: 50-300)
     'sidebarWidth': 400, // dragged sidebar widths (1.2: 260-400 and 250-960)
     'queueWidth': 600,
+    'phoneSpan': 3, // phone grid columns (pinch changes them per page)
+    'phonePlaylistGrid': true,
+    'phoneTracksGrid': false,
+    'phoneLibraryGenres': false, // the Library tab shows genres instead of albums
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).

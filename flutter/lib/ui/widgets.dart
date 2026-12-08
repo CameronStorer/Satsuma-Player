@@ -454,6 +454,9 @@ Future<void> showSongInfo(BuildContext context, AppState app, Song s) async {
 /// window width; phones and tablets pick by width.
 final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
+/// The 1.2 Android layout: phones, and the Linux test rig with SATSUMA_PHONE=1.
+final phoneUi = Platform.isAndroid || Platform.isIOS || Platform.environment['SATSUMA_PHONE'] == '1';
+
 /// A clickable area with the hand cursor, for taps that are not buttons (covers, links).
 class Clickable extends StatelessWidget {
   const Clickable({super.key, required this.onTap, required this.child, this.onSecondaryTapDown});

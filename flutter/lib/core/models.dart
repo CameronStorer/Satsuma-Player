@@ -17,7 +17,11 @@ class Song {
     this.track,
     this.size = 0,
     this.playCount = 0,
+    this.created = '',
   });
+
+  /// When it was added to the library (ISO time, sorts as text).
+  final String created;
 
   final int? year;
   final int? track;
@@ -56,6 +60,7 @@ class Song {
         track: (j['track'] as num?)?.toInt(),
         size: (j['size'] as num?)?.toInt() ?? 0,
         playCount: (j['playCount'] as num?)?.toInt() ?? 0,
+        created: (j['created'] ?? '') as String,
       );
 
   /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).

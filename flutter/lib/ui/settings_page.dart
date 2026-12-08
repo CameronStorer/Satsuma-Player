@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +8,7 @@ import 'nav.dart';
 import 'sidebar.dart' show sidebarExtraItems;
 import 'theme.dart';
 import 'track_table.dart' show PageSearch, ToolTextButton;
+import 'widgets.dart' show phoneUi;
 
 /// The 1.2 Settings page: title, search and Reset to default; General / Playback / Hotkeys /
 /// Advanced tabs; sections of rows with a title, a description and a control on the right.
@@ -28,7 +27,7 @@ typedef _Row = ({String title, String description, Widget control});
 /// the shared sections first, then its own; desktop-only layout settings never reach the phone.
 typedef _Section = (String title, String scope, List<_Row> rows);
 
-final _desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+final _desktop = !phoneUi;
 
 class _SettingsPageState extends State<SettingsPage> {
   int _tab = 0;
@@ -299,10 +298,37 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ];
 
+  /// Every section this device shows, shared ones first.
+  List<_Section> _mine() {
+    final mine = _desktop ? 'desktop' : 'mobile';
+    return [..._general(), ..._playback(), if (_desktop) ..._hotkeys(), ..._advanced()].where((s) => s.$2 == 'all' || s.$2 == mine).toList()
+      ..sort((a, b) => (a.$2 == 'all' ? 0 : 1).compareTo(b.$2 == 'all' ? 0 : 1));
+  }
+
+  /// The 1.2 Android settings: a list of categories, each opening its own page.
+  Widget _phone(BuildContext context) => ListView(children: [
+        for (final (title, _, _) in _mine()) ...[
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            leading: const SizedBox(width: 40, child: Icon(Icons.chevron_right)),
+            title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhoneCategory(title: title, rows: () => _mine().firstWhere((s) => s.$1 == title).$3, app: app))),
+          ),
+          const Divider(height: 1),
+        ],
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          leading: const SizedBox(width: 40, child: Icon(Icons.restart_alt)),
+          title: const Text('Reset to default', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+          onTap: _confirmReset,
+        ),
+      ]);
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
         builder: (context, _) {
+          if (!_desktop) return _phone(context);
           final q = _query.toLowerCase();
           final tabs = [('General', _general), ('Playback', _playback), if (_desktop) ('Hotkeys', _hotkeys), ('Advanced', _advanced)];
           final tab = _tab.clamp(0, tabs.length - 1);
@@ -408,4 +434,39 @@ class _SettingsPageState extends State<SettingsPage> {
     );
     if (ok == true) await app.resetSettings();
   }
+}
+
+/// One 1.2 Android settings category: title and summary on the left, the control on the right.
+class _PhoneCategory extends StatelessWidget {
+  const _PhoneCategory({required this.title, required this.rows, required this.app});
+  final String title;
+  final List<_Row> Function() rows;
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(title)),
+        body: ListenableBuilder(
+          listenable: app,
+          builder: (context, _) => ListView(children: [
+            for (final r in rows())
+              Padding(
+                padding: const EdgeInsets.fromLTRB(72, 14, 16, 14),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(r.title, style: const TextStyle(fontSize: 16)),
+                      if (r.description.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(r.description, style: const TextStyle(fontSize: 14, color: Color(0xFF9B9B9B))),
+                      ],
+                    ]),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(child: r.control),
+                ]),
+              ),
+          ]),
+        ),
+      );
 }

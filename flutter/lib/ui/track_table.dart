@@ -51,6 +51,7 @@ List<Song> sortSongs(List<Song> songs, String sort, [int seed = 0]) {
     'rating' => (a, b) => a.rating.compareTo(b.rating),
     'favorited' => (a, b) => (a.starred ? 1 : 0).compareTo(b.starred ? 1 : 0),
     'plays' => (a, b) => a.playCount.compareTo(b.playCount),
+    'added' => (a, b) => a.created.compareTo(b.created),
     _ => null,
   };
   if (sort == 'random') {

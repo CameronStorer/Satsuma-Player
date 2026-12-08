@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import 'downloads.dart';
@@ -12,6 +11,7 @@ import 'hotkeys.dart';
 import 'settings_page.dart';
 import 'library_pages.dart';
 import 'nav.dart';
+import 'phone/phone_shell.dart';
 import 'player_ui.dart';
 import 'screens.dart';
 import 'player_bar.dart';
@@ -68,8 +68,9 @@ class _ShellState extends State<Shell> {
           listenable: nav,
           builder: (context, _) => KeyedSubtree(key: GlobalObjectKey(nav.current), child: nav.current.build(context)),
         );
-        // Windows, Linux and macOS keep the sidebar at any width (narrow windows get the rail).
-        if (!isDesktop && box.maxWidth < 900) return _MobileShell(app: widget.app, nav: nav, content: content);
+        // Windows, Linux and macOS keep the sidebar at any width (narrow windows get the rail); phones
+        // get the 1.2 Android layout.
+        if (phoneUi && box.maxWidth < 900) return PhoneShell(app: widget.app, nav: nav, content: content);
         final collapsed = _collapsed || box.maxWidth < 800;
         final sidebarW = collapsed ? 80.0 : _sidebarW;
         // Keeps at least 360 px for the page.
@@ -145,6 +146,7 @@ class _ShellState extends State<Shell> {
 
 /// The top-level sections, shared by the sidebar and the phone's bottom bar.
 NavEntry section(AppState app, String id) {
+  if (phoneUi && const {'home', 'playlists', 'tracks', 'library', 'albums'}.contains(id)) return PhoneShell.tab(app, id == 'albums' ? 'library' : id);
   final e = _section(app, id);
   return NavEntry(e.section, e.build, id: e.section);
 }
@@ -335,81 +337,7 @@ class _QueuePanelState extends State<QueuePanel> {
   }
 }
 
-/// Phone layout from the Android app: content above a mini player and the bottom bar
-/// (Home, Playlists, Tracks, Library).
-class _MobileShell extends StatelessWidget {
-  const _MobileShell({required this.app, required this.nav, required this.content});
-  final AppState app;
-  final AppNav nav;
-  final Widget content;
 
-  static const _tabs = [
-    ('home', 'Home', Icons.home_outlined),
-    ('playlists', 'Playlists', Icons.queue_music),
-    ('tracks', 'Tracks', Icons.music_note_outlined),
-    ('library', 'Library', Icons.library_music_outlined),
-  ];
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: nav,
-    builder: (context, _) {
-      var selected = _tabs.indexWhere((t) => t.$1 == nav.current.section);
-      if (selected < 0) selected = ['favorites', 'albums', 'settings', 'youtube', 'soundcloud', 'downloads', 'offline'].contains(nav.current.section) ? 3 : 0;
-      return PopScope(
-        canPop: !nav.canBack,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) nav.back();
-        },
-        child: Scaffold(
-          floatingActionButton: ContinueCard(app: app),
-          appBar: nav.canBack ? AppBar(leading: BackButton(onPressed: nav.back)) : null,
-          body: SafeArea(bottom: false, child: content),
-          bottomNavigationBar: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              MiniPlayer(app: app),
-              NavigationBar(
-                selectedIndex: selected,
-                onDestinationSelected: (i) => nav.root(i == 3 ? NavEntry('library', (_) => _LibraryMenu(app: app)) : section(app, _tabs[i].$1)),
-                destinations: [for (final t in _tabs) NavigationDestination(icon: Icon(t.$3), label: t.$2)],
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-}
-
-class _LibraryMenu extends StatelessWidget {
-  const _LibraryMenu({required this.app});
-  final AppState app;
-
-  @override
-  Widget build(BuildContext context) {
-    final nav = NavScope.of(context);
-    return ListView(
-      children: [
-        const PageTitle('Library'),
-        ListTile(leading: const Icon(RemixIcons.youtube_line), title: const Text('YouTube'), onTap: () => nav.open(section(app, 'youtube'))),
-        ListTile(leading: const Icon(RemixIcons.soundcloud_line), title: const Text('SoundCloud'), onTap: () => nav.open(section(app, 'soundcloud'))),
-        ListTile(leading: const Icon(Icons.favorite_border), title: const Text('Favorites'), onTap: () => nav.open(section(app, 'favorites'))),
-        ListTile(leading: const Icon(Icons.album_outlined), title: const Text('Albums'), onTap: () => nav.open(section(app, 'albums'))),
-        ListTile(
-          leading: const Icon(Icons.search),
-          title: TextField(
-            decoration: const InputDecoration(hintText: 'Search'),
-            onChanged: (q) => searchAsYouType(nav, app, 'library', q),
-          ),
-        ),
-        ListTile(leading: const Icon(Icons.offline_pin_outlined), title: const Text('Offline'), onTap: () => nav.open(section(app, 'offline'))),
-        ListTile(leading: const Icon(Icons.download_outlined), title: const Text('Downloads'), onTap: () => nav.open(section(app, 'downloads'))),
-        ListTile(leading: const Icon(Icons.settings_outlined), title: const Text('Settings'), onTap: () => nav.open(section(app, 'settings'))),
-      ],
-    );
-  }
-}
 
 /// The continue card sits bottom right, just above the 90 px player bar (1.2: right 1.5rem, bottom 7rem).
 class _ContinueCardLocation extends FloatingActionButtonLocation {

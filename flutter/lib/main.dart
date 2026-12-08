@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,7 +12,8 @@ import 'core/media_controls.dart';
 import 'ui/pages.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
-import 'ui/widgets.dart' show isDesktop;
+import 'ui/phone/phone_theme.dart';
+import 'ui/widgets.dart' show isDesktop, phoneUi;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -71,16 +73,19 @@ class _SatsumaAppState extends State<SatsumaApp> {
   }
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Satsuma Player',
-        scaffoldMessengerKey: _messenger,
-        theme: satsumaTheme(),
-        debugShowCheckedModeBanner: false,
-        builder: (context, child) => isDesktop ? _Zoom(app: widget.app, child: child!) : child!,
-        home: ListenableBuilder(
-          listenable: widget.app,
-          builder: (context, _) => widget.app.subsonic == null ? LoginPage(app: widget.app) : Shell(app: widget.app),
-        ),
+  // Phones take the wallpaper colors (Material You), like the 1.2 Android app.
+  Widget build(BuildContext context) => DynamicColorBuilder(
+        builder: (_, dark) => MaterialApp(
+            title: 'Satsuma Player',
+            scaffoldMessengerKey: _messenger,
+            theme: phoneUi ? phoneTheme(dark) : satsumaTheme(),
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => isDesktop ? _Zoom(app: widget.app, child: child!) : child!,
+            home: ListenableBuilder(
+              listenable: widget.app,
+              builder: (context, _) => widget.app.subsonic == null ? LoginPage(app: widget.app) : Shell(app: widget.app),
+            ),
+          ),
       );
 }
 
