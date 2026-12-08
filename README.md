@@ -23,6 +23,13 @@ branch. From here on it is a single [Flutter](https://flutter.dev) app for easie
   <img src="docs/images/flutter-desktop.png" width="80%" alt="Satsuma Player on desktop" />
 </p>
 
+<p align="center">
+  <img src="docs/images/legacy/1_home.png" width="24%" />
+  <img src="docs/images/legacy/2_playlists.png" width="24%" />
+  <img src="docs/images/legacy/5_player.png" width="24%" />
+  <img src="docs/images/legacy/4_library.png" width="24%" />
+</p>
+
 ## Features
 
 - **Playlists first:** ratings and pins for playlists, shown first everywhere.
