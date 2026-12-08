@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
@@ -74,20 +76,125 @@ class AlbumCard extends StatelessWidget {
   final double width;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) => MediaCard(
         width: width,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(4),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Cover(app, album.coverArt, size: width),
-            const SizedBox(height: 8),
-            Text(album.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500)),
-            Text(album.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: mutedText(context)),
-            if (album.year != null) Text('${album.year}', style: mutedText(context)),
-          ]),
+        image: Cover(app, album.coverArt, size: width, radius: 5),
+        title: album.name,
+        subtitle: album.artist,
+        onTap: onTap,
+        onPlay: (how) async => playSongs(app, await app.subsonic!.albumSongs(album.id), how),
+      );
+}
+
+/// How a play button adds songs: 'now', 'next' or 'last' (1.2's Play, Add next, Add last).
+Future<void> playSongs(AppState app, List<Song> songs, String how) async {
+  if (songs.isEmpty) return;
+  final engine = app.engine!;
+  switch (how) {
+    case 'now':
+      await engine.setQueue(songs, 0);
+    case 'next':
+      for (final s in songs.reversed) {
+        await engine.playNext(s);
+      }
+    default:
+      await engine.append(songs);
+  }
+}
+
+/// The 1.2 grid card: square image (radius 5), title and muted subtitle; on hover the image
+/// darkens and shows the Add next / Play / Add last buttons.
+class MediaCard extends StatefulWidget {
+  const MediaCard({super.key, required this.width, required this.image, required this.title, this.subtitle, this.onTap, this.onPlay, this.label});
+  final double width;
+  final Widget image;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final void Function(String how)? onPlay;
+
+  /// Text drawn over the bottom of the image (mix names).
+  final String? label;
+
+  @override
+  State<MediaCard> createState() => _MediaCardState();
+}
+
+class _MediaCardState extends State<MediaCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: widget.width,
+        child: MouseRegion(
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          cursor: widget.onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: SizedBox.square(
+                  dimension: widget.width,
+                  child: Stack(fit: StackFit.expand, children: [
+                    widget.image,
+                    if (widget.label != null)
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(8),
+                          decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xBF000000)])),
+                          child: Text(widget.label!, maxLines: 2, style: const TextStyle(fontSize: 17.6, fontWeight: FontWeight.w700, color: Colors.white, height: 1.1)),
+                        ),
+                      ),
+                    AnimatedOpacity(
+                      opacity: _hover ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: IgnorePointer(ignoring: !_hover, child: ColoredBox(color: const Color(0x66000000), child: widget.onPlay == null ? null : Center(child: PlayButtons(onPlay: widget.onPlay!)))),
+                    ),
+                  ]),
+                ),
+              ),
+              if (widget.title.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, height: 1.3)),
+              ],
+              if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(widget.subtitle!, maxLines: widget.label != null ? 2 : 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: widget.label != null ? 11 : 14, color: SatsumaColors.muted, height: 1.3)),
+                ),
+            ]),
+          ),
         ),
       );
+}
+
+/// 1.2's PlayButtonGroup: white circles for Add next (32), Play (48) and Add last (32).
+class PlayButtons extends StatelessWidget {
+  const PlayButtons({super.key, required this.onPlay});
+  final void Function(String how) onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget b(String how, IconData icon, double size, String tip) => Tooltip(
+          message: tip,
+          child: Material(
+            color: Colors.white,
+            shape: const CircleBorder(),
+            child: InkWell(customBorder: const CircleBorder(), onTap: () => onPlay(how), child: SizedBox.square(dimension: size, child: Icon(icon, size: 16, color: SatsumaColors.background))),
+          ),
+        );
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      b('next', LucideIcons.cornerUpRight, 32, 'Add next'),
+      const SizedBox(width: 8),
+      b('now', RemixIcons.play_fill, 48, 'Play'),
+      const SizedBox(width: 8),
+      b('last', LucideIcons.chevronLast, 32, 'Add last'),
+    ]);
+  }
 }
 
 /// White pill buttons under a page title (play, play next, add to queue), as on desktop.
@@ -210,58 +317,61 @@ Future<void> addToPlaylistDialog(BuildContext context, AppState app, List<Song> 
 }
 
 /// A horizontal row with a title and arrows, like the desktop home carousels.
+/// The 1.2 grid carousel: a 24 px title (with refresh), arrows on the right, and one row of
+/// cards as wide as fits (about 195 px), paged by the arrows.
 class CarouselRow extends StatefulWidget {
-  const CarouselRow({super.key, required this.title, required this.children, this.height = 262, this.onRefresh});
+  const CarouselRow({super.key, required this.title, required this.count, required this.item, this.onRefresh, this.minWidth = 180});
   final String title;
-  final List<Widget> children;
-  final double height;
+  final int count;
+  final Widget Function(BuildContext context, int i, double width) item;
   final VoidCallback? onRefresh;
+  final double minWidth;
 
   @override
   State<CarouselRow> createState() => _CarouselRowState();
 }
 
 class _CarouselRowState extends State<CarouselRow> {
-  final _scroll = ScrollController();
-
-  void _page(int dir) => _scroll.animateTo(
-        (_scroll.offset + dir * _scroll.position.viewportDimension * 0.9).clamp(0, _scroll.position.maxScrollExtent),
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
+  int _page = 0;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.children.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-          if (widget.onRefresh != null) IconButton(iconSize: 14, icon: const Icon(Icons.refresh), onPressed: widget.onRefresh),
-          const Spacer(),
-          IconButton(iconSize: 16, icon: const Icon(Icons.chevron_left), onPressed: () => _page(-1)),
-          IconButton(iconSize: 16, icon: const Icon(Icons.chevron_right), onPressed: () => _page(1)),
-        ]),
-        const SizedBox(height: 8),
+    if (widget.count == 0) return const SizedBox.shrink();
+    return LayoutBuilder(builder: (context, box) {
+      const gap = 12.0;
+      final per = ((box.maxWidth + gap) / (widget.minWidth + gap)).floor().clamp(1, 12);
+      final width = (box.maxWidth - (per - 1) * gap) / per;
+      final pages = (widget.count / per).ceil();
+      final page = _page.clamp(0, pages - 1);
+      Widget arrow(IconData icon, bool enabled, int dir) => InkWell(
+            borderRadius: BorderRadius.circular(4),
+            onTap: enabled ? () => setState(() => _page = page + dir) : null,
+            child: SizedBox.square(dimension: 34, child: Icon(icon, size: 16, color: enabled ? SatsumaColors.foreground : SatsumaColors.muted)),
+          );
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
-          height: widget.height,
-          child: ListView.separated(
-            controller: _scroll,
-            scrollDirection: Axis.horizontal,
-            itemCount: widget.children.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => widget.children[i],
-          ),
+          height: 32,
+          child: Row(children: [
+            Flexible(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700))),
+            if (widget.onRefresh != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: InkWell(onTap: widget.onRefresh, borderRadius: BorderRadius.circular(4), child: const Padding(padding: EdgeInsets.all(4), child: Icon(LucideIcons.rotateCw, size: 13))),
+              ),
+            const Spacer(),
+            arrow(LucideIcons.chevronLeft, page > 0, -1),
+            arrow(LucideIcons.chevronRight, page < pages - 1, 1),
+          ]),
         ),
-      ]),
-    );
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var i = page * per; i < (page + 1) * per && i < widget.count; i++) ...[
+            if (i > page * per) const SizedBox(width: gap),
+            widget.item(context, i, width),
+          ],
+        ]),
+      ]);
+    });
   }
 }
 

@@ -99,6 +99,20 @@ class Hub {
     return [for (final m in (r?['mixes'] as List? ?? const [])) Mix.fromJson(m as Map<String, dynamic>)];
   }
 
+  /// Home rows from the play history: songs on repeat this month and ones to rediscover.
+  Future<({List<Song> onRepeat, List<Song> rediscover})?> home() async {
+    final r = await _req('GET', '/home');
+    if (r == null) return null;
+    List<Song> songs(Object? l) => [for (final s in (l as List? ?? const [])) Song.fromJson(s as Map<String, dynamic>)];
+    return (onRepeat: songs(r['onRepeat']), rediscover: songs(r['rediscover']));
+  }
+
+  /// This month's totals ("Your December so far").
+  Future<Map<String, dynamic>?> recap([DateTime? month]) {
+    final m = (month ?? DateTime.now().toUtc()).toIso8601String().substring(0, 7);
+    return _req('GET', '/recap?month=$m').then((r) => r as Map<String, dynamic>?);
+  }
+
   /// Playlist ratings and pins: {id: {rating?, pinned?, favorite?}}.
   Future<Map<String, dynamic>> playlistPrefs() async =>
       ((await _req('GET', '/prefs'))?['playlists'] as Map<String, dynamic>?) ?? const {};

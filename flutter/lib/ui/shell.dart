@@ -3,6 +3,7 @@ import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import 'downloads.dart';
+import 'home.dart';
 import 'nav.dart';
 import 'pages.dart';
 import 'player_ui.dart';

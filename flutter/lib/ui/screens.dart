@@ -48,194 +48,6 @@ class _LoaderState<T> extends State<Loader<T>> {
       );
 }
 
-class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.app});
-  final AppState app;
-  @override
-  State<HomeScreen> createState() => _HomeScreenState();
-}
-
-class _HomeScreenState extends State<HomeScreen> {
-  final Map<String, Future<List<Album>>> _rows = {};
-  late Future<List<Mix>> _mixes;
-  late Future<List<Playlist>> _playlists;
-  late Future<List<({String name, int songs})>> _genres;
-  late Future<List<Album>> _featured;
-
-  static const _albumRows = [
-    ('random', 'Explore from your library', <String, String>{}),
-    ('newest', 'Newly added releases', <String, String>{}),
-    ('byYear', 'Recently released', {'fromYear': '3000', 'toYear': '0'}),
-    ('recent', 'Recently played', <String, String>{}),
-    ('frequent', 'Most played', <String, String>{}),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    final s = widget.app.subsonic!;
-    _featured = s.albums('random', size: 1);
-    _mixes = widget.app.hub!.mixes();
-    _playlists = loadPlaylists(widget.app);
-    _genres = s.genres();
-    for (final (type, _, extra) in _albumRows) {
-      _rows[type] = s.albums(type, size: 20, extra: extra);
-    }
-  }
-
-  void _refresh(String type) => setState(() {
-        final extra = _albumRows.firstWhere((r) => r.$1 == type).$3;
-        _rows[type] = widget.app.subsonic!.albums(type, size: 20, extra: extra);
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    final app = widget.app;
-    final nav = NavScope.of(context);
-    Widget albums(String type, String title) => FutureBuilder(
-          future: _rows[type],
-          builder: (context, snap) => CarouselRow(
-            title: title,
-            onRefresh: () => _refresh(type),
-            children: [for (final a in snap.data ?? const <Album>[]) AlbumCard(app: app, album: a, onTap: () => nav.open(albumEntry(app, a)))],
-          ),
-        );
-    return ListView(padding: const EdgeInsets.fromLTRB(32, 16, 32, 24), children: [
-      FutureBuilder(
-        future: _featured,
-        builder: (context, snap) {
-          if (snap.hasError) return _OfflineNotice(app: app);
-          final a = snap.data?.firstOrNull;
-          if (a == null) return const SizedBox(height: 248);
-          return _Featured(app: app, album: a, onTap: () => nav.open(albumEntry(app, a)));
-        },
-      ),
-      const SizedBox(height: 32),
-      FutureBuilder(
-        future: _mixes,
-        builder: (context, snap) => CarouselRow(
-          title: 'Made for you',
-          children: [
-            for (final m in snap.data ?? const <Mix>[])
-              SizedBox(
-                width: 186,
-                child: InkWell(
-                  onTap: () => app.engine!.setQueue(m.songs, 0),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Cover(app, m.songs.first.coverArt, size: 186),
-                    const SizedBox(height: 8),
-                    Text(m.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
-                    Text(m.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: mutedText(context)),
-                  ]),
-                ),
-              ),
-          ],
-        ),
-      ),
-      FutureBuilder(
-        future: _playlists,
-        builder: (context, snap) => CarouselRow(
-          title: 'Playlists',
-          height: 222,
-          children: [
-            for (final p in snap.data ?? const <Playlist>[])
-              SizedBox(
-                width: 186,
-                child: InkWell(
-                  onTap: () => nav.open(playlistEntry(app, p)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    PlaylistCover(app, p, size: 186),
-                    const SizedBox(height: 8),
-                    Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500)),
-                  ]),
-                ),
-              ),
-          ],
-        ),
-      ),
-      FutureBuilder(
-        future: _genres,
-        builder: (context, snap) {
-          final genres = snap.data ?? const [];
-          if (genres.isEmpty) return const SizedBox.shrink();
-          const colors = [Color(0xFFA78BFA), Color(0xFF5B21B6), Color(0xFFF5F5F5), Color(0xFF86C38A), Color(0xFFFF8C00), Color(0xFF3B82F6)];
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Genres', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
-              LayoutBuilder(builder: (context, box) {
-                final per = (box.maxWidth / 240).floor().clamp(2, 6);
-                final w = (box.maxWidth - (per - 1) * 12) / per;
-                return Wrap(spacing: 12, runSpacing: 12, children: [
-                  for (var i = 0; i < genres.length && i < per * 2; i++)
-                    InkWell(
-                      onTap: () async => app.engine!.setQueue(await app.subsonic!.random(size: 100, genre: genres[i].name), 0),
-                      child: Container(
-                        width: w,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: SatsumaColors.surface,
-                          borderRadius: BorderRadius.circular(4),
-                          border: Border(left: BorderSide(color: colors[i % colors.length], width: 8)),
-                        ),
-                        padding: const EdgeInsets.only(left: 16),
-                        alignment: Alignment.centerLeft,
-                        child: Text(genres[i].name, style: const TextStyle(fontSize: 15)),
-                      ),
-                    ),
-                ]);
-              }),
-            ]),
-          );
-        },
-      ),
-      for (final (type, title, _) in _albumRows) albums(type, title),
-    ]);
-  }
-}
-
-class _Featured extends StatelessWidget {
-  const _Featured({required this.app, required this.album, required this.onTap});
-  final AppState app;
-  final Album album;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    return InkWell(
-        onTap: onTap,
-        child: Container(
-          height: narrow ? 168 : 248,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), color: SatsumaColors.surface),
-          child: Stack(fit: StackFit.expand, children: [
-            Opacity(opacity: 0.55, child: Cover(app, album.coverArt, size: 1200, radius: 0)),
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0x00000000), Color(0x88000000)], begin: Alignment.topCenter, end: Alignment.bottomCenter))),
-            Padding(
-              padding: EdgeInsets.all(narrow ? 16 : 24),
-              child: Row(children: [
-                Cover(app, album.coverArt, size: narrow ? 136 : 200),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(album.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: narrow ? 26 : 44, fontWeight: FontWeight.w800, height: 1.1)),
-                    const SizedBox(height: 8),
-                    Text(album.artist, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Text([album.genre, album.year].whereType<Object>().join(' • '), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                    SizedBox(height: narrow ? 8 : 24),
-                  ]),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-      );
-  }
-}
-
 /// Cover, label, big title, a detail line and the play pills: the top of album and playlist pages.
 class DetailHeader extends StatelessWidget {
   const DetailHeader({super.key, required this.app, required this.cover, this.playlist, this.image, this.round = false, required this.label, required this.title, required this.songs, this.meta = const [], this.trailing = const []});
@@ -603,25 +415,18 @@ class ArtistScreen extends StatelessWidget {
             footer: Padding(
               padding: pad.copyWith(top: 24),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                CarouselRow(title: 'Albums', children: [for (final a in albums) AlbumCard(app: app, album: a, onTap: () => nav.open(albumEntry(app, a)))]),
+                CarouselRow(title: 'Albums', count: albums.length, item: (context, i, w) => AlbumCard(app: app, album: albums[i], width: w, onTap: () => nav.open(albumEntry(app, albums[i])))),
+                const SizedBox(height: 44),
                 if (info.similar.isNotEmpty)
                   CarouselRow(
                     title: 'Similar artists',
-                    height: 200,
-                    children: [
-                      for (final a in info.similar)
-                        InkWell(
-                          onTap: () => nav.open(artistEntry(app, a.id, a.name)),
-                          child: SizedBox(
-                            width: 140,
-                            child: Column(children: [
-                              Cover(app, a.coverArt, size: 140, radius: 70),
-                              const SizedBox(height: 8),
-                              Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                            ]),
-                          ),
-                        ),
-                    ],
+                    count: info.similar.length,
+                    item: (context, i, w) => MediaCard(
+                      width: w,
+                      image: Cover(app, info.similar[i].coverArt, size: w, radius: w / 2),
+                      title: info.similar[i].name,
+                      onTap: () => nav.open(artistEntry(app, info.similar[i].id, info.similar[i].name)),
+                    ),
                   ),
                 if (info.bio.isNotEmpty) ...[
                   const SizedBox(height: 16),
@@ -665,7 +470,8 @@ class SearchScreen extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: CarouselRow(
                   title: 'Albums',
-                  children: [for (final a in r.albums) AlbumCard(app: app, album: a, onTap: () => nav.open(albumEntry(app, a)))],
+                  count: r.albums.length,
+                  item: (context, i, w) => AlbumCard(app: app, album: r.albums[i], width: w, onTap: () => nav.open(albumEntry(app, r.albums[i]))),
                 ),
               ),
             ]),
@@ -730,8 +536,8 @@ class OfflineScreen extends StatelessWidget {
 }
 
 /// Home when the music server can't be reached: point at the songs saved on this device.
-class _OfflineNotice extends StatelessWidget {
-  const _OfflineNotice({required this.app});
+class OfflineNotice extends StatelessWidget {
+  const OfflineNotice({super.key, required this.app});
   final AppState app;
 
   @override
