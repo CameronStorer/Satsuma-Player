@@ -13,11 +13,14 @@ class NeedsSignIn implements Exception {
 /// It needs a Navidrome session (a JWT from a password sign-in). Navidrome sends a renewed one
 /// with every answer, so the session lasts as long as the app keeps using it.
 class NavidromeApi {
-  NavidromeApi(this.server, this.jwt, this.onToken);
+  NavidromeApi(this.server, this.jwt, this.onToken, {this.renew});
 
   final String server;
   String? jwt;
   final void Function(String? jwt) onToken;
+
+  /// Gets a new session quietly (from the password in the system keychain); null when it can't.
+  final Future<String?> Function()? renew;
   final http.Client _http = http.Client();
 
   bool get signedIn => jwt != null;
@@ -47,7 +50,7 @@ class NavidromeApi {
     }
   }
 
-  void _renew(http.BaseResponse res) {
+  void _takeHeader(http.BaseResponse res) {
     final next = res.headers['x-nd-authorization'];
     if (next != null && next.isNotEmpty && next != jwt) {
       jwt = next.replaceFirst('Bearer ', '');
@@ -55,33 +58,53 @@ class NavidromeApi {
     }
   }
 
-  Future<dynamic> _send(http.BaseRequest req) async {
-    if (jwt == null) throw NeedsSignIn();
-    req.headers['x-nd-authorization'] = 'Bearer $jwt';
-    final res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 30)));
+  /// The current session for other services (Satsuma server), renewing it when needed.
+  Future<String> session() async {
+    await touch();
+    if (jwt == null && !await _renew()) throw NeedsSignIn();
+    return jwt!;
+  }
+
+  /// A new session from the keychain password, when there is one.
+  Future<bool> _renew() async {
+    final next = await renew?.call();
+    if (next == null) return false;
+    jwt = next;
+    onToken(next);
+    return true;
+  }
+
+  Future<dynamic> _send(http.BaseRequest Function() make) async {
+    if (jwt == null && !await _renew()) throw NeedsSignIn();
+    var res = await _once(make());
+    if (res.statusCode == 401 && await _renew()) res = await _once(make());
     if (res.statusCode == 401) {
       jwt = null;
       onToken(null);
       throw NeedsSignIn();
     }
-    _renew(res);
+    _takeHeader(res);
     if (res.statusCode == 404 || res.statusCode == 405) throw Exception('This needs a newer Navidrome (0.61 or later)');
     if (res.statusCode >= 300) throw Exception('Navidrome: HTTP ${res.statusCode}');
     return res.body.isEmpty ? null : jsonDecode(utf8.decode(res.bodyBytes));
   }
 
-  Future<dynamic> _json(String method, String path, [Object? body]) {
-    final req = http.Request(method, Uri.parse('$server/api/$path'));
-    if (body != null) {
-      req.headers['Content-Type'] = 'application/json';
-      req.body = jsonEncode(body);
-    }
-    return _send(req);
+  Future<http.Response> _once(http.BaseRequest req) async {
+    req.headers['x-nd-authorization'] = 'Bearer $jwt';
+    return http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 30)));
   }
+
+  Future<dynamic> _json(String method, String path, [Object? body]) => _send(() {
+        final req = http.Request(method, Uri.parse('$server/api/$path'));
+        if (body != null) {
+          req.headers['Content-Type'] = 'application/json';
+          req.body = jsonEncode(body);
+        }
+        return req;
+      });
 
   /// Keeps the session fresh (call on start).
   Future<void> touch() async {
-    if (jwt == null) return;
     try {
       await _json('GET', 'playlist?_end=1');
     } catch (_) {}
@@ -116,9 +139,8 @@ class NavidromeApi {
 
   /// Navidrome 0.61+: a custom image for a playlist.
   Future<void> uploadPlaylistImage(String id, Uint8List bytes) async {
-    final req = http.MultipartRequest('POST', Uri.parse('$server/api/playlist/$id/image'))
-      ..files.add(http.MultipartFile.fromBytes('image', bytes, filename: 'image'));
-    await _send(req);
+    await _send(() => http.MultipartRequest('POST', Uri.parse('$server/api/playlist/$id/image'))
+      ..files.add(http.MultipartFile.fromBytes('image', bytes, filename: 'image')));
   }
 
   Future<void> deletePlaylistImage(String id) => _json('DELETE', 'playlist/$id/image');

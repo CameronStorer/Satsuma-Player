@@ -8,10 +8,9 @@ import '../core/navidrome.dart';
 import 'screens.dart';
 import 'theme.dart';
 
-/// Makes sure there is a Navidrome session (its own API needs one), asking for the password
-/// once when there isn't. False when the user cancels or the server says no.
-Future<bool> navidromeSession(BuildContext context, AppState app) async {
-  if (app.navidrome?.signedIn == true) return true;
+/// Asks for the Navidrome password (when the keychain has none, or it stopped working).
+/// False when the user cancels.
+Future<bool> navidromeSignInDialog(BuildContext context, AppState app) async {
   final password = TextEditingController();
   var failed = false;
   return await showDialog<bool>(
@@ -29,7 +28,7 @@ Future<bool> navidromeSession(BuildContext context, AppState app) async {
               content: SizedBox(
                 width: 360,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('This needs your Navidrome password once (for ${app.subsonic!.user}). Only a session token is kept.',
+                  Text('This needs your Navidrome password (for ${app.subsonic!.user}). It is kept in this device\'s secure storage.',
                       style: const TextStyle(color: SatsumaColors.muted, fontSize: 13)),
                   const SizedBox(height: 12),
                   TextField(
@@ -56,12 +55,11 @@ Future<bool> navidromeSession(BuildContext context, AppState app) async {
 /// and shows a failure as a message. Returns false when it did not happen.
 Future<bool> withNavidrome(BuildContext context, AppState app, Future<void> Function(NavidromeApi nd) run) async {
   for (var attempt = 0; attempt < 2; attempt++) {
-    if (!context.mounted || !await navidromeSession(context, app)) return false;
     try {
       await run(app.navidrome!);
       return true;
     } on NeedsSignIn {
-      continue;
+      if (attempt == 1 || !context.mounted || !await navidromeSignInDialog(context, app)) return false;
     } catch (e) {
       app.onMessage?.call('$e'.replaceFirst('Exception: ', ''));
       return false;
@@ -336,7 +334,7 @@ Future<void> deleteSongsFromServer(BuildContext context, AppState app, List<Song
   );
   if (ok != true || !context.mounted) return;
   List<String> deleted = const [];
-  if (!await withNavidrome(context, app, (nd) async => deleted = await app.hub!.deleteSongs([for (final s in songs) s.id], nd.jwt!))) return;
+  if (!await withNavidrome(context, app, (nd) async => deleted = await app.hub!.deleteSongs([for (final s in songs) s.id], await nd.session()))) return;
   final engine = app.engine!;
   for (final id in deleted) {
     final i = engine.queue.indexWhere((s) => s.id == id);

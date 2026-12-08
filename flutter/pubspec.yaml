@@ -52,6 +52,8 @@ dependencies:
   webview_all: ^1.5.5
   url_launcher: ^6.3.3
   file_picker: ^13.6.0
+  flutter_secure_storage: ^11.2.0
+  dbus: ^0.8.1
 
 dev_dependencies:
   flutter_test:

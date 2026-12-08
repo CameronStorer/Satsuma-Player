@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:dbus/dbus.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -189,12 +191,70 @@ class AppState extends ChangeNotifier {
   }
 
   /// A fresh Navidrome session from the password (its own API needs one; Subsonic doesn't).
+  /// The password goes to the system keychain so later sessions renew without asking.
   Future<bool> navidromeSignIn(String password) async {
     final jwt = await NavidromeApi.signIn(subsonic!.server, subsonic!.user, password);
     if (jwt == null) return false;
     navidrome!.jwt = jwt;
     await _prefs.setString('ndToken', jwt);
+    await _savePassword(password);
     return true;
+  }
+
+  /// The system keychain: Keychain (macOS), Android Keystore, Windows DPAPI, libsecret
+  /// (Linux). Every call fails soft: without a keychain the app just asks for the password.
+  static const _keychain = FlutterSecureStorage();
+  static const _passwordKey = 'navidromePassword';
+
+  /// On Linux the keyring is a D-Bus service (Secret Service). The keychain plugin takes the
+  /// whole app down on any keyring error there (Flutter's Linux engine breaks C++ exceptions
+  /// in plugins), so only use it when the service is running and its default keyring is
+  /// unlocked. Checked on every use: a keyring can lock later.
+  static Future<bool> _hasKeychain() async {
+    if (kIsWeb || !Platform.isLinux) return true;
+    DBusClient? bus;
+    try {
+      bus = DBusClient.session();
+      Future<bool> check() async {
+        if (!(await bus!.listNames()).contains('org.freedesktop.secrets')) return false;
+        final service = DBusRemoteObject(bus!, name: 'org.freedesktop.secrets', path: DBusObjectPath('/org/freedesktop/secrets'));
+        final alias = (await service.callMethod('org.freedesktop.Secret.Service', 'ReadAlias', [const DBusString('default')],
+                replySignature: DBusSignature('o')))
+            .returnValues
+            .first as DBusObjectPath;
+        if (alias.value == '/') return false;
+        final locked = await DBusRemoteObject(bus!, name: 'org.freedesktop.secrets', path: alias)
+            .getProperty('org.freedesktop.Secret.Collection', 'Locked', signature: DBusSignature('b'));
+        return locked == const DBusBoolean(false);
+      }
+
+      return await check().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      return false;
+    } finally {
+      bus?.close().ignore();
+    }
+  }
+
+  Future<void> _savePassword(String password) async {
+    try {
+      if (await _hasKeychain()) await _keychain.write(key: _passwordKey, value: password);
+    } catch (_) {}
+  }
+
+  Future<String?> _renewSession() async {
+    final s = subsonic;
+    if (s == null) return null;
+    try {
+      if (!await _hasKeychain()) return null;
+      final password = await _keychain.read(key: _passwordKey);
+      if (password == null) return null;
+      final jwt = await NavidromeApi.signIn(s.server, s.user, password);
+      if (jwt == null) await _keychain.delete(key: _passwordKey); // changed password: ask again
+      return jwt;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> login(String server, String user, String password) async {
@@ -204,7 +264,10 @@ class AppState extends ChangeNotifier {
     await _prefs.setString('token', client.token);
     await _prefs.setString('salt', client.salt);
     final jwt = await NavidromeApi.signIn(client.server, client.user, password);
-    if (jwt != null) await _prefs.setString('ndToken', jwt);
+    if (jwt != null) {
+      await _prefs.setString('ndToken', jwt);
+      await _savePassword(password);
+    }
     _start(client, jwt);
     notifyListeners();
   }
@@ -216,6 +279,9 @@ class AppState extends ChangeNotifier {
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     navidrome = null;
+    try {
+      if (await _hasKeychain()) await _keychain.delete(key: _passwordKey);
+    } catch (_) {}
     for (final k in ['server', 'user', 'token', 'salt', 'ndToken']) {
       await _prefs.remove(k);
     }
@@ -224,7 +290,9 @@ class AppState extends ChangeNotifier {
 
   void _start(Subsonic client, [String? jwt]) {
     subsonic = client;
-    navidrome = NavidromeApi(client.server, jwt, (t) => t == null ? _prefs.remove('ndToken') : _prefs.setString('ndToken', t))..touch();
+    navidrome = NavidromeApi(client.server, jwt, (t) => t == null ? _prefs.remove('ndToken') : _prefs.setString('ndToken', t),
+        renew: _renewSession)
+      ..touch();
     hub = Hub(client, base: hubUrl, token: hubToken);
     lyrics = LyricsService(client);
     offline = OfflineStore(_supportDir, client)

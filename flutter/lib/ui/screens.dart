@@ -524,7 +524,7 @@ Future<List<Playlist>> _fetchPlaylists(AppState app) async {
   final results = await Future.wait([
     app.subsonic!.playlists(),
     app.hub!.playlistPrefs(),
-    if (nd != null && nd.signedIn) nd.smartPlaylists().catchError((_) => <String, Map<String, dynamic>>{}),
+    if (nd != null) nd.smartPlaylists().catchError((_) => <String, Map<String, dynamic>>{}),
   ]);
   final list = results[0] as List<Playlist>;
   final prefs = results[1] as Map<String, dynamic>;
