@@ -244,9 +244,8 @@ class _PhonePlayerState extends State<PhonePlayer> {
           if (timer.active && timer.mode == 'timed') Text(fmtTime(timer.remaining), style: const TextStyle(fontSize: 9)),
         ]),
         IconButton(icon: const Icon(Icons.queue_music), tooltip: 'Queue', onPressed: () => showPhoneQueue(context, app)),
-        if (app.hub != null && app.liveSync)
-          IconButton(
-            icon: const Icon(Icons.devices_other),
+        IconButton(
+            icon: Icon(Icons.devices_other, color: app.engine?.cast != null ? scheme.primary : null),
             tooltip: 'Your devices',
             onPressed: () => showModalBottomSheet<void>(
               context: context,

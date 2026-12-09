@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
+import '../core/cast.dart';
 import '../core/models.dart';
 import 'theme.dart';
 
@@ -20,6 +21,18 @@ class DevicesList extends StatefulWidget {
 
 class _DevicesListState extends State<DevicesList> {
   List<HubDevice>? _devices;
+  List<UpnpRenderer>? _renderers;
+  bool _searching = false;
+
+  Future<void> _search() async {
+    setState(() => _searching = true);
+    final found = await UpnpRenderer.discover();
+    if (!mounted) return;
+    setState(() {
+      _renderers = found;
+      _searching = false;
+    });
+  }
   double _now = 0;
   Timer? _timer;
 
@@ -27,6 +40,7 @@ class _DevicesListState extends State<DevicesList> {
   void initState() {
     super.initState();
     _load();
+    _search();
     _timer = Timer.periodic(const Duration(seconds: 3), (_) => _load());
   }
 
@@ -68,7 +82,17 @@ class _DevicesListState extends State<DevicesList> {
           padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
           child: Text('Your devices', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: SatsumaColors.foreground)),
         ),
-        _row(icon: LucideIcons.monitorSpeaker, title: 'This device', subtitle: app.deviceName, active: app.engine?.playing ?? false),
+        _row(
+          icon: LucideIcons.monitorSpeaker,
+          title: 'This device',
+          subtitle: app.engine?.cast == null ? app.deviceName : 'Casting to ${app.engine!.cast!.name}',
+          active: app.engine?.cast == null && (app.engine?.playing ?? false),
+        ),
+        if (app.engine?.cast != null)
+          Align(alignment: Alignment.centerRight, child: _text('Play on this device', () async {
+            await app.engine!.stopCast();
+            setState(() {});
+          })),
         if (_devices == null)
           const Padding(padding: EdgeInsets.all(16), child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))))
         else if (app.hub == null || others.isEmpty)
@@ -104,6 +128,36 @@ class _DevicesListState extends State<DevicesList> {
               if (d.online && hasMusic) _text('Play there', () => _send(d, 'pull', me)),
             ]),
           ],
+        Divider(height: 16, color: SatsumaColors.divider),
+        Row(children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text('Speakers and TVs (DLNA)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SatsumaColors.foreground)),
+            ),
+          ),
+          _searching
+              ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
+              : _icon(LucideIcons.refreshCw, 'Search again', _search),
+        ]),
+        if (_renderers != null && _renderers!.isEmpty && !_searching)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Text('None found on this network', style: TextStyle(fontSize: 12, color: SatsumaColors.muted)),
+          ),
+        for (final r in _renderers ?? const <UpnpRenderer>[])
+          InkWell(
+            onTap: () async {
+              await app.engine?.startCast(UpnpOutput(r));
+              if (mounted) setState(() {});
+            },
+            child: _row(
+              icon: LucideIcons.cast,
+              title: r.name,
+              subtitle: app.engine?.cast?.name == r.name ? 'Playing here now' : r.location.host,
+              active: app.engine?.cast?.name == r.name,
+            ),
+          ),
       ]),
     );
   }

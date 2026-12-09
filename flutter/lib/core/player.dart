@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'cast.dart';
 import 'hub.dart';
 import 'models.dart' show Song;
 import 'offline.dart';
@@ -27,12 +28,18 @@ class PlayerEngine extends ChangeNotifier {
     _subs = [
       mpv.stream.playlist.listen(_onPlaylist),
       mpv.stream.playing.listen((p) {
+        if (_cast != null) {
+          if (p) mpv.pause(); // the queue moved on locally; the music stays on the cast device
+          return;
+        }
         playing = p;
         if (!p) _stopCrossfade();
         notifyListeners();
         onStateChange?.call();
       }),
-      mpv.stream.position.listen(_onPosition),
+      mpv.stream.position.listen((p) {
+        if (_cast == null) _onPosition(p);
+      }),
       mpv.stream.duration.listen((d) => duration = d),
       mpv.stream.error.listen((e) => debugPrint('mpv: $e')),
     ];
@@ -234,7 +241,89 @@ class PlayerEngine extends ChangeNotifier {
 
   Future<void> toggle() => playing ? pause() : play();
 
+  CastOutput? _cast;
+
+  /// The device the music is cast to, or null when it plays here.
+  CastOutput? get cast => _cast;
+
+  /// Moves playback to [out] (a DLNA speaker or TV) from the current position; the queue stays
+  /// here and the device gets one song at a time.
+  Future<void> startCast(CastOutput out) async {
+    final wasPlaying = playing;
+    final at = position;
+    await stopCast(resume: false);
+    await mpv.pause();
+    _cast = out;
+    out.onStatus = _onCastStatus;
+    playing = wasPlaying;
+    notifyListeners();
+    await _castLoad(at: at, play: wasPlaying);
+  }
+
+  /// Back to playing here, from where the cast device was.
+  Future<void> stopCast({bool resume = true}) async {
+    final c = _cast;
+    if (c == null) return;
+    final wasPlaying = playing;
+    final at = position;
+    _cast = null;
+    c.onStatus = null;
+    c.dispose();
+    await c.stop();
+    if (!resume) return;
+    await mpv.seek(at);
+    if (wasPlaying) await mpv.play();
+    notifyListeners();
+  }
+
+  Future<void> _castLoad({Duration at = Duration.zero, bool play = true}) async {
+    final s = current;
+    final c = _cast;
+    if (s == null || c == null) return;
+    try {
+      await c.load(
+        // MP3 plays on nearly every renderer; the URL signs in on its own, like the app's streams.
+        url: s.url ?? subsonic.url('stream', {'id': s.id, 'format': 'mp3', 'maxBitRate': '320'}).toString(),
+        title: s.title,
+        artist: s.artist,
+        album: s.album,
+        cover: subsonic.coverUrl(s.coverArt, size: 600),
+        seconds: s.duration,
+        start: at,
+        play: play,
+      );
+      _castFailures = 0;
+    } catch (e) {
+      debugPrint('cast: $e');
+      if (++_castFailures >= 3) await stopCast(); // the device went away
+    }
+  }
+
+  int _castFailures = 0;
+
+  void _onCastStatus(bool isPlaying, Duration pos, bool ended) {
+    if (ended) {
+      if (repeat == PlaylistMode.single) {
+        _castLoad();
+      } else if (index < queue.length - 1 || repeat == PlaylistMode.loop) {
+        mpv.next(); // the song check loads the next one on the device
+      } else {
+        playing = false;
+        notifyListeners();
+        onStateChange?.call();
+      }
+      return;
+    }
+    _onPosition(pos);
+    if (isPlaying != playing) {
+      playing = isPlaying;
+      notifyListeners();
+      onStateChange?.call();
+    }
+  }
+
   Future<void> pause() async {
+    if (_cast != null) return _cast!.pause();
     if (fadeOnStatus && playing) await _ramp(volume, 0);
     await mpv.pause();
     if (fadeOnStatus && !_crossfading) await mpv.setVolume(volume);
@@ -251,16 +340,23 @@ class PlayerEngine extends ChangeNotifier {
 
   /// The 1.2 stop button: pause and go back to the start of the song.
   Future<void> stop() async {
-    await mpv.pause();
+    await pause();
     await seek(Duration.zero);
   }
   Future<void> play() async {
+    if (_cast != null) return _cast!.play();
     if (!fadeOnStatus || playing) return mpv.play();
     await mpv.setVolume(0);
     await mpv.play();
     await _ramp(0, volume);
   }
   Future<void> seek(Duration d) async {
+    if (_cast != null) {
+      await _cast!.seek(d);
+      progress.value = d;
+      onStateChange?.call();
+      return;
+    }
     _stopCrossfade();
     await mpv.seek(d);
     progress.value = d;
@@ -315,6 +411,7 @@ class PlayerEngine extends ChangeNotifier {
       return;
     }
     _maybeAutoDj();
+    if (_cast != null) _castLoad(play: natural || playing);
     notifyListeners();
     onStateChange?.call();
   }
@@ -339,6 +436,7 @@ class PlayerEngine extends ChangeNotifier {
   void _crossfadeTick(Duration pos, int total) {
     final song = current;
     final overlap = _overlap;
+    if (_cast != null) return;
     if (song == null || overlap == 0 || !playing || _crossfading || repeat == PlaylistMode.single) return;
     if (index >= queue.length - 1 && repeat != PlaylistMode.loop) return;
     if (total < overlap * 3) return;
@@ -449,7 +547,11 @@ class PlayerEngine extends ChangeNotifier {
 
   void setVolume(double v) {
     volume = v;
-    if (!_crossfading) mpv.setVolume(v);
+    if (_cast != null) {
+      _cast!.setVolume(v).then((_) {}, onError: (_) {});
+    } else if (!_crossfading) {
+      mpv.setVolume(v);
+    }
     notifyListeners();
   }
 

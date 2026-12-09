@@ -176,10 +176,10 @@ class PlayerBar extends StatelessWidget {
                   ),
                   const Spacer(),
                   Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    if (app.hub != null && app.liveSync) ...[
+                    ...[
                       _Popover(
                         builder: (context) => DevicesList(app: app),
-                        child: (c) => BarButton(icon: LucideIcons.monitorSpeaker, size: 16, tooltip: 'Your devices', onTap: () => c.isOpen ? c.close() : c.open()),
+                        child: (c) => BarButton(icon: LucideIcons.monitorSpeaker, size: 16, tooltip: 'Your devices', active: engine.cast != null, onTap: () => c.isOpen ? c.close() : c.open()),
                       ),
                       const SizedBox(width: 8),
                     ],
