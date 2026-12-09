@@ -8,7 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/hub.dart';
 import '../core/player_filters.dart';
+import 'artist_page.dart' show artistItemLabels, releaseTypeLabels;
 import 'equalizer.dart';
+import 'home.dart' show homeItemLabels;
+import 'item_config.dart';
 import 'hotkeys.dart';
 import 'library_pages.dart' show Segmented;
 import 'nav.dart';
@@ -331,6 +334,21 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: const Text('Choose file'),
                 ),
               ),
+            (
+              title: 'Home page configuration',
+              description: 'Configure what items are shown, and in what order, on the home page',
+              control: ToolTextButton(label: 'Edit', onTap: () => editItemOrder(context, app, 'homeItems', 'Home page configuration', homeItemLabels)),
+            ),
+            (
+              title: 'Album artist page configuration',
+              description: 'Configure what items are shown, and in what order, on the album artist page',
+              control: ToolTextButton(label: 'Edit', onTap: () => editItemOrder(context, app, 'artistItems', 'Album artist page configuration', artistItemLabels)),
+            ),
+            (
+              title: 'Artist release type configuration',
+              description: 'Configure what release types are shown, and in what order, on the album artist page',
+              control: ToolTextButton(label: 'Edit', onTap: () => editItemOrder(context, app, 'artistReleaseTypes', 'Artist release type configuration', releaseTypeLabels)),
+            ),
             (title: 'Confirm queue changes', description: 'Ask for confirmation before discarding the current queue', control: _switch('confirmQueue')),
             (title: 'Album background image', description: 'Adds a background image for album pages containing the album art', control: _switch('albumBackground')),
             if (app.get<bool>('albumBackground'))

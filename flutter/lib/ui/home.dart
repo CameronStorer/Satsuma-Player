@@ -10,11 +10,26 @@ import '../core/models.dart';
 import 'dominant_color.dart';
 import 'nav.dart';
 import 'screens.dart';
+import 'item_config.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 /// The 1.2 home page: the featured album, the Satsuma server's rows (Made for you, your month so
 /// far, On repeat, Rediscover), then Playlists, Genres and the album rows.
+/// The home rows, in their default order, for Settings > Home page configuration.
+const homeItemLabels = {
+  'mixes': 'Made for you',
+  'recap': 'Your month so far',
+  'onRepeat': 'On repeat and Rediscover',
+  'playlists': 'Playlists',
+  'genres': 'Genres',
+  'random': 'Explore from your library',
+  'newest': 'Newly added releases',
+  'byYear': 'Recently released',
+  'recent': 'Recently played',
+  'frequent': 'Most played',
+};
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.app});
   final AppState app;
@@ -129,7 +144,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   return section(FeaturedCarousel(app: app, albums: list));
                 },
               ),
-              FutureBuilder(
+              // Settings > Home page configuration (1.2): which rows, in what order.
+              ...() {
+                final rows = <String, Widget>{
+                'mixes': FutureBuilder(
                 future: _mixes,
                 builder: (context, snap) {
                   final mixes = snap.data ?? const <Mix>[];
@@ -151,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                 },
               ),
-              FutureBuilder(
+                'recap': FutureBuilder(
                 future: _recap,
                 builder: (context, snap) {
                   final r = snap.data;
@@ -159,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   return section(RecapCard(recap: r));
                 },
               ),
-              FutureBuilder(
+                'onRepeat': FutureBuilder(
                 future: _home,
                 builder: (context, snap) {
                   final h = snap.data;
@@ -169,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-              FutureBuilder(
+                'playlists': FutureBuilder(
                 future: _playlists,
                 builder: (context, snap) {
                   final list = snap.data ?? const <Playlist>[];
@@ -189,11 +207,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-              FutureBuilder(
+                'genres': FutureBuilder(
                 future: _genres,
                 builder: (context, snap) => GenreGrid(app: app, genres: [for (final g in snap.data ?? const <({String name, int songs})>[]) g.name]),
               ),
-              for (final (type, title, _) in _albumRows) albums(type, title),
+                  for (final (type, title, _) in _albumRows) type: albums(type, title),
+                };
+                return [for (final id in shownItems(app, 'homeItems', homeItemLabels.keys)) rows[id]!];
+              }(),
             ],
           ),
         ),

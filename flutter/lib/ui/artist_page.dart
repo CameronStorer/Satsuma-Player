@@ -5,6 +5,7 @@ import 'package:remixicon/remixicon.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'dominant_color.dart';
+import 'item_config.dart';
 import 'library_pages.dart';
 import 'nav.dart';
 import 'screens.dart';
@@ -101,13 +102,19 @@ class _ArtistScreenState extends State<ArtistScreen> {
             builder: (context, _) => Stack(children: [
               CustomScrollView(controller: _scroll, slivers: [
                 SliverToBoxAdapter(child: _header(context, d)),
-                SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 32), sliver: SliverToBoxAdapter(child: _albumBar())),
-                ..._albumGroups(context, d.albums),
-                ..._topSongs(context, d),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(32, 32, 32, 32),
-                  sliver: SliverToBoxAdapter(child: _more(context, d)),
-                ),
+                // Settings > Album artist page configuration (1.2): sections and their order.
+                for (final id in shownItems(app, 'artistItems', artistItemLabels.keys))
+                  ...switch (id) {
+                    'recentAlbums' => [
+                        SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 32), sliver: SliverToBoxAdapter(child: _albumBar())),
+                        ..._albumGroups(context, d.albums),
+                      ],
+                    'topSongs' => _topSongs(context, d),
+                    'favoriteSongs' => _favoriteSongs(context, d),
+                    'similarArtists' => [SliverPadding(padding: const EdgeInsets.fromLTRB(32, 32, 32, 0), sliver: SliverToBoxAdapter(child: _similar(context, d)))],
+                    _ => [SliverPadding(padding: const EdgeInsets.fromLTRB(32, 32, 32, 0), sliver: SliverToBoxAdapter(child: _bio(context, d)))],
+                  },
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
               ]),
               if (_sticky)
                 Positioned(
@@ -294,10 +301,21 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final q = _albumQuery.toLowerCase();
     var list = sortAlbums([for (final a in all) if (q.isEmpty || a.name.toLowerCase().contains(q)) a], _albumSort, 0);
     if (!_albumAsc) list = list.reversed.toList();
-    final groups = <String, List<Album>>{};
+    final byType = <String, List<Album>>{};
     for (final a in list) {
-      groups.putIfAbsent(a.releaseType, () => []).add(a);
+      byType.putIfAbsent(a.releaseType, () => []).add(a);
     }
+    // Settings > Artist release type configuration: the order, and the hidden types. A type the
+    // list doesn't name (a tag of its own) comes after the others.
+    final order = itemOrder(widget.app, 'artistReleaseTypes', releaseTypeLabels.keys);
+    final hidden = {for (final (id, on) in order) if (!on) id};
+    int rank(String t) {
+      final i = order.indexWhere((o) => o.$1 == t.toLowerCase());
+      return i < 0 ? order.length : i;
+    }
+    final groups = {
+      for (final t in byType.keys.where((t) => !hidden.contains(t.toLowerCase())).toList()..sort((a, b) => rank(a).compareTo(rank(b)))) t: byType[t]!,
+    };
     return [
       for (final MapEntry(key: type, value: albums) in groups.entries) ...[
         SliverPadding(
@@ -381,7 +399,23 @@ class _ArtistScreenState extends State<ArtistScreen> {
     ];
   }
 
-  Widget _more(BuildContext context, _ArtistData d) {
+  /// Your favorite songs by this artist (1.2's Favorite songs section).
+  List<Widget> _favoriteSongs(BuildContext context, _ArtistData d) {
+    final app = widget.app;
+    final songs = [for (final s in d.songs) if (s.starred) s];
+    if (songs.isEmpty) return const [];
+    final columns = songColumns('artist-top');
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 8),
+        sliver: SliverToBoxAdapter(child: _SectionTitle(title: 'Favorite songs', count: songs.length, onPlay: (how) => playSongs(app, songs, how))),
+      ),
+      songTableHeader(columns: columns, hPad: 32),
+      SliverList.builder(itemCount: songs.length, itemBuilder: (context, i) => TrackRow(app: app, songs: songs, index: i, columns: columns, hPad: 32)),
+    ];
+  }
+
+  Widget _similar(BuildContext context, _ArtistData d) {
     final app = widget.app;
     final nav = NavScope.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -396,8 +430,12 @@ class _ArtistScreenState extends State<ArtistScreen> {
             onTap: () => nav.open(artistEntry(app, d.info.similar[i].id, d.info.similar[i].name)),
           ),
         ),
-        const SizedBox(height: 32),
       ],
+    ]);
+  }
+
+  Widget _bio(BuildContext context, _ArtistData d) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (d.info.bio.isNotEmpty) ...[
         Text('About ${widget.name}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -406,6 +444,36 @@ class _ArtistScreenState extends State<ArtistScreen> {
     ]);
   }
 }
+
+/// The artist page sections, in their default order, for Settings > Album artist page configuration.
+const artistItemLabels = {
+  'recentAlbums': 'Albums',
+  'topSongs': 'Top songs',
+  'favoriteSongs': 'Favorite songs',
+  'similarArtists': 'Similar artists',
+  'biography': 'Biography',
+};
+
+/// The release type groups, in their default order (Settings > Artist release type configuration).
+const releaseTypeLabels = {
+  'album': 'Album',
+  'ep': 'EP',
+  'single': 'Single',
+  'compilation': 'Compilation',
+  'live': 'Live',
+  'soundtrack': 'Soundtrack',
+  'remix': 'Remix',
+  'mixtape/street': 'Mixtape/Street',
+  'dj-mix': 'DJ-mix',
+  'demo': 'Demo',
+  'spokenword': 'Spoken word',
+  'audiobook': 'Audiobook',
+  'audio drama': 'Audio drama',
+  'interview': 'Interview',
+  'broadcast': 'Broadcast',
+  'field recording': 'Field recording',
+  'other': 'Other',
+};
 
 /// 1.2's section title: name, count badge, a rule, and play / add next / add last.
 class _SectionTitle extends StatelessWidget {

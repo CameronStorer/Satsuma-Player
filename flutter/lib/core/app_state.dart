@@ -92,6 +92,9 @@ class AppState extends ChangeNotifier {
   static const local = <String, Object>{
     'closeToTray': false,
     'homeCarousel': true,
+    'homeItems': '', // 1.2 Home page configuration (ui/item_config.dart)
+    'artistItems': '',
+    'artistReleaseTypes': '',
     'externalLinks': true,
     'sidebarPlaylists': true,
     'sidebarExtra': '',
