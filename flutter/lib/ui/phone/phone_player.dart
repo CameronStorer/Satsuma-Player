@@ -245,14 +245,14 @@ class _PhonePlayerState extends State<PhonePlayer> {
         ]),
         IconButton(icon: const Icon(Icons.queue_music), tooltip: 'Queue', onPressed: () => showPhoneQueue(context, app)),
         IconButton(
-            icon: Icon(Icons.devices_other, color: app.engine?.cast != null ? scheme.primary : null),
-            tooltip: 'Your devices',
-            onPressed: () => showModalBottomSheet<void>(
-              context: context,
-              showDragHandle: true,
-              builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: Center(child: DevicesList(app: app)))),
-            ),
+          icon: Icon(Icons.devices_other, color: app.engine?.cast != null ? scheme.primary : null),
+          tooltip: 'Your devices',
+          onPressed: () => showModalBottomSheet<void>(
+            context: context,
+            showDragHandle: true,
+            builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: Center(child: DevicesList(app: app)))),
           ),
+        ),
         IconButton(
           icon: Icon(Icons.headphones_outlined, color: app.autoDj ? scheme.primary : null),
           tooltip: 'Auto DJ',
