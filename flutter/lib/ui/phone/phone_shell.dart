@@ -167,8 +167,8 @@ class _PhoneTabPageState extends State<PhoneTabPage> {
                     onChanged: (v) => setState(() => _query = v),
                   )
                 : Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, color: PhoneText.title)),
-                    if (widget.subtitle != null) Text(widget.subtitle!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: PhoneText.title)),
+                    Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, color: PhoneText.title)),
+                    if (widget.subtitle != null) Text(widget.subtitle!, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: PhoneText.title)),
                   ]),
           ),
           if (!_searching) ...widget.actions,

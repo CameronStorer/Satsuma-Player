@@ -81,7 +81,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: PhoneText.title)),
+                Text(s.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: PhoneText.title)),
                 GestureDetector(
                   onTap: s.artistId == null
                       ? null
@@ -89,7 +89,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
                           Navigator.pop(context);
                           NavScope.of(context).open(artistEntry(app, s.artistId!, s.artist));
                         },
-                  child: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: PhoneText.subtitle)),
+                  child: Text(s.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, color: PhoneText.subtitle)),
                 ),
                 const SizedBox(height: 4),
                 Row(children: [
@@ -143,7 +143,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
           child: Text('${rate == rate.roundToDouble() ? rate.toInt() : rate}x', style: const TextStyle(fontSize: 13)),
         ),
         const Spacer(),
-        if (s.bitRate > 0) Text('${s.bitRate} kbps', style: const TextStyle(fontSize: 12, color: PhoneText.subtitle)),
+        if (s.bitRate > 0) Text('${s.bitRate} kbps', style: TextStyle(fontSize: 12, color: PhoneText.subtitle)),
         if (s.suffix.isNotEmpty) ...[
           const SizedBox(width: 8),
           Chip(label: Text(s.suffix.toUpperCase(), style: const TextStyle(fontSize: 11)), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero),
@@ -184,7 +184,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
         final frac = _drag ?? (total > 0 ? (engine.position.inMilliseconds / total).clamp(0.0, 1.0) : 0.0);
         return Row(children: [
           const SizedBox(width: 24),
-          SizedBox(width: 40, child: Text(fmtTime(Duration(milliseconds: (frac * total).round())), style: const TextStyle(fontSize: 12, color: PhoneText.subtitle))),
+          SizedBox(width: 40, child: Text(fmtTime(Duration(milliseconds: (frac * total).round())), style: TextStyle(fontSize: 12, color: PhoneText.subtitle))),
           Expanded(
             child: Slider(
               value: frac,
@@ -195,7 +195,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
               },
             ),
           ),
-          SizedBox(width: 40, child: Text(fmtTime(engine.duration), textAlign: TextAlign.right, style: const TextStyle(fontSize: 12, color: PhoneText.subtitle))),
+          SizedBox(width: 40, child: Text(fmtTime(engine.duration), textAlign: TextAlign.right, style: TextStyle(fontSize: 12, color: PhoneText.subtitle))),
           const SizedBox(width: 24),
         ]);
       },
@@ -302,7 +302,7 @@ Future<void> showPhoneQueue(BuildContext context, AppState app) => showModalBott
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xFF0E0E0E),
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
       builder: (c) => SizedBox(
         height: MediaQuery.sizeOf(c).height * 0.85,
         child: ListenableBuilder(
@@ -345,7 +345,7 @@ Future<void> showPhoneQueue(BuildContext context, AppState app) => showModalBott
                                 Text('${q.artist} • ${fmtLength(q.duration)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelSmall),
                               ]),
                             ),
-                            ReorderableDragStartListener(index: i, child: const Padding(padding: EdgeInsets.all(12), child: Icon(Icons.drag_handle, color: PhoneText.subtitle))),
+                            ReorderableDragStartListener(index: i, child: Padding(padding: EdgeInsets.all(12), child: Icon(Icons.drag_handle, color: PhoneText.subtitle))),
                             const SizedBox(width: 4),
                           ]),
                         ),

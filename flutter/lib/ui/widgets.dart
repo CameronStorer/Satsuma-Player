@@ -49,7 +49,7 @@ class Cover extends StatelessWidget {
       image = ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: size / 8, sigmaY: size / 8, tileMode: TileMode.decal), child: image);
     }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
+      borderRadius: BorderRadius.circular(roundedCorners ? radius : 0),
       child: SizedBox.square(dimension: size, child: image),
     );
   }
@@ -66,6 +66,9 @@ bool showFavorites = true, showRatings = true;
 /// 1.2's "Use native cover art aspect ratio", "Blur explicit images" and "Image resolution"
 /// (0: sized to fit, -1: the original file, else that many pixels).
 bool nativeAspectRatio = false, blurExplicit = false;
+
+/// The phone's Rounded corners setting (1.2 Android): covers drawn square when off.
+bool roundedCorners = true;
 int coverRes = 0;
 
 /// 0-5 stars; tap a star to set it, tap the current one to clear. Hidden with Show star
@@ -702,7 +705,7 @@ class PlaylistCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = playlist.cover;
     if (c == null) return Cover(app, playlist.coverArt, size: size, radius: radius);
-    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: GradientCover(spec: c, size: size));
+    return ClipRRect(borderRadius: BorderRadius.circular(roundedCorners ? radius : 0), child: GradientCover(spec: c, size: size));
   }
 }
 

@@ -140,6 +140,9 @@ class AppState extends ChangeNotifier {
     'eqPreamp': 0,
     'phoneDynamicColor': true,
     'phoneAmoled': true,
+    'phoneThemeMode': 'dark', // 1.2 Android Theme: dark, light or system
+    'phoneAccent': 0xFFFF8C00, // used when wallpaper colors are off
+    'phoneRounded': true, // 1.2 Android Rounded corners (covers and cards)
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
     'phonePlaylistGrid': true,
     'phoneTracksGrid': false,

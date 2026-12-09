@@ -269,17 +269,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
   static const _accents = [0xFFFF8C00, 0xFFE03131, 0xFFD6336C, 0xFFAE3EC9, 0xFF7048E8, 0xFF4263EB, 0xFF1C7ED6, 0xFF1098AD, 0xFF0CA678, 0xFF37B24D, 0xFF74B816, 0xFFF59F00];
 
-  Widget _accentPicker() => Wrap(spacing: 6, runSpacing: 6, children: [
+  Widget _accentPicker([String key = 'accentColor']) => Wrap(spacing: 6, runSpacing: 6, children: [
         for (final c in _accents)
           Clickable(
-            onTap: () => app.set('accentColor', c),
+            onTap: () => app.set(key, c),
             child: Container(
               width: 22,
               height: 22,
               decoration: BoxDecoration(
                 color: Color(c),
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: app.get<int>('accentColor') == c ? SatsumaColors.foreground : Colors.transparent, width: 2),
+                border: Border.all(color: app.get<int>(key) == c ? SatsumaColors.foreground : Colors.transparent, width: 2),
               ),
             ),
           ),
@@ -680,7 +680,18 @@ class _SettingsPageState extends State<SettingsPage> {
           'mobile',
           [
             (title: 'Wallpaper colors', description: 'Take the accent colors from your wallpaper (Material You, Android 12 and up)', control: _switch('phoneDynamicColor')),
+            (
+              title: 'Theme',
+              description: 'Dark, light, or follow the system',
+              control: SizedBox(
+                width: 130,
+                child: _select<String>(app.get<String>('phoneThemeMode'), const {'dark': 'Dark', 'light': 'Light', 'system': 'System'}, (v) => app.set('phoneThemeMode', v)),
+              ),
+            ),
+            if (!app.get<bool>('phoneDynamicColor'))
+              (title: 'Accent color', description: 'The color of buttons, sliders and highlights', control: SizedBox(width: 170, child: _accentPicker('phoneAccent'))),
             (title: 'Pure black', description: 'AMOLED dark theme: black backgrounds', control: _switch('phoneAmoled')),
+            (title: 'Rounded corners', description: 'Round the corners of covers and cards', control: _switch('phoneRounded')),
             (title: 'Always on display', description: 'Keep the screen on while Satsuma Player is open', control: _switch('alwaysOnDisplay')),
             (title: 'Show audio quality', description: 'The bitrate and audio format are shown for each song', control: _switch('showQuality')),
             (title: 'Show album year', description: 'Shows the year of each album on artist pages', control: _switch('showAlbumYear')),

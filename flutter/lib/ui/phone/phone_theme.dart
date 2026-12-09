@@ -2,13 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 
-/// The 1.2 Android app's look: Material You colors from the wallpaper (Android 12+), Satsuma
-/// orange elsewhere, and the AMOLED (pure black) dark style.
-ThemeData phoneTheme(ColorScheme? dynamic, {bool amoled = true}) {
-  var scheme = dynamic ?? ColorScheme.fromSeed(seedColor: SatsumaColors.primary, brightness: Brightness.dark);
-  if (amoled) scheme = scheme.copyWith(surface: Colors.black, surfaceContainerLowest: Colors.black);
+/// The 1.2 Android app's look: Material You colors from the wallpaper (Android 12+), or an
+/// accent of your choice, in dark (optionally pure black, AMOLED) or light, like its Theme setting.
+ThemeData phoneTheme(ColorScheme? dynamic, {bool amoled = true, bool light = false, Color accent = const Color(0xFFFF8C00)}) {
+  final brightness = light ? Brightness.light : Brightness.dark;
+  var scheme = dynamic ?? ColorScheme.fromSeed(seedColor: accent, brightness: brightness);
+  if (amoled && !light) scheme = scheme.copyWith(surface: Colors.black, surfaceContainerLowest: Colors.black);
+  PhoneText.apply(light);
+  // Shared widgets (covers, lists, dialogs) read the desktop palette, so it follows along.
+  SatsumaColors.apply(appThemes[light ? 'default-light' : 'default-dark']!, accent: scheme.primary);
   final bg = scheme.surface;
-  final base = ThemeData(colorScheme: scheme, brightness: Brightness.dark, fontFamily: 'Inter', useMaterial3: true);
+  final base = ThemeData(colorScheme: scheme, brightness: brightness, fontFamily: 'Inter', useMaterial3: true);
   return base.copyWith(
     scaffoldBackgroundColor: bg,
     canvasColor: bg,
@@ -23,13 +27,19 @@ ThemeData phoneTheme(ColorScheme? dynamic, {bool amoled = true}) {
   );
 }
 
-/// The 1.2 Android text styles (styles.xml), dark mode colors.
+/// The 1.2 Android text styles (styles.xml), with its dark and light mode colors.
 class PhoneText {
-  static const title = Color(0xFFDADADA);
-  static const subtitle = Color(0xFF9B9B9B);
-  static const labelMedium = TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: title);
-  static const labelSmall = TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: subtitle);
-  static const titleLarge = TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: title);
-  static const headlineMedium = TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: title);
-  static const titleMedium = TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: subtitle);
+  static Color title = const Color(0xFFDADADA);
+  static Color subtitle = const Color(0xFF9B9B9B);
+
+  static void apply(bool light) {
+    title = light ? const Color(0xFF1F1F1F) : const Color(0xFFDADADA);
+    subtitle = light ? const Color(0xFF5F5F5F) : const Color(0xFF9B9B9B);
+  }
+
+  static TextStyle get labelMedium => TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: title);
+  static TextStyle get labelSmall => TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: subtitle);
+  static TextStyle get titleLarge => TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: title);
+  static TextStyle get headlineMedium => TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: title);
+  static TextStyle get titleMedium => TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: subtitle);
 }

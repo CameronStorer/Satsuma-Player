@@ -17,7 +17,7 @@ import 'ui/pages.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/phone/phone_theme.dart';
-import 'ui/widgets.dart' show isDesktop, phoneUi, showFavorites, showRatings, nativeAspectRatio, blurExplicit, coverRes;
+import 'ui/widgets.dart' show isDesktop, phoneUi, showFavorites, showRatings, nativeAspectRatio, blurExplicit, coverRes, roundedCorners;
 
 /// Linux: the release tarball carries libmpv in lib/ for systems without it. A system libmpv
 /// still wins, since it matches the system's audio setup.
@@ -127,7 +127,19 @@ class _SatsumaAppState extends State<SatsumaApp> with WidgetsBindingObserver {
   String _theme = '';
 
   /// Rebuilds the app (new theme) only when a phone look setting changes.
-  String _themeKey() => '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')} ${phoneUi ? '' : _applyDesktopTheme()}';
+  String _themeKey() {
+    roundedCorners = !phoneUi || widget.app.get<bool>('phoneRounded');
+    return phoneUi
+      ? '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')} ${_phoneLight()} ${widget.app.get<int>('phoneAccent')} ${widget.app.get<bool>('phoneRounded')}'
+      : _applyDesktopTheme();
+  }
+
+  /// The phone's Theme setting: Dark, Light, or the system's.
+  bool _phoneLight() => switch (widget.app.get<String>('phoneThemeMode')) {
+        'light' => true,
+        'system' => WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light,
+        _ => false,
+      };
 
   void _themeChanged() {
     final t = _themeKey();
@@ -154,10 +166,17 @@ class _SatsumaAppState extends State<SatsumaApp> with WidgetsBindingObserver {
   @override
   // Phones take the wallpaper colors (Material You), like the 1.2 Android app.
   Widget build(BuildContext context) => DynamicColorBuilder(
-        builder: (_, dark) => MaterialApp(
+        builder: (light, dark) => MaterialApp(
             title: 'Satsuma Player',
             scaffoldMessengerKey: _messenger,
-            theme: phoneUi ? phoneTheme(widget.app.get<bool>('phoneDynamicColor') ? dark : null, amoled: widget.app.get<bool>('phoneAmoled')) : satsumaTheme(),
+            theme: phoneUi
+                ? phoneTheme(
+                    widget.app.get<bool>('phoneDynamicColor') ? (_phoneLight() ? light : dark) : null,
+                    amoled: widget.app.get<bool>('phoneAmoled'),
+                    light: _phoneLight(),
+                    accent: Color(widget.app.get<int>('phoneAccent')),
+                  )
+                : satsumaTheme(),
             debugShowCheckedModeBanner: false,
             builder: (context, child) => isDesktop ? _Zoom(app: widget.app, child: child!) : child!,
             home: ListenableBuilder(

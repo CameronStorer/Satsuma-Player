@@ -161,7 +161,7 @@ class _Header extends StatelessWidget {
         const SizedBox(width: 16),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Satsuma Player', maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.titleLarge),
+            Text('Satsuma Player', maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.titleLarge),
             Text(host, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.titleMedium),
           ]),
         ),
@@ -206,7 +206,7 @@ class _Title extends StatelessWidget {
           if (action != null)
             TextButton(
               onPressed: onAction,
-              child: Text(action!, style: const TextStyle(fontSize: 14, color: PhoneText.subtitle, fontWeight: FontWeight.w400)),
+              child: Text(action!, style: TextStyle(fontSize: 14, color: PhoneText.subtitle, fontWeight: FontWeight.w400)),
             ),
         ]),
       );

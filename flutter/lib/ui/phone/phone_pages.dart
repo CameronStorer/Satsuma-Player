@@ -348,7 +348,7 @@ class PhoneRow extends StatelessWidget {
             if (onMenu != null)
               Builder(
                 builder: (context) => IconButton(
-                  icon: const Icon(Icons.more_vert, size: 20, color: PhoneText.title),
+                  icon: Icon(Icons.more_vert, size: 20, color: PhoneText.title),
                   onPressed: () => onMenu!(_center(context)),
                 ),
               ),
@@ -398,7 +398,7 @@ class GenreTile extends StatelessWidget {
         child: Row(children: [
           Container(width: 4, height: 40, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, borderRadius: BorderRadius.circular(2))),
           const SizedBox(width: 12),
-          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, color: PhoneText.title))),
+          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, color: PhoneText.title))),
         ]),
       );
 }

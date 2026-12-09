@@ -22,7 +22,7 @@ class PhoneTopBar extends StatelessWidget {
         child: Row(children: [
           const SizedBox(width: 4),
           IconButton(icon: const Icon(Icons.arrow_back), onPressed: NavScope.of(context).back),
-          Expanded(child: Text(title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 20, color: PhoneText.title))),
+          Expanded(child: Text(title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, color: PhoneText.title))),
           if (onMenu != null)
             Builder(builder: (context) => IconButton(icon: const Icon(Icons.more_vert), onPressed: () => onMenu!(Offset.zero))),
           const SizedBox(width: 4),
@@ -92,7 +92,7 @@ class _HeartState extends State<_Heart> {
 Widget _titles(String title, String line2, String line3, {VoidCallback? onLine2}) => Padding(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
       child: Column(children: [
-        Text(title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: PhoneText.title)),
+        Text(title, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: PhoneText.title)),
         const SizedBox(height: 4),
         GestureDetector(onTap: onLine2, child: Text(line2, textAlign: TextAlign.center, style: PhoneText.labelMedium)),
         if (line3.isNotEmpty) Text(line3, textAlign: TextAlign.center, style: PhoneText.labelSmall),
@@ -105,7 +105,7 @@ Widget _numbered(BuildContext context, AppState app, List<Song> songs, int i, Vo
   return ListenableBuilder(
     listenable: app.engine!,
     builder: (context, _) => PhoneRow(
-      image: SizedBox(width: 52, child: Center(child: Text('${s.track ?? i + 1}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: PhoneText.subtitle)))),
+      image: SizedBox(width: 52, child: Center(child: Text('${s.track ?? i + 1}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: PhoneText.subtitle)))),
       title: s.title,
       subtitle: songLine(app, s),
       highlight: app.engine!.current?.id == s.id,
@@ -216,7 +216,7 @@ class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
                     _titles(p.name, count(snap.hasData ? songs.length : p.songCount, 'song'), fmtLength(p.duration)),
                     _PlayShuffle(app: app, songs: songs),
                     if (!snap.hasData) const Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
-                    if (snap.hasData && songs.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Text('This playlist is empty', style: PhoneText.labelSmall)),
+                    if (snap.hasData && songs.isEmpty) Padding(padding: EdgeInsets.all(32), child: Text('This playlist is empty', style: PhoneText.labelSmall)),
                   ]);
                 },
               ),
@@ -250,7 +250,7 @@ class _PhoneArtistPageState extends State<PhoneArtistPage> {
         padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
         child: Row(children: [
           Expanded(child: Text(t, style: PhoneText.titleLarge)),
-          if (action != null) TextButton(onPressed: onAction, child: Text(action, style: const TextStyle(color: PhoneText.subtitle))),
+          if (action != null) TextButton(onPressed: onAction, child: Text(action, style: TextStyle(color: PhoneText.subtitle))),
         ]),
       );
 

@@ -103,7 +103,7 @@ class _PhoneSearchState extends State<PhoneSearch> {
                   final r = snap.data!;
                   bool show(String k) => _filter == 'all' || _filter == k;
                   if (r.artists.isEmpty && r.albums.isEmpty && r.songs.isEmpty) {
-                    return const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.search_off, size: 48, color: PhoneText.subtitle),
                       SizedBox(height: 8),
                       Text('No results.', style: PhoneText.titleLarge),
