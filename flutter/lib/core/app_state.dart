@@ -8,12 +8,14 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:dbus/dbus.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'discord.dart';
 import 'remote_server.dart';
+import 'home_widget_sync.dart';
 import 'song_notifications.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
@@ -54,6 +56,8 @@ class AppState extends ChangeNotifier {
   DiscordPresence? discord;
   SongNotifications? songNotes;
   RemoteServer? remote;
+  HomeWidgetSync? homeWidget;
+  bool _awake = false;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -204,6 +208,7 @@ class AppState extends ChangeNotifier {
     'remotePort': 4333,
     'remoteUsername': 'satsuma',
     'remotePassword': '', // made up on first use, like 1.2's random default
+    'alwaysOnDisplay': false, // 1.2 Android: keep the screen on while the app is open
     'songNotifications': false, // 1.2: desktop notification on song change
     'discord': false,
     'discordClientId': '1165957668758900787',
@@ -351,6 +356,10 @@ class AppState extends ChangeNotifier {
       preservePitch: get('preservePitch'),
     );
     songNotes?.enabled = get('songNotifications');
+    if (!kIsWeb && Platform.isAndroid && get<bool>('alwaysOnDisplay') != _awake) {
+      _awake = get<bool>('alwaysOnDisplay');
+      WakelockPlus.toggle(enable: _awake).then((_) {}, onError: (_) {});
+    }
     if (remote != null) {
       if (get<bool>('remoteEnabled') && get<String>('remotePassword').isEmpty) {
         final r = Random.secure();
@@ -458,6 +467,8 @@ class AppState extends ChangeNotifier {
     songNotes = null;
     remote?.dispose();
     remote = null;
+    homeWidget?.dispose();
+    homeWidget = null;
     engine?.dispose();
     engine = null;
   }
@@ -554,6 +565,8 @@ class AppState extends ChangeNotifier {
     songNotes = null;
     remote?.dispose();
     remote = null;
+    homeWidget?.dispose();
+    homeWidget = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     navidrome = null;
@@ -584,6 +597,8 @@ class AppState extends ChangeNotifier {
     discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;
     songNotes?.dispose();
     songNotes = !kIsWeb && SongNotifications.supported ? (SongNotifications(engine!)..start()) : null;
+    homeWidget?.dispose();
+    homeWidget = !kIsWeb && HomeWidgetSync.supported ? (HomeWidgetSync(engine!)..start()) : null;
     remote?.dispose();
     remote = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
         ? RemoteServer(engine!, setStarred: setStarred, setRating: setRating)

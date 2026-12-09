@@ -681,6 +681,7 @@ class _SettingsPageState extends State<SettingsPage> {
           [
             (title: 'Wallpaper colors', description: 'Take the accent colors from your wallpaper (Material You, Android 12 and up)', control: _switch('phoneDynamicColor')),
             (title: 'Pure black', description: 'AMOLED dark theme: black backgrounds', control: _switch('phoneAmoled')),
+            (title: 'Always on display', description: 'Keep the screen on while Satsuma Player is open', control: _switch('alwaysOnDisplay')),
             (title: 'Show audio quality', description: 'The bitrate and audio format are shown for each song', control: _switch('showQuality')),
             (title: 'Show album year', description: 'Shows the year of each album on artist pages', control: _switch('showAlbumYear')),
             (title: 'Grid columns', description: 'Columns in the playlist, track and album grids (pinch a grid to change it there)', control: _number('phoneSpan', min: 1, max: 6)),
