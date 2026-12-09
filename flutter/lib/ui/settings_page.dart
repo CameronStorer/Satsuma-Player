@@ -228,6 +228,11 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             (title: 'Close to tray', description: 'Closing the window keeps the music playing; quit from the tray icon', control: _switch('closeToTray')),
             (title: 'Playerbar fullscreen toggle', description: 'Allows clicking the album art on the player bar to open the full screen player', control: _switch('playerBarFullscreen')),
+            (
+              title: 'Fullscreen player auto-open timeout (minutes)',
+              description: 'Automatically opens the full screen player after this many minutes without input while a song is playing. 0 turns it off',
+              control: _number('fullscreenAfter', min: 0, max: 60),
+            ),
             (title: 'Show skip buttons', description: 'Show or hide the skip buttons on the player bar', control: _switch('skipButtons')),
             (title: 'Skip backward (seconds)', description: 'How far the skip backward button and hotkey go back', control: _number('skipBackSeconds', min: 1, max: 60, unit: 's')),
             (title: 'Skip forward (seconds)', description: 'How far the skip forward button and hotkey go ahead', control: _number('skipForwardSeconds', min: 1, max: 60, unit: 's')),
@@ -298,6 +303,11 @@ class _SettingsPageState extends State<SettingsPage> {
           'desktop',
           [
             (title: 'Sidebar playlist list', description: 'Show or hide the playlist list in the sidebar', control: _switch('sidebarPlaylists')),
+            (
+              title: 'Playlist filter regex',
+              description: 'Hide playlists in the sidebar that match this regular expression. Press Enter to save',
+              control: _text('sidebarPlaylistRegex', hint: r'^\[Archive\]'),
+            ),
             (title: 'Sidebar configuration', description: 'Select the extra pages that appear in the sidebar', control: ToolTextButton(label: 'Edit', onTap: _editSidebar)),
           ],
         ),

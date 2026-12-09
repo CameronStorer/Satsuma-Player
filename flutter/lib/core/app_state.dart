@@ -140,6 +140,8 @@ class AppState extends ChangeNotifier {
     'rgClip': true,
     'rgFallback': 0,
     'preservePitch': true,
+    'sidebarPlaylistRegex': '',
+    'fullscreenAfter': 0, // minutes idle while playing before the full screen player opens (0: off)
     'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
     'discord': false,
     'discordClientId': '1165957668758900787',

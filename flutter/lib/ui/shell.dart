@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -53,10 +55,37 @@ class _ShellState extends State<Shell> {
 
   void _save(String key) => widget.app.set(key, (key == 'sidebarWidth' ? _sidebarW : _queueW).round());
 
+  // 1.2's "Fullscreen player auto-open timeout": no input for that long while playing.
+  Timer? _idle;
+  void _active([Object? _]) {
+    _idle?.cancel();
+    final m = widget.app.get<int>('fullscreenAfter');
+    if (m <= 0 || _fullScreen) return;
+    _idle = Timer(Duration(minutes: m), () {
+      if (mounted && (widget.app.engine?.playing ?? false) && !_fullScreen) setState(() => _fullScreen = true);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _active();
+    widget.app.engine?.addListener(_onEngine);
+  }
+
+  bool _wasPlaying = false;
+  void _onEngine() {
+    final p = widget.app.engine?.playing ?? false;
+    if (p && !_wasPlaying) _active(); // the clock starts when playback does
+    _wasPlaying = p;
+  }
+
   void _toggle(String p) => setState(() => p == 'fullscreen' ? _fullScreen = !_fullScreen : _panel = _panel == p ? null : p);
 
   @override
   void dispose() {
+    _idle?.cancel();
+    widget.app.engine?.removeListener(_onEngine);
     nav.dispose();
     super.dispose();
   }
@@ -84,11 +113,16 @@ class _ShellState extends State<Shell> {
         // Keeps at least 360 px for the page.
         final queueW = _queueW.clamp(250.0, (box.maxWidth - sidebarW - 360).clamp(250.0, 960.0));
         final hotkeys = appHotkeys(widget.app, nav, _toggle, palette: () => showCommandPalette(context, widget.app, nav));
-        return Focus(
+        return Listener(
+          onPointerDown: _active,
+          onPointerHover: _active,
+          onPointerSignal: _active,
+          child: Focus(
           autofocus: true,
           // While typing (search, dialogs) only Ctrl+K and Ctrl+F act; the other keys (Space,
           // Shift/Ctrl+arrows) belong to the text field.
           onKeyEvent: (node, event) {
+            _active();
             if (event is KeyUpEvent) return KeyEventResult.ignored;
             final typing = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
             for (final (_, keys, activator, action) in hotkeys) {
@@ -145,6 +179,7 @@ class _ShellState extends State<Shell> {
                 PlayerBar(app: widget.app, panel: _panel, onPanel: _toggle),
               ],
             ),
+          ),
           ),
         );
       },

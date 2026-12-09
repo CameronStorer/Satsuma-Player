@@ -394,6 +394,15 @@ class _NavItemState extends State<_NavItem> {
 /// The sidebar's playlists: 48 px cover, name, song count and length. With [covers] (the
 /// collapsed rail) only the covers, in a column that scrolls with the rail. Songs dragged from a
 /// table drop onto a playlist to add them.
+RegExp? _hidePattern(String source) {
+  if (source.trim().isEmpty) return null;
+  try {
+    return RegExp(source);
+  } catch (_) {
+    return null; // not a valid pattern: hide nothing
+  }
+}
+
 class SidebarPlaylists extends StatelessWidget {
   const SidebarPlaylists({super.key, required this.app, required this.nav, this.covers = false});
   final AppState app;
@@ -461,7 +470,9 @@ class SidebarPlaylists extends StatelessWidget {
           key: ValueKey(version),
           future: loadPlaylists(app),
           builder: (context, snap) {
-            final items = snap.data ?? const <Playlist>[];
+            // 1.2's "Playlist filter regex": hide playlists whose name matches.
+            final hide = _hidePattern(app.get<String>('sidebarPlaylistRegex'));
+            final items = [for (final p in snap.data ?? const <Playlist>[]) if (hide == null || !hide.hasMatch(p.name)) p];
             Widget item(BuildContext context, int i) {
               final p = items[i];
               final active = nav.current.id == 'playlist:${p.id}';
