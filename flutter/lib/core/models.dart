@@ -1,5 +1,13 @@
 // Library items as the Subsonic API returns them, kept to the fields the app uses.
 
+/// Cover art ids of songs and albums tagged explicit (OpenSubsonic explicitStatus), for 1.2's
+/// "Blur explicit images".
+final explicitCovers = <String>{};
+
+void _explicit(Map<String, dynamic> j) {
+  if (j['explicitStatus'] == 'explicit' && j['coverArt'] is String) explicitCovers.add(j['coverArt'] as String);
+}
+
 class Song {
   Song({
     required this.id,
@@ -54,7 +62,12 @@ class Song {
   final int duration;
   final String? genre;
 
-  factory Song.fromJson(Map<String, dynamic> j) => Song(
+  factory Song.fromJson(Map<String, dynamic> j) {
+    _explicit(j);
+    return Song._fromJson(j);
+  }
+
+  factory Song._fromJson(Map<String, dynamic> j) => Song(
         id: '${j['id']}',
         title: (j['title'] ?? j['name'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
@@ -133,7 +146,12 @@ class Album {
   final int duration;
   bool starred;
 
-  factory Album.fromJson(Map<String, dynamic> j) => Album(
+  factory Album.fromJson(Map<String, dynamic> j) {
+    _explicit(j);
+    return Album._fromJson(j);
+  }
+
+  factory Album._fromJson(Map<String, dynamic> j) => Album(
         id: '${j['id']}',
         name: (j['name'] ?? j['title'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,

@@ -66,7 +66,7 @@ class Subsonic {
       url('stream', {'id': id, if (maxBitRate > 0) ...{'maxBitRate': '$maxBitRate', 'format': 'opus'}}).toString();
 
   String? coverUrl(String? id, {int size = 300}) =>
-      id == null ? null : url('getCoverArt', {'id': id, 'size': '$size'}).toString();
+      id == null ? null : url('getCoverArt', {'id': id, if (size > 0) 'size': '$size'}).toString();
 
   List<Song> _songs(Object? list) => [for (final s in (list as List? ?? const [])) Song.fromJson(s as Map<String, dynamic>)];
 

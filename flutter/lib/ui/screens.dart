@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -250,7 +251,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final tint = _tint ?? SatsumaColors.surface;
     return Stack(
       children: [
-        Positioned.fill(child: CustomPaint(painter: FadePainter(Color.lerp(tint, Colors.black, 0.34)!))),
+        Positioned.fill(
+          child: app.get<bool>('albumBackground')
+              ? HeaderBackground(image: app.subsonic?.coverUrl(album.coverArt, size: 600), blur: app.get<int>('albumBackgroundBlur'))
+              : CustomPaint(painter: FadePainter(Color.lerp(tint, Colors.black, 0.34)!)),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(32, 83, 32, 12),
           child: Column(
@@ -446,12 +451,40 @@ class FadePainter extends CustomPainter {
     const bands = 64;
     final h = min(size.height, fade) / bands; // 1.2's headers fade out over 400 px
     for (var i = 0; i < bands; i++) {
-      canvas.drawRect(Rect.fromLTWH(0, i * h, size.width, h + 1), Paint()..color = Color.lerp(color, SatsumaColors.background, (i + 0.5) / bands)!);
+      canvas.drawRect(Rect.fromLTRB(0, (i * h).floorToDouble(), size.width, ((i + 1) * h).floorToDouble()), Paint()..color = Color.lerp(color, SatsumaColors.background, (i + 0.5) / bands)!);
     }
   }
 
   @override
   bool shouldRepaint(FadePainter old) => old.color != color;
+}
+
+/// 1.2's album/artist background image: the art blurred at 70% under a fade into the page.
+class HeaderBackground extends StatelessWidget {
+  const HeaderBackground({super.key, required this.image, required this.blur});
+  final String? image;
+
+  /// In rem (16 px), like 1.2's setting.
+  final int blur;
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        if (image != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 64,
+            child: Opacity(
+              opacity: 0.7,
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: blur * 16.0, sigmaY: blur * 16.0, tileMode: TileMode.decal),
+                child: Image.network(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+              ),
+            ),
+          ),
+        Opacity(opacity: 0.9, child: CustomPaint(painter: FadePainter(const Color(0x0D000000), fade: double.infinity))),
+      ]);
 }
 
 /// Brand icons that open the item on other services: (asset name, service name, url).

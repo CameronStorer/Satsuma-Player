@@ -415,7 +415,7 @@ class _FeaturedItemState extends State<_FeaturedItem> {
                             album.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontFamily: 'InterDisplay', fontSize: titleSize, fontWeight: FontWeight.w900, height: 1.1, color: Colors.white, shadows: _shadow),
+                            style: TextStyle(fontFamily: displayFont, fontSize: titleSize, fontWeight: FontWeight.w900, height: 1.1, color: Colors.white, shadows: _shadow),
                           ),
                           const SizedBox(height: 8),
                           Text(

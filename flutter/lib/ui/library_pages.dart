@@ -66,7 +66,7 @@ class PageHeaderBar extends StatelessWidget {
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontFamily: 'InterDisplay', fontSize: subtitle == null ? 36 : 26, fontWeight: FontWeight.w700, height: 1.2),
+                              style: TextStyle(fontFamily: displayFont, fontSize: subtitle == null ? 36 : 26, fontWeight: FontWeight.w700, height: 1.2),
                             ),
                           ),
                           ?titleMenu,

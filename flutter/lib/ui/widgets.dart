@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 
@@ -36,18 +37,20 @@ class Cover extends StatelessWidget {
     final saved = app.offline?.coverFile(id);
     // Ask for a few fixed sizes only: a size that follows the layout changes the URL on every
     // pixel of a window resize, and each change downloads and decodes every cover again.
-    final px = const [96, 192, 320, 600].firstWhere((b) => b >= size * 2, orElse: () => 600);
+    final px = coverRes != 0 ? coverRes : const [96, 192, 320, 600].firstWhere((b) => b >= size * 2, orElse: () => 600);
     final url = app.subsonic?.coverUrl(id, size: px);
+    final fit = nativeAspectRatio ? BoxFit.contain : BoxFit.cover;
+    Widget image = saved != null
+        ? Image.file(saved, fit: fit, gaplessPlayback: true, cacheWidth: px > 0 ? px : null)
+        : url == null
+            ? _placeholder()
+            : Image.network(url, fit: fit, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder());
+    if (blurExplicit && explicitCovers.contains(id)) {
+      image = ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: size / 8, sigmaY: size / 8, tileMode: TileMode.decal), child: image);
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: SizedBox.square(
-        dimension: size,
-        child: saved != null
-            ? Image.file(saved, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: px)
-            : url == null
-                ? _placeholder()
-                : Image.network(url, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder()),
-      ),
+      child: SizedBox.square(dimension: size, child: image),
     );
   }
 
@@ -59,6 +62,11 @@ class Cover extends StatelessWidget {
 
 /// 1.2's "Show favorites" and "Show star ratings" (Settings > General > Application).
 bool showFavorites = true, showRatings = true;
+
+/// 1.2's "Use native cover art aspect ratio", "Blur explicit images" and "Image resolution"
+/// (0: sized to fit, -1: the original file, else that many pixels).
+bool nativeAspectRatio = false, blurExplicit = false;
+int coverRes = 0;
 
 /// 0-5 stars; tap a star to set it, tap the current one to clear. Hidden with Show star
 /// ratings off, unless [always] (the Rate dialogs).

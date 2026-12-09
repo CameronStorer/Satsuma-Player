@@ -261,6 +261,45 @@ class _SettingsPageState extends State<SettingsPage> {
           'desktop',
           [
             (title: 'Zoom percentage', description: 'Sets the zoom percentage for the application (Ctrl+= and Ctrl+-)', control: _number('zoom', min: 50, max: 300, unit: '%')),
+            (
+              title: 'Font type',
+              description: 'Built-in font selects one of the fonts provided by Satsuma Player. System font allows you to select any font provided by your operating system. Custom allows you to provide your own font',
+              control: _select<String>(app.get('fontType'), const {'builtin': 'Built-in font', 'system': 'System font', 'custom': 'Custom font'}, (v) => app.set('fontType', v)),
+            ),
+            if (app.get<String>('fontType') == 'builtin')
+              (title: 'Font', description: 'Sets the font to use for the application', control: _select<String>(app.get('font'), const {'Inter': 'Inter', 'Poppins': 'Poppins'}, (v) => app.set('font', v)))
+            else if (app.get<String>('fontType') == 'system')
+              (title: 'Font', description: 'The name of a font installed on this computer, such as "Noto Sans"', control: _text('systemFont', hint: 'Font family'))
+            else
+              (
+                title: 'Font',
+                description: app.get<String>('customFont').isEmpty ? 'Choose a .ttf or .otf font file' : app.get<String>('customFont'),
+                control: TextButton(
+                  onPressed: () async {
+                    final r = await FilePicker.pickFiles(dialogTitle: 'Choose a font', type: FileType.custom, allowedExtensions: const ['ttf', 'otf']);
+                    final path = r.firstOrNull?.path;
+                    if (path != null) app.set('customFont', path);
+                  },
+                  child: const Text('Choose file'),
+                ),
+              ),
+            (title: 'Album background image', description: 'Adds a background image for album pages containing the album art', control: _switch('albumBackground')),
+            if (app.get<bool>('albumBackground'))
+              (title: 'Album background image blur size', description: 'Adjusts the amount of blur applied to the album background image', control: _number('albumBackgroundBlur', min: 0, max: 6, unit: ' rem')),
+            (title: 'Artist background image', description: 'Adds a background image for artist pages containing the artist art', control: _switch('artistBackground')),
+            if (app.get<bool>('artistBackground'))
+              (title: 'Artist background image blur size', description: 'Adjusts the amount of blur applied to the artist background image', control: _number('artistBackgroundBlur', min: 0, max: 6, unit: ' rem')),
+            (
+              title: 'Use native cover art aspect ratio',
+              description: 'If enabled, cover art will be shown using their native aspect ratio. For art that is not 1:1, the remaining space will be empty',
+              control: _switch('nativeAspectRatio'),
+            ),
+            (title: 'Blur explicit images', description: 'Album and song artwork tagged as explicit will be blurred', control: _switch('blurExplicit')),
+            (
+              title: 'Image resolution',
+              description: 'The resolution for the images used around the app. Original uses the image file as it is',
+              control: _select<int>(app.get('imageRes'), const {0: 'Sized to fit (default)', 300: '300 px', 600: '600 px', 1000: '1000 px', -1: 'Original'}, (v) => app.set('imageRes', v)),
+            ),
             (title: 'Show favorites', description: 'Controls if the favorite (heart) buttons show up in the interface', control: _switch('showFavorites')),
             (title: 'Show star ratings', description: 'Controls if the star ratings feature shows up in the interface', control: _switch('showRatings')),
             (title: 'Home featured carousel', description: 'Controls whether to show the large featured carousel on the home page', control: _switch('homeCarousel')),
@@ -668,7 +707,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 44, 0),
                 child: Row(children: [
-                  const Text('Settings', style: TextStyle(fontFamily: 'InterDisplay', fontSize: 36, fontWeight: FontWeight.w700)),
+                  Text('Settings', style: TextStyle(fontFamily: displayFont, fontSize: 36, fontWeight: FontWeight.w700)),
                   const Spacer(),
                   PageSearch(query: _query, onChanged: (v) => setState(() => _query = v)),
                   const SizedBox(width: 4),

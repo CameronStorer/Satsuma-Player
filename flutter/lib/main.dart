@@ -1,8 +1,10 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_service_mpris/audio_service_mpris.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:media_kit/media_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,7 +16,7 @@ import 'ui/pages.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/phone/phone_theme.dart';
-import 'ui/widgets.dart' show isDesktop, phoneUi, showFavorites, showRatings;
+import 'ui/widgets.dart' show isDesktop, phoneUi, showFavorites, showRatings, nativeAspectRatio, blurExplicit, coverRes;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -81,7 +83,30 @@ class _SatsumaAppState extends State<SatsumaApp> with WidgetsBindingObserver {
     final id = app.get<String>(light ? 'appThemeLight' : 'appTheme');
     final accent = app.get<bool>('useThemeAccent') ? null : Color(app.get<int>('accentColor'));
     SatsumaColors.apply(appThemes[id] ?? appThemes['default-dark']!, accent: accent);
-    return '$id ${accent?.toARGB32()}';
+    final system = app.get<String>('systemFont').trim();
+    final custom = app.get<String>('customFont');
+    final family = 'custom-${custom.hashCode}';
+    appFont = switch (app.get<String>('fontType')) {
+      'system' when system.isNotEmpty => system,
+      'custom' when _fonts.contains(family) => family,
+      _ => app.get<String>('font'),
+    };
+    if (app.get<String>('fontType') == 'custom' && custom.isNotEmpty && !_fonts.contains(family)) _loadFont(custom, family);
+    return '$id ${accent?.toARGB32()} $appFont';
+  }
+
+  /// Custom font files loaded so far (by family name).
+  final _fonts = <String>{};
+
+  Future<void> _loadFont(String path, String family) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+      _fonts.add(family);
+      _themeChanged();
+    } catch (e) {
+      widget.app.onMessage?.call('Could not load the font file: $e');
+    }
   }
 
   String _theme = '';
@@ -142,6 +167,9 @@ class _Zoom extends StatelessWidget {
         builder: (context, _) {
           showFavorites = app.get('showFavorites');
           showRatings = app.get('showRatings');
+          nativeAspectRatio = app.get('nativeAspectRatio');
+          blurExplicit = app.get('blurExplicit');
+          coverRes = app.get('imageRes');
           final mq = MediaQuery.of(context);
           final size = mq.size / (app.get<int>('zoom').clamp(50, 300) / 100);
           return FittedBox(

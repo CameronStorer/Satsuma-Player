@@ -42,6 +42,11 @@ class SatsumaColors {
   }
 }
 
+/// Settings > Font (1.2's built-in, system or custom font). Big titles use Inter's display cut,
+/// like the browser picks for large text; any other font is used as is.
+String appFont = 'Inter';
+String get displayFont => appFont == 'Inter' ? 'InterDisplay' : appFont;
+
 ThemeData satsumaTheme() {
   final scheme = (SatsumaColors.dark ? ColorScheme.dark : ColorScheme.light)(
     primary: SatsumaColors.primary,
@@ -52,7 +57,7 @@ ThemeData satsumaTheme() {
     surfaceContainerHighest: SatsumaColors.surface,
     outline: SatsumaColors.divider,
   );
-  final base = ThemeData(colorScheme: scheme, brightness: SatsumaColors.dark ? Brightness.dark : Brightness.light, fontFamily: 'Inter', useMaterial3: true);
+  final base = ThemeData(colorScheme: scheme, brightness: SatsumaColors.dark ? Brightness.dark : Brightness.light, fontFamily: appFont, useMaterial3: true);
   return base.copyWith(
     scaffoldBackgroundColor: SatsumaColors.background,
     canvasColor: SatsumaColors.background,

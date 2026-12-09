@@ -129,7 +129,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                         ),
                       ),
                       const SizedBox(width: 16),
-                      Expanded(child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'InterDisplay', fontSize: 36, fontWeight: FontWeight.w700))),
+                      Expanded(child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: displayFont, fontSize: 36, fontWeight: FontWeight.w700))),
                     ]),
                   ),
                 ),
@@ -161,7 +161,11 @@ class _ArtistScreenState extends State<ArtistScreen> {
           ),
         );
     return Stack(children: [
-      Positioned.fill(child: CustomPaint(painter: FadePainter(Color.lerp(_tint ?? const Color(0xFF7A7A7A), Colors.black, 0.34)!))),
+      Positioned.fill(
+        child: app.get<bool>('artistBackground')
+            ? HeaderBackground(image: d.info.image ?? app.subsonic?.coverUrl('ar-${widget.id}', size: 600), blur: app.get<int>('artistBackgroundBlur'))
+            : CustomPaint(painter: FadePainter(Color.lerp(_tint ?? const Color(0xFF7A7A7A), Colors.black, 0.34)!)),
+      ),
       Padding(
         padding: const EdgeInsets.fromLTRB(32, 83, 32, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

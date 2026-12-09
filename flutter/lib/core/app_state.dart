@@ -147,6 +147,17 @@ class AppState extends ChangeNotifier {
     'followSystemTheme': false,
     'useThemeAccent': true,
     'accentColor': 0xFFFF8C00,
+    'fontType': 'builtin', // 1.2 Font type: builtin, system or custom
+    'font': 'Inter', // built-in font
+    'systemFont': '', // a font family installed on this computer
+    'customFont': '', // path to a .ttf/.otf file
+    'albumBackground': false,
+    'albumBackgroundBlur': 6, // rem, as in 1.2
+    'artistBackground': true,
+    'artistBackgroundBlur': 6,
+    'nativeAspectRatio': false,
+    'blurExplicit': false,
+    'imageRes': 0, // 0: sized to fit, -1: original file, else pixels
     'showFavorites': true,
     'showRatings': true,
     'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
