@@ -90,6 +90,36 @@ class _SettingsPageState extends State<SettingsPage> {
         ]),
       );
 
+  Widget _text(String key, {String? hint}) => SizedBox(
+        width: 250,
+        height: 36,
+        child: TextFormField(
+          key: ValueKey('$key-${app.get<String>(key)}'),
+          initialValue: app.get<String>(key),
+          style: const TextStyle(fontSize: 13),
+          decoration: InputDecoration(
+            hintText: hint,
+            isDense: true,
+            filled: true,
+            fillColor: const Color(0xFF141414),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(3), borderSide: BorderSide.none),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          ),
+          onFieldSubmitted: (v) => app.set(key, v.trim()),
+          onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+          onChanged: (v) => _textEdits[key] = v,
+        ),
+      );
+  final _textEdits = <String, String>{};
+
+  @override
+  void dispose() {
+    for (final MapEntry(:key, :value) in _textEdits.entries) {
+      if (value.trim() != app.get<String>(key)) app.set(key, value.trim());
+    }
+    super.dispose();
+  }
+
   Widget _quality(int value, void Function(int) set) =>
       _select<int>(value, const {0: 'Original', 320: '320 kbps', 192: '192 kbps', 128: '128 kbps', 96: '96 kbps'}, set);
 
@@ -240,6 +270,24 @@ class _SettingsPageState extends State<SettingsPage> {
               description: 'Skip songs rated under this many stars when they come up (0: off; unrated songs always play)',
               control: _number('skipBelowRating', min: 0, max: 5),
             ),
+          ],
+        ),
+        (
+          'Discord',
+          'desktop',
+          [
+            (
+              title: 'Discord rich presence',
+              description: 'Shows the song playing on your Discord profile (the Discord app must be running)',
+              control: _switch('discord'),
+            ),
+            (
+              title: 'Discord application ID',
+              description: 'The Discord application used for the presence (default is the one 1.2 used). Press Enter to save',
+              control: _text('discordClientId', hint: '1165957668758900787'),
+            ),
+            (title: 'Show paused', description: 'Keep showing the song while it is paused', control: _switch('discordShowPaused')),
+            (title: 'Show as listening', description: 'Shows "Listening to" instead of "Playing" on your profile', control: _switch('discordListening')),
           ],
         ),
         (

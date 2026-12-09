@@ -93,7 +93,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
         future: _data,
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text("Couldn't load this artist", style: mutedText(context, size: 14)));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
           final d = snap.data!;
           final app = widget.app;
           return ListenableBuilder(

@@ -12,6 +12,7 @@ import 'command_palette.dart';
 import 'nav.dart';
 import 'screens.dart';
 import 'shell.dart' show section;
+import 'collections.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -41,6 +42,7 @@ class Sidebar extends StatefulWidget {
 class _SidebarState extends State<Sidebar> {
   bool _libraryOpen = true;
   bool _playlistsOpen = true;
+  bool _collectionsOpen = true;
 
   // id, label, icon, icon when active (1.2's Remix sidebar icons).
   static const _items = [
@@ -86,6 +88,51 @@ class _SidebarState extends State<Sidebar> {
         ),
       );
 
+  /// 1.2's Collections list: saved Tracks/Albums filters, with Rename and Delete.
+  List<Widget> _collections(BuildContext context, AppState app, AppNav nav) {
+    final list = Collection.all(app);
+    if (list.isEmpty) return const [];
+    return [
+      const SizedBox(height: 4),
+      const Divider(height: 1, color: Color(0xFF1A1A1A)),
+      const SizedBox(height: 10),
+      _Header('Collections', open: _collectionsOpen, onToggle: () => setState(() => _collectionsOpen = !_collectionsOpen)),
+      const SizedBox(height: 2),
+      if (_collectionsOpen) ...[
+        for (final c in list)
+          GestureDetector(
+            onSecondaryTapUp: (d) => _collectionMenu(context, app, nav, c, d.globalPosition),
+            child: _NavItem(
+              label: c.name,
+              icon: c.type == 'album' ? RemixIcons.album_line : RemixIcons.music_2_line,
+              activeIcon: c.type == 'album' ? RemixIcons.album_fill : RemixIcons.music_2_fill,
+              selected: nav.current.id == 'collection:${c.id}',
+              onTap: () => nav.root(section(app, 'collection:${c.id}')),
+              onMore: (at) => _collectionMenu(context, app, nav, c, at),
+            ),
+          ),
+        const SizedBox(height: 12),
+      ],
+    ];
+  }
+
+  Future<void> _collectionMenu(BuildContext context, AppState app, AppNav nav, Collection c, Offset at) async {
+    final pick = await showMenu<String>(
+      context: context,
+      position: menuAt(context, at),
+      items: const [
+        PopupMenuItem(value: 'rename', height: 36, child: Text('Rename')),
+        PopupMenuItem(value: 'delete', height: 36, child: Text('Delete', style: TextStyle(color: Color(0xFFFF6B6B)))),
+      ],
+    );
+    if (!context.mounted) return;
+    if (pick == 'rename') await renameCollection(context, app, c);
+    if (pick == 'delete') {
+      if (nav.current.id == 'collection:${c.id}') nav.root(section(app, c.type == 'album' ? 'albums' : 'tracks'));
+      await deleteCollection(app, c);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = widget.app, nav = widget.nav;
@@ -117,6 +164,7 @@ class _SidebarState extends State<Sidebar> {
                 _NavItem(label: label, icon: icon, activeIcon: activeIcon, selected: nav.current.id == id, onTap: () => nav.root(section(app, id))),
               const SizedBox(height: 12),
             ],
+            ..._collections(context, app, nav),
             if (app.get<bool>('sidebarPlaylists')) ...[
             const SizedBox(height: 4),
             const Divider(height: 1, color: Color(0xFF1A1A1A)),
@@ -289,29 +337,55 @@ class _HeaderIcon extends StatelessWidget {
       );
 }
 
-class _NavItem extends StatelessWidget {
-  const _NavItem({required this.label, required this.icon, required this.activeIcon, required this.selected, required this.onTap});
+class _NavItem extends StatefulWidget {
+  const _NavItem({required this.label, required this.icon, required this.activeIcon, required this.selected, required this.onTap, this.onMore});
   final String label;
   final IconData icon, activeIcon;
   final bool selected;
   final VoidCallback onTap;
 
+  /// A ⋮ button shown on hover (collections).
+  final void Function(Offset at)? onMore;
+
+  @override
+  State<_NavItem> createState() => _NavItemState();
+}
+
+class _NavItemState extends State<_NavItem> {
+  bool _hover = false;
+
   static const _active = Color(0xFFFF971B);
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? _active : SatsumaColors.foreground;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(3),
-      child: SizedBox(
-        height: 36,
-        child: Row(children: [
-          const SizedBox(width: 13),
-          Icon(selected ? activeIcon : icon, size: 14, color: color),
-          const SizedBox(width: 12),
-          Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: color)),
-        ]),
+    final w = widget;
+    final color = w.selected ? _active : SatsumaColors.foreground;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: InkWell(
+        onTap: w.onTap,
+        borderRadius: BorderRadius.circular(3),
+        child: SizedBox(
+          height: 36,
+          child: Row(children: [
+            const SizedBox(width: 13),
+            Icon(w.selected ? w.activeIcon : w.icon, size: 14, color: color),
+            const SizedBox(width: 12),
+            Expanded(child: Text(w.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: color))),
+            if (w.onMore != null && _hover)
+              Builder(
+                builder: (b) => InkWell(
+                  onTap: () {
+                    final box = b.findRenderObject() as RenderBox;
+                    w.onMore!(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
+                  },
+                  child: const Padding(padding: EdgeInsets.all(6), child: Icon(LucideIcons.ellipsisVertical, size: 14, color: SatsumaColors.foreground)),
+                ),
+              ),
+            const SizedBox(width: 6),
+          ]),
+        ),
       ),
     );
   }
@@ -363,7 +437,7 @@ class SidebarPlaylists extends StatelessWidget {
                     child: Text(p.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: active ? _NavItem._active : SatsumaColors.foreground)),
+                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: active ? _NavItemState._active : SatsumaColors.foreground)),
                   ),
                 ]),
                 const SizedBox(height: 4),

@@ -1135,3 +1135,80 @@ class _HeartToggleState extends State<_HeartToggle> {
     );
   }
 }
+
+/// The 1.2 loading skeleton (Mantine Skeleton): grey placeholder rows or cards that pulse while
+/// a page loads, instead of a spinner.
+class LoadingSkeleton extends StatefulWidget {
+  const LoadingSkeleton({super.key, this.grid = false, this.padding = const EdgeInsets.fromLTRB(8, 8, 8, 0)});
+  final bool grid;
+  final EdgeInsets padding;
+
+  @override
+  State<LoadingSkeleton> createState() => _LoadingSkeletonState();
+}
+
+class _LoadingSkeletonState extends State<LoadingSkeleton> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  static Widget _bar(double w, double h, {double r = 4}) =>
+      Container(width: w, height: h, decoration: BoxDecoration(color: const Color(0xFF2A2A2A), borderRadius: BorderRadius.circular(r)));
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: Tween(begin: 0.45, end: 1.0).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (widget.grid) {
+              final per = math.max(1, (box.maxWidth - widget.padding.horizontal) ~/ 196);
+              final w = (box.maxWidth - widget.padding.horizontal - (per - 1) * 16) / per;
+              return Padding(
+                padding: widget.padding,
+                child: Wrap(spacing: 16, runSpacing: 20, children: [
+                  for (var i = 0; i < per * 3; i++)
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _bar(w, w, r: 6),
+                      const SizedBox(height: 10),
+                      _bar(w * 0.7, 12),
+                      const SizedBox(height: 6),
+                      _bar(w * 0.45, 10),
+                    ]),
+                ]),
+              );
+            }
+            final rows = math.max(1, ((box.maxHeight.isFinite ? box.maxHeight : 600) - widget.padding.vertical) ~/ 56);
+            return Padding(
+              padding: widget.padding,
+              child: Column(children: [
+                for (var i = 0; i < rows; i++)
+                  SizedBox(
+                    height: 56,
+                    child: Row(children: [
+                      const SizedBox(width: 12),
+                      _bar(18, 12),
+                      const SizedBox(width: 18),
+                      _bar(40, 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          FractionallySizedBox(widthFactor: [0.35, 0.5, 0.28, 0.42][i % 4], child: _bar(double.infinity, 12)),
+                          const SizedBox(height: 8),
+                          FractionallySizedBox(widthFactor: [0.2, 0.25, 0.18, 0.3][i % 4], child: _bar(double.infinity, 10)),
+                        ]),
+                      ),
+                      if (box.maxWidth > 700) ...[_bar(box.maxWidth * 0.18, 12), const SizedBox(width: 40)],
+                      _bar(36, 12),
+                      const SizedBox(width: 16),
+                    ]),
+                  ),
+              ]),
+            );
+          },
+        ),
+      );
+}

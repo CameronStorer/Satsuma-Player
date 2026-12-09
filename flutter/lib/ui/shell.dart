@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import 'collections.dart';
 import 'downloads.dart';
 import 'browse_pages.dart';
 import 'command_palette.dart';
@@ -159,6 +160,7 @@ NavEntry section(AppState app, String id) {
 }
 
 NavEntry _section(AppState app, String id) => switch (id) {
+  _ when id.startsWith('collection:') => _collection(app, id),
   'playlists' => NavEntry(id, (_) => PlaylistsScreen(app: app)),
   'tracks' => NavEntry(id, (_) => TracksScreen(app: app)),
   'favorites' => NavEntry(id, (_) => FavoritesScreen(app: app)),
@@ -175,6 +177,18 @@ NavEntry _section(AppState app, String id) => switch (id) {
   'radio' => NavEntry(id, (_) => RadioScreen(app: app)),
   _ => NavEntry('home', (_) => HomeScreen(app: app)),
 };
+
+/// A saved collection: Tracks or Albums with its filters and sort, under its name.
+NavEntry _collection(AppState app, String id) {
+  final c = Collection.byId(app, id.substring('collection:'.length));
+  if (c == null) return NavEntry('home', (_) => HomeScreen(app: app));
+  return NavEntry(
+    id,
+    (_) => c.type == 'album'
+        ? AlbumListPage(key: ValueKey(id), app: app, title: c.name, cacheKey: 'albums', load: () => loadAllAlbums(app), collections: true, collection: c)
+        : SongListPage(key: ValueKey(id), app: app, title: c.name, cacheKey: 'tracks', load: () => loadAllSongs(app), collections: true, collection: c),
+  );
+}
 
 /// 1.2's right sidebar: the play queue with its toolbar, and (setting) the lyrics below it.
 class QueuePanel extends StatefulWidget {

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/app_state.dart';
 import 'core/desktop.dart';
 import 'core/media_controls.dart';
+import 'core/smooth_wheel.dart';
 import 'ui/pages.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -17,6 +18,7 @@ import 'ui/widgets.dart' show isDesktop, phoneUi;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (isDesktop && !phoneUi) SmoothWheel.install();
   MediaKit.ensureInitialized();
   final app = await AppState.load();
   final desktop = DesktopIntegration.supported ? DesktopIntegration(app) : null;

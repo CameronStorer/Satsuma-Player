@@ -12,6 +12,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'discord.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
@@ -47,6 +48,7 @@ class AppState extends ChangeNotifier {
   OfflineStore? offline;
   DownloadJobs? downloads;
   SleepTimer? sleepTimer;
+  DiscordPresence? discord;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -130,6 +132,12 @@ class AppState extends ChangeNotifier {
     'playlistDuplicates': false, // false: songs already in a playlist aren't added again
     'syncStarredOffline': false, // keep favorite songs saved on this device
     'updateCheck': true, // look for a newer Satsuma Player release on GitHub
+    // Discord rich presence (1.2 desktop; same default application as 1.2).
+    'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
+    'discord': false,
+    'discordClientId': '1165957668758900787',
+    'discordShowPaused': true,
+    'discordListening': false,
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).
@@ -258,6 +266,12 @@ class AppState extends ChangeNotifier {
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
     if (e.replayGain != replayGain) e.setReplayGain(replayGain);
     e.setEqualizer(get<bool>('eqOn') ? eqGains : null, preamp: get<int>('eqPreamp').toDouble());
+    discord?.apply(
+      enabled: get('discord'),
+      clientId: get<String>('discordClientId').trim(),
+      showPaused: get('discordShowPaused'),
+      listening: get('discordListening'),
+    );
   }
 
   /// Streaming quality in kbps per network (0 = original).
@@ -344,6 +358,8 @@ class AppState extends ChangeNotifier {
       await sync?.report(force: true).timeout(const Duration(seconds: 2));
     } catch (_) {}
     sync?.stop();
+    discord?.dispose();
+    discord = null;
     engine?.dispose();
     engine = null;
   }
@@ -434,6 +450,8 @@ class AppState extends ChangeNotifier {
     sync?.stop();
     sleepTimer?.dispose();
     sleepTimer = null;
+    discord?.dispose();
+    discord = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     navidrome = null;
@@ -459,6 +477,8 @@ class AppState extends ChangeNotifier {
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     sleepTimer = SleepTimer(engine!);
+    discord?.dispose();
+    discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);

@@ -64,7 +64,7 @@ class _LoaderState<T> extends State<Loader<T>> {
           ),
         );
       }
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      if (!snap.hasData) return const LoadingSkeleton();
       return widget.builder(context, snap.data as T, _reload);
     },
   );
@@ -215,7 +215,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     future: _songs,
     builder: (context, snap) {
       if (snap.hasError) return Center(child: Text("Couldn't load this album", style: mutedText(context, size: 14)));
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      if (!snap.hasData) return const LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
       final songs = snap.data!;
       return TrackTable(app: widget.app, songs: songs, trackNumbers: true, albumToolbar: true, hPad: 32, kind: 'album', header: _header(context, songs));
     },
@@ -498,7 +498,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         future: _songs,
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text("Couldn't load this playlist", style: mutedText(context, size: 14)));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
           final songs = snap.data!;
           return TrackTable(
             app: app,

@@ -82,7 +82,7 @@ class _BrowsePageState<T> extends State<_BrowsePage<T>> {
         body: snap.hasError
             ? Center(child: Text('Could not load ${widget.title.toLowerCase()}', style: mutedText(context, size: 14)))
             : !snap.hasData
-            ? const Center(child: CircularProgressIndicator())
+            ? LoadingSkeleton(grid: _grid)
             : shown.isEmpty
             ? Center(child: Text('Nothing here', style: mutedText(context, size: 14)))
             : _grid
@@ -345,7 +345,7 @@ class FoldersScreen extends StatelessWidget {
           return Column(
             children: [
               header,
-              const Expanded(child: Center(child: CircularProgressIndicator())),
+              const Expanded(child: LoadingSkeleton()),
             ],
           );
         }

@@ -8,6 +8,7 @@ import '../core/models.dart';
 import 'nav.dart';
 import 'screens.dart';
 import 'shell.dart' show section;
+import 'collections.dart';
 import 'theme.dart';
 import 'track_table.dart';
 import 'widgets.dart';
@@ -187,7 +188,11 @@ class FilterPanel extends StatelessWidget {
     this.genres = const [],
     this.rated = false,
     this.albumFlags = false,
+    this.onSave,
   });
+
+  /// "Save as collection" (Tracks and Albums only).
+  final VoidCallback? onSave;
   final AppState app;
   final ListFilters filters;
   final VoidCallback onChanged;
@@ -290,6 +295,7 @@ class FilterPanel extends StatelessWidget {
               ],
             ),
           ),
+          if (onSave != null) SaveCollectionButton(onTap: onSave!),
         ],
       ),
     );
@@ -583,8 +589,12 @@ List<Song> filterSongs(List<Song> songs, ListFilters f, String query) {
 
 /// A song list page: Tracks, and Favorites in Tracks mode.
 class SongListPage extends StatefulWidget {
-  const SongListPage({super.key, required this.app, required this.title, required this.load, this.kind = 'tracks', this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey});
+  const SongListPage({super.key, required this.app, required this.title, required this.load, this.kind = 'tracks', this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey, this.collections = false, this.collection});
   final AppState app;
+
+  /// Offer "Save as collection" (Tracks); [collection]: open with a saved one's filters and sort.
+  final bool collections;
+  final Collection? collection;
 
   /// Set to keep the loaded list for the session (see [cachedLoad]).
   final String? cacheKey;
@@ -601,7 +611,7 @@ class SongListPage extends StatefulWidget {
 
 class _SongListPageState extends State<SongListPage> {
   late Future<List<Song>> _songs = _load();
-  final _filters = ListFilters();
+  late final _filters = ListFilters()..load(widget.collection?.filters ?? const {});
 
   Future<List<Song>> _load({bool refresh = false}) => widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
 
@@ -610,8 +620,8 @@ class _SongListPageState extends State<SongListPage> {
   Object? _shownKey, _facetsKey;
   List<Song> _shown = const [];
   List<Facet> _artists = const [], _genres = const [];
-  String _sort = 'title';
-  bool _asc = true;
+  late String _sort = widget.collection?.sort ?? 'title';
+  late bool _asc = widget.collection?.asc ?? true;
   String _query = '';
   bool _grid = false;
   late bool _panel = widget.panelOpen;
@@ -638,7 +648,16 @@ class _SongListPageState extends State<SongListPage> {
       final shown = _shown;
       final columns = songColumns(widget.kind);
       Widget panel() =>
-          FilterPanel(app: widget.app, filters: _filters, noun: 'Song', artists: _artists, genres: _genres, onChanged: () => setState(() {}), onClose: () => setState(() => _panel = false));
+          FilterPanel(
+            app: widget.app,
+            filters: _filters,
+            noun: 'Song',
+            artists: _artists,
+            genres: _genres,
+            onChanged: () => setState(() {}),
+            onClose: () => setState(() => _panel = false),
+            onSave: widget.collections ? () => saveAsCollection(context, widget.app, 'song', _filters, _sort, _asc) : null,
+          );
       return ListPageFrame(
         header: PageHeaderBar(
           title: widget.title,
@@ -680,7 +699,7 @@ class _SongListPageState extends State<SongListPage> {
         body: snap.hasError
             ? Center(child: Text('Could not load songs', style: mutedText(context, size: 14)))
             : !snap.hasData
-            ? const Center(child: CircularProgressIndicator())
+            ? LoadingSkeleton(grid: _grid)
             : TrackTable(app: widget.app, songs: shown, kind: widget.kind, grid: _grid, hPad: 8),
       );
     },
@@ -692,7 +711,7 @@ class TracksScreen extends StatelessWidget {
   final AppState app;
 
   @override
-  Widget build(BuildContext context) => SongListPage(app: app, title: 'Tracks', cacheKey: 'tracks', load: () => loadAllSongs(app));
+  Widget build(BuildContext context) => SongListPage(app: app, title: 'Tracks', cacheKey: 'tracks', load: () => loadAllSongs(app), collections: true);
 }
 
 /// Favorites: tracks or albums, picked from the dropdown next to the title.
@@ -775,8 +794,12 @@ List<Album> sortAlbums(List<Album> albums, String sort, int seed) {
 
 /// Albums in a grid (or table) with the 1.2 album filters.
 class AlbumListPage extends StatefulWidget {
-  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey});
+  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey, this.collections = false, this.collection});
   final AppState app;
+
+  /// Offer "Save as collection" (Albums); [collection]: open with a saved one's filters and sort.
+  final bool collections;
+  final Collection? collection;
 
   /// Set to keep the loaded list for the session (see [cachedLoad]).
   final String? cacheKey;
@@ -798,10 +821,16 @@ class _AlbumListPageState extends State<AlbumListPage> {
   Object? _shownKey, _facetsKey;
   List<Album> _shown = const [];
   List<Facet> _artists = const [], _genres = const [];
-  final _filters = ListFilters();
+  late final _filters = ListFilters()..load(widget.collection?.filters ?? const {});
   Set<String>? _recent;
-  String _sort = 'name';
-  bool _asc = true;
+  late String _sort = widget.collection?.sort ?? 'name';
+  late bool _asc = widget.collection?.asc ?? true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_filters.recent) WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
+  }
   String _query = '';
   bool _table = false;
   late bool _panel = widget.panelOpen;
@@ -859,7 +888,17 @@ class _AlbumListPageState extends State<AlbumListPage> {
       }
       final shown = _shown;
       Widget panel() =>
-          FilterPanel(app: widget.app, filters: _filters, noun: 'Album', albumFlags: true, artists: _artists, genres: _genres, onChanged: _changed, onClose: () => setState(() => _panel = false));
+          FilterPanel(
+            app: widget.app,
+            filters: _filters,
+            noun: 'Album',
+            albumFlags: true,
+            artists: _artists,
+            genres: _genres,
+            onChanged: _changed,
+            onClose: () => setState(() => _panel = false),
+            onSave: widget.collections ? () => saveAsCollection(context, widget.app, 'album', _filters, _sort, _asc) : null,
+          );
       return ListPageFrame(
         header: PageHeaderBar(
           title: widget.title,
@@ -901,7 +940,7 @@ class _AlbumListPageState extends State<AlbumListPage> {
         body: snap.hasError
             ? Center(child: Text('Could not load albums', style: mutedText(context, size: 14)))
             : !snap.hasData
-            ? const Center(child: CircularProgressIndicator())
+            ? LoadingSkeleton(grid: !_table)
             : shown.isEmpty
             ? Center(child: Text(_filters.active || _query.isNotEmpty ? 'No albums match the filters' : 'No albums here yet', style: mutedText(context, size: 14)))
             : _table
@@ -1034,7 +1073,7 @@ class AlbumsScreen extends StatelessWidget {
   final AppState app;
 
   @override
-  Widget build(BuildContext context) => AlbumListPage(app: app, title: 'Albums', cacheKey: 'albums', load: () => loadAllAlbums(app));
+  Widget build(BuildContext context) => AlbumListPage(app: app, title: 'Albums', cacheKey: 'albums', load: () => loadAllAlbums(app), collections: true);
 }
 
 const playlistSorts = [('name', 'Name'), ('duration', 'Duration'), ('songs', 'Song count'), ('rating', 'Rating')];
@@ -1188,7 +1227,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
               ],
             ),
             body: !snap.hasData
-                ? Center(child: snap.hasError ? Text('Could not load playlists', style: mutedText(context, size: 14)) : const CircularProgressIndicator())
+                ? Center(child: snap.hasError ? Text('Could not load playlists', style: mutedText(context, size: 14)) : LoadingSkeleton(grid: grid))
                 : Column(
                     children: [
                       Expanded(
