@@ -94,11 +94,16 @@ jobs:
           mpv=$(ldconfig -p | awk '/libmpv\.so\.2 /{print $NF; exit}')
           cp -L "$mpv" "$lib/libmpv.so.2"
           patchelf --set-rpath '$ORIGIN' "$lib/libmpv.so.2"
-          skip='^(libc|libm|libdl|librt|libpthread|libresolv|libutil|ld-linux|libstdc\+\+|libgcc_s|libgtk|libgdk|libglib|libgobject|libgio|libgmodule|libgthread|libcairo|libpango|libharfbuzz|libfontconfig|libfreetype|libX|libxcb|libwayland|libEGL|libGL|libGLX|libGLdispatch|libgbm|libdrm|libvulkan|libasound|libpulse|libpipewire|libjack|libdbus|libsystemd|libudev|libz|libexpat|libffi|libselinux|libmount|libblkid|libpcre)'
+          # Exact names (".so" after them) or whole families; a bare prefix like ^libm would also skip
+          # libmbedcrypto, libmp3lame and friends, which desktops don't have.
+          skip='^((libc|libm|libdl|librt|libpthread|libresolv|libutil|ld-linux-x86-64|libstdc\+\+|libgcc_s|libz|libexpat|libffi|libasound|libdbus-1|libsystemd|libudev|libselinux|libmount|libblkid|libEGL|libGL|libGLX|libGLdispatch|libgbm|libvulkan|libX11|libX11-xcb|libXext|libXrender|libXau|libXdmcp|libXfixes|libXi|libXcursor|libXrandr)\.so|(libgtk|libgdk|libglib|libgobject|libgio|libgmodule|libgthread|libcairo|libpango|libharfbuzz|libfontconfig|libfreetype|libxcb|libwayland|libpulse|libpipewire|libpcre|libdrm))'
           ldd "$lib/libmpv.so.2" | awk '/=> \//{print $1" "$3}' | while read name path; do
             if ! echo "$name" | grep -Eq "$skip"; then cp -L "$path" "$lib/$name" && patchelf --set-rpath '$ORIGIN' "$lib/$name"; fi
           done
           ls "$lib"
+          # On a bare Ubuntu, only the system libraries we leave out may be missing.
+          docker run --rm -v "$PWD/$lib:/b" ubuntu:24.04 ldd /b/libmpv.so.2 | awk '/not found/{print $1}' > missing.txt || true
+          if grep -Ev "$skip" missing.txt; then echo "::error::bundle is missing the libraries above"; exit 1; fi
       - run: tar -czf ../satsuma-preview-linux.tar.gz -C build/linux/x64/release/bundle .
       - uses: actions/upload-artifact@v4
         with:
