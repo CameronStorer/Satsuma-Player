@@ -1,3 +1,4 @@
+import 'dart:ffi' show DynamicLibrary;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -18,10 +19,24 @@ import 'ui/theme.dart';
 import 'ui/phone/phone_theme.dart';
 import 'ui/widgets.dart' show isDesktop, phoneUi, showFavorites, showRatings, nativeAspectRatio, blurExplicit, coverRes;
 
+/// Linux: the release tarball carries libmpv in lib/ for systems without it. A system libmpv
+/// still wins, since it matches the system's audio setup.
+String? _bundledMpv() {
+  if (!Platform.isLinux) return null;
+  for (final name in const ['libmpv.so', 'libmpv.so.2', 'libmpv.so.1']) {
+    try {
+      DynamicLibrary.open(name);
+      return null;
+    } catch (_) {}
+  }
+  final bundled = '${File(Platform.resolvedExecutable).parent.path}/lib/libmpv.so.2';
+  return File(bundled).existsSync() ? bundled : null;
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (isDesktop && !phoneUi) SmoothWheel.install();
-  MediaKit.ensureInitialized();
+  MediaKit.ensureInitialized(libmpv: _bundledMpv());
   final app = await AppState.load();
   final desktop = DesktopIntegration.supported ? DesktopIntegration(app) : null;
   // Draw the first frame before the slower start-up work (media controls, tray), so the
