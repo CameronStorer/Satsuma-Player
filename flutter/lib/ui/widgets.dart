@@ -109,7 +109,22 @@ Future<String?> showPlayMenu(BuildContext context, Offset at) => showMenu<String
 /// Right click on an album: play it, add it to a playlist, or go to the artist.
 Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offset at) async {
   final nav = NavScope.of(context);
-  final v = await showMenu<String>(
+  final v = phoneUi
+      ? await phoneSheet(
+          context,
+          header: SheetHeader(image: Cover(app, album.coverArt, size: 54), title: album.name, subtitle: album.artist),
+          items: [
+            ('radio', 'Instant mix'),
+            ('shuffle', 'Shuffle'),
+            ('next', 'Play next'),
+            ('last', 'Add to queue'),
+            if (app.offline != null) ('offline', 'Download all'),
+            ('playlist', 'Add to playlist'),
+            if (album.artistId != null) ('artist', 'Go to artist'),
+            ('share', 'Share'),
+          ],
+        )
+      : await showMenu<String>(
     context: context,
     position: menuAt(context, at),
     items: [
@@ -126,6 +141,14 @@ Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offs
       if (context.mounted) await addToPlaylistDialog(context, app, songs);
     case 'artist':
       nav.open(artistEntry(app, album.artistId!, album.artist));
+    case 'radio':
+      await app.engine!.setQueue(await app.subsonic!.similar(album.id, count: app.get<int>('radioCount')), 0);
+    case 'shuffle':
+      await app.engine!.setQueue((await app.subsonic!.albumSongs(album.id))..shuffle(), 0);
+    case 'offline':
+      app.offline!.download(await app.subsonic!.albumSongs(album.id));
+    case 'share':
+      await shareLink(app, album.id);
     default:
       await playSongs(app, await app.subsonic!.albumSongs(album.id), v);
   }
@@ -312,7 +335,30 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
   final engine = app.engine!;
   final nav = NavScope.of(context);
   final h = isDesktop || MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
-  final v = await showMenu<String>(
+  final v = phoneUi
+      ? await phoneSheet(
+          context,
+          header: SheetHeader(
+            image: Cover(app, s.coverArt, size: 54),
+            title: picked.length == 1 ? s.title : '${picked.length} songs',
+            subtitle: s.artist,
+            trailing: _HeartToggle(app: app, song: s, onChanged: onChanged),
+          ),
+          items: [
+            ('next', 'Play next'),
+            ('queue', 'Add to queue'),
+            ('radio', 'Instant mix'),
+            ('playlist', 'Add to playlist'),
+            ('rateDialog', 'Rate'),
+            if (app.offline != null) ('offline', app.offline!.has(s.id) ? 'Remove from device' : 'Download'),
+            ('share', 'Share'),
+            if (s.albumId != null) ('album', 'Go to album'),
+            if (s.artistId != null) ('artist', 'Go to artist'),
+            ('info', 'Get info'),
+            if (app.navidrome?.isAdmin != false) ('delete', picked.length == 1 ? 'Delete from server' : 'Delete ${picked.length} songs from server'),
+          ],
+        )
+      : await showMenu<String>(
     context: context,
     position: menuAt(context, at),
     items: [
@@ -386,16 +432,22 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       final radio = await app.subsonic!.similar(s.id, count: app.get<int>('radioCount'));
       await engine.setQueue([s, ...radio.where((r) => r.id != s.id)], 0);
     case 'share':
-      try {
-        final url = await app.subsonic!.share([s.id]);
-        if (url == null) throw Exception();
-        await Clipboard.setData(ClipboardData(text: url));
-        app.onMessage?.call('Share link copied');
-      } catch (_) {
-        app.onMessage?.call('Sharing is off on your Navidrome server (EnableSharing)');
-      }
+      await shareLink(app, s.id);
     case 'info':
       await showSongInfo(context, app, s);
+    case 'rateDialog':
+      final r = await showDialog<int>(
+        context: context,
+        builder: (c) => AlertDialog(title: const Text('Rate'), content: Stars(rating: s.rating, size: 32, onRate: (r) => Navigator.pop(c, r))),
+      );
+      if (r == null) return;
+      final old = s.rating;
+      s.rating = r;
+      onChanged?.call();
+      if (!await app.setRating(s.id, r, old)) {
+        s.rating = old;
+        onChanged?.call();
+      }
   }
 }
 
@@ -711,7 +763,26 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
   final saved = o != null && list.isNotEmpty && list.every((s) => o.has(s.id));
   PopupMenuItem<String> item(String v, IconData icon, String label) =>
       PopupMenuItem(value: v, height: 36, child: Row(children: [Icon(icon, size: 16), const SizedBox(width: 12), Text(label, style: const TextStyle(fontSize: 14))]));
-  final choice = await showMenu<String>(
+  final choice = phoneUi
+      ? await phoneSheet(
+          context,
+          header: SheetHeader(image: PlaylistCover(app, p, size: 54), title: p.name, subtitle: count(p.songCount, 'song')),
+          items: [
+            ('next', 'Play next'),
+            ('last', 'Add to queue'),
+            ('share', 'Share'),
+            null,
+            ('pin', p.pinned ? 'Unpin' : 'Pin to top'),
+            ('rate', 'Rate'),
+            ('cover', 'Edit cover'),
+            ('image', 'Upload cover image'),
+            if (p.smart) ('rules', 'Edit rules'),
+            if (o != null) ('offline', saved ? 'Remove download' : 'Download for offline'),
+            ('rename', 'Rename'),
+            ('delete', 'Delete'),
+          ],
+        )
+      : await showMenu<String>(
     context: context,
     position: menuAt(context, at),
     items: [
@@ -734,6 +805,8 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
   switch (choice) {
     case 'now' || 'next' || 'last':
       await playSongs(app, await load(), choice);
+    case 'share':
+      await shareLink(app, p.id);
     case 'pin':
       p.pinned = !p.pinned;
       await app.savePlaylistPref(p);
@@ -948,4 +1021,101 @@ Future<void> generateCoversDialog(BuildContext context, AppState app, List<Playl
 RelativeRect menuAt(BuildContext context, Offset at) {
   final p = (Overlay.of(context).context.findRenderObject()! as RenderBox).globalToLocal(at);
   return RelativeRect.fromLTRB(p.dx, p.dy, p.dx + 1, p.dy + 1);
+}
+
+
+/// Copies a Navidrome share link for a song, album or playlist.
+Future<void> shareLink(AppState app, String id) async {
+  try {
+    final url = await app.subsonic!.share([id]);
+    if (url == null) throw Exception();
+    await Clipboard.setData(ClipboardData(text: url));
+    app.onMessage?.call('Share link copied');
+  } catch (_) {
+    app.onMessage?.call('Sharing is off on your Navidrome server (EnableSharing)');
+  }
+}
+
+/// A 1.2 Android bottom-sheet menu (bottom_sheet_song_dialog.xml and friends): the item at the top,
+/// then plain text options; null makes a divider. Returns the picked value.
+Future<String?> phoneSheet(BuildContext context, {required Widget header, required List<(String, String)?> items}) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.85),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              header,
+              const Divider(height: 16),
+              for (final it in items)
+                if (it == null)
+                  const Divider(height: 8)
+                else
+                  InkWell(
+                    onTap: () => Navigator.pop(c, it.$1),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                      child: Text(it.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: it.$1 == 'delete' ? const Color(0xFFEF5350) : null)),
+                    ),
+                  ),
+              const SizedBox(height: 8),
+            ]),
+          ),
+        ),
+      ),
+    );
+
+/// The top of a phone bottom-sheet menu: 54 dp cover, title, subtitle and an optional toggle.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader({super.key, required this.image, required this.title, required this.subtitle, this.trailing});
+  final Widget image;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 16, 0),
+        child: Row(children: [
+          image,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Color(0xFF9B9B9B))),
+            ]),
+          ),
+          ?trailing,
+        ]),
+      );
+}
+
+/// The heart in a song's bottom sheet: saves right away and reverts if the server says no.
+class _HeartToggle extends StatefulWidget {
+  const _HeartToggle({required this.app, required this.song, this.onChanged});
+  final AppState app;
+  final Song song;
+  final VoidCallback? onChanged;
+  @override
+  State<_HeartToggle> createState() => _HeartToggleState();
+}
+
+class _HeartToggleState extends State<_HeartToggle> {
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.song;
+    return IconButton(
+      icon: Icon(s.starred ? Icons.favorite : Icons.favorite_border, color: s.starred ? Theme.of(context).colorScheme.primary : null),
+      onPressed: () async {
+        setState(() => s.starred = !s.starred);
+        widget.onChanged?.call();
+        if (!await widget.app.setStarred(s.id, s.starred)) {
+          if (mounted) setState(() => s.starred = !s.starred);
+          widget.onChanged?.call();
+        }
+      },
+    );
+  }
 }

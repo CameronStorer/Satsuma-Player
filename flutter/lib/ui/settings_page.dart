@@ -9,6 +9,7 @@ import 'sidebar.dart' show sidebarExtraItems;
 import 'theme.dart';
 import 'track_table.dart' show PageSearch, ToolTextButton;
 import 'widgets.dart' show phoneUi;
+import '../core/version.dart';
 
 /// The 1.2 Settings page: title, search and Reset to default; General / Playback / Hotkeys /
 /// Advanced tabs; sections of rows with a title, a description and a control on the right.
@@ -35,7 +36,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   AppState get app => widget.app;
 
-  Widget _switch(String key, {bool? value, void Function(bool)? onChanged}) => Transform.scale(
+  Widget _switch(String key, {bool? value, void Function(bool)? onChanged}) => !_desktop
+      ? Switch(value: value ?? app.get<bool>(key), onChanged: onChanged ?? (v) => app.set(key, v))
+      : Transform.scale(
         scale: 0.7,
         child: Switch(
           value: value ?? app.get<bool>(key),
@@ -214,6 +217,15 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         (
+          'Appearance',
+          'mobile',
+          [
+            (title: 'Wallpaper colors', description: 'Take the accent colors from your wallpaper (Material You, Android 12 and up)', control: _switch('phoneDynamicColor')),
+            (title: 'Pure black', description: 'AMOLED dark theme: black backgrounds', control: _switch('phoneAmoled')),
+            (title: 'Grid columns', description: 'Columns in the playlist, track and album grids (pinch a grid to change it there)', control: _number('phoneSpan', min: 1, max: 6)),
+          ],
+        ),
+        (
           'Mobile data',
           'mobile',
           [
@@ -275,7 +287,7 @@ class _SettingsPageState extends State<SettingsPage> {
         (
           'Update',
           'all',
-          [(title: 'Version', description: 'Satsuma Player 1.3.0 preview. New builds are published to the satsuma-flutter-preview release', control: const SizedBox())],
+          [(title: 'Version', description: 'Satsuma Player $appVersion. Test builds are published to the satsuma-flutter-preview release', control: const SizedBox())],
         ),
         (
           'Cache',
@@ -305,14 +317,35 @@ class _SettingsPageState extends State<SettingsPage> {
       ..sort((a, b) => (a.$2 == 'all' ? 0 : 1).compareTo(b.$2 == 'all' ? 0 : 1));
   }
 
+  /// Our sections under the 1.2 Android categories (global_preferences.xml), in its order.
+  static const _phoneCategories = {
+    'Satsuma': 'General',
+    'Appearance': 'UI',
+    'External links': 'UI',
+    'Audio': 'Sound',
+    'Auto DJ': 'Auto DJ',
+    'Mobile data': 'Battery and data',
+    'Controls': 'Players',
+    'Cache': 'Data',
+    'Transcoding': 'Transcoding',
+    'Scrobble': 'Miscellaneous',
+    'Update': 'About',
+  };
+  static const _categoryOrder = ['General', 'UI', 'Sound', 'Auto DJ', 'Battery and data', 'Players', 'Data', 'Transcoding', 'Miscellaneous', 'About'];
+
+  List<_Row> _category(String c) => [
+        for (final (title, _, rows) in _mine())
+          if ((_phoneCategories[title] ?? 'General') == c) ...rows,
+      ];
+
   /// The 1.2 Android settings: a list of categories, each opening its own page.
   Widget _phone(BuildContext context) => ListView(children: [
-        for (final (title, _, _) in _mine()) ...[
+        for (final title in _categoryOrder.where((c) => _category(c).isNotEmpty)) ...[
           ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             leading: const SizedBox(width: 40, child: Icon(Icons.chevron_right)),
             title: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhoneCategory(title: title, rows: () => _mine().firstWhere((s) => s.$1 == title).$3, app: app))),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _PhoneCategory(title: title, rows: () => _category(title), app: app))),
           ),
           const Divider(height: 1),
         ],

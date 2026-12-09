@@ -142,6 +142,16 @@ class Subsonic {
     );
   }
 
+  /// Search with artists too (the phone search page).
+  Future<({List<Artist> artists, List<Album> albums, List<Song> songs})> searchAll(String query) async {
+    final r = (await call('search3', {'query': query, 'artistCount': '20', 'albumCount': '20', 'songCount': '50'}))['searchResult3'];
+    return (
+      artists: [for (final a in (r?['artist'] as List? ?? const [])) Artist.fromJson(a as Map<String, dynamic>)],
+      albums: [for (final a in (r?['album'] as List? ?? const [])) Album.fromJson(a as Map<String, dynamic>)],
+      songs: _songs(r?['song']),
+    );
+  }
+
   Future<List<Song>> similar(String id, {int count = 20}) async =>
       _songs((await call('getSimilarSongs', {'id': id, 'count': '$count'}))['similarSongs']?['song']);
 

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
+import '../core/version.dart';
 import '../core/desktop.dart';
 import '../core/models.dart';
 import 'command_palette.dart';
@@ -189,7 +190,7 @@ class AppMenu extends StatelessWidget {
   final bool collapsed;
   final VoidCallback? onCollapse;
 
-  static const version = '1.3.0';
+  static const version = appVersion;
 
   @override
   Widget build(BuildContext context) {

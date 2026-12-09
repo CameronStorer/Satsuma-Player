@@ -64,11 +64,22 @@ class _SatsumaAppState extends State<SatsumaApp> {
     widget.app.onMessage = (m) => _messenger.currentState?.showSnackBar(SnackBar(content: Text(m)));
     // Coming back to the app: pick up a session another device played since.
     _lifecycle = AppLifecycleListener(onResume: () => widget.app.sync?.pickup());
+    widget.app.addListener(_themeChanged);
+  }
+
+  String _theme = '';
+
+  /// Rebuilds the app (new theme) only when a phone look setting changes.
+  void _themeChanged() {
+    final t = '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')}';
+    if (_theme.isNotEmpty && t != _theme) setState(() {});
+    _theme = t;
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    widget.app.removeListener(_themeChanged);
     super.dispose();
   }
 
@@ -78,7 +89,7 @@ class _SatsumaAppState extends State<SatsumaApp> {
         builder: (_, dark) => MaterialApp(
             title: 'Satsuma Player',
             scaffoldMessengerKey: _messenger,
-            theme: phoneUi ? phoneTheme(dark) : satsumaTheme(),
+            theme: phoneUi ? phoneTheme(widget.app.get<bool>('phoneDynamicColor') ? dark : null, amoled: widget.app.get<bool>('phoneAmoled')) : satsumaTheme(),
             debugShowCheckedModeBanner: false,
             builder: (context, child) => isDesktop ? _Zoom(app: widget.app, child: child!) : child!,
             home: ListenableBuilder(

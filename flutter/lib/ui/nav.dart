@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// One screen in the content area. [section] is the sidebar / bottom bar entry it belongs to.
 class NavEntry {
-  NavEntry(this.section, this.build, {this.kind, this.id});
+  NavEntry(this.section, this.build, {this.kind, this.id, this.ownBar = false});
+
+  /// The page draws its own toolbar with a back button (phone detail pages).
+  final bool ownBar;
   final String section;
 
   /// What this screen shows ('home', `playlist:ID`, ...), so the sidebar can light it up.

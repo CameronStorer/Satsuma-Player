@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_state.dart';
 import '../nav.dart';
 import '../player_bar.dart' show showPlayRandom;
-import '../player_ui.dart' show ContinueCard, NowPlayingPage;
+import '../player_ui.dart' show ContinueCard;
 import '../shell.dart' show section;
 import '../widgets.dart';
 import 'phone_home.dart';
 import 'phone_pages.dart';
+import 'phone_player.dart';
 import 'phone_theme.dart';
 
 /// The 1.2 Android app's frame: the page, the mini player and the bottom bar (Home, Playlists,
@@ -45,7 +46,7 @@ class PhoneShell extends StatelessWidget {
             },
             child: Scaffold(
               floatingActionButton: ContinueCard(app: app),
-              appBar: nav.canBack ? AppBar(leading: BackButton(onPressed: nav.back), toolbarHeight: 56) : null,
+              appBar: nav.canBack && !nav.current.ownBar ? AppBar(leading: BackButton(onPressed: nav.back), toolbarHeight: 56) : null,
               body: SafeArea(bottom: false, child: content),
               bottomNavigationBar: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -85,9 +86,9 @@ class PhoneMiniPlayer extends StatelessWidget {
         Widget button(IconData icon, VoidCallback onTap, {double size = 24, Color? color}) =>
             SizedBox.square(dimension: 44, child: IconButton(padding: EdgeInsets.zero, iconSize: size, color: color ?? PhoneText.title, icon: Icon(icon), onPressed: onTap));
         return Material(
-          color: Colors.black,
+          color: Theme.of(context).scaffoldBackgroundColor,
           child: InkWell(
-            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NowPlayingPage(app: app))),
+            onTap: () => showPhonePlayer(context, app),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
                 height: 56,

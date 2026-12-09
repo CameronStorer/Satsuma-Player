@@ -18,7 +18,13 @@ class Song {
     this.size = 0,
     this.playCount = 0,
     this.created = '',
+    this.bitRate = 0,
+    this.suffix = '',
   });
+
+  /// kbps and file type ("flac"), for the phone player's quality line.
+  final int bitRate;
+  final String suffix;
 
   /// When it was added to the library (ISO time, sorts as text).
   final String created;
@@ -61,6 +67,8 @@ class Song {
         size: (j['size'] as num?)?.toInt() ?? 0,
         playCount: (j['playCount'] as num?)?.toInt() ?? 0,
         created: (j['created'] ?? '') as String,
+        bitRate: (j['bitRate'] as num?)?.toInt() ?? 0,
+        suffix: (j['suffix'] ?? '') as String,
       );
 
   /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).

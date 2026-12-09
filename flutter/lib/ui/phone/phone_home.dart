@@ -7,10 +7,11 @@ import '../../core/models.dart';
 import '../browse_pages.dart' show GenreScreen;
 import '../library_pages.dart' show cachedLoad;
 import '../nav.dart';
-import '../screens.dart' show albumEntry, loadPlaylists, playlistEntry, searchAsYouType;
+import '../screens.dart' show albumEntry, loadPlaylists, playlistEntry;
 import '../shell.dart' show section;
 import '../widgets.dart';
 import 'phone_pages.dart' show GenreTile;
+import 'phone_search.dart';
 import 'phone_shell.dart';
 import 'phone_theme.dart';
 
@@ -164,25 +165,11 @@ class _Header extends StatelessWidget {
             Text(host, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.titleMedium),
           ]),
         ),
-        IconButton(icon: const Icon(Icons.search), tooltip: 'Search', onPressed: () => _search(context, app, nav)),
+        IconButton(icon: const Icon(Icons.search), tooltip: 'Search', onPressed: () => nav.open(NavEntry('home', (_) => PhoneSearch(app: app), ownBar: true))),
         IconButton(icon: const Icon(Icons.settings), tooltip: 'Settings', onPressed: () => nav.open(section(app, 'settings'))),
       ]),
     );
   }
-}
-
-Future<void> _search(BuildContext context, AppState app, AppNav nav) async {
-  final q = await showDialog<String>(
-    context: context,
-    builder: (c) => AlertDialog(
-      content: TextField(
-        autofocus: true,
-        decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(Icons.search)),
-        onSubmitted: (v) => Navigator.pop(c, v),
-      ),
-    ),
-  );
-  if (q != null && q.trim().isNotEmpty) searchAsYouType(nav, app, 'home', q.trim());
 }
 
 /// Finsuma's Today's mixes: the server's mixes for today, tap one to play it.

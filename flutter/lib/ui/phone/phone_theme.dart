@@ -4,18 +4,17 @@ import '../theme.dart';
 
 /// The 1.2 Android app's look: Material You colors from the wallpaper (Android 12+), Satsuma
 /// orange elsewhere, and the AMOLED (pure black) dark style.
-ThemeData phoneTheme(ColorScheme? dynamic) {
-  final scheme = (dynamic ?? ColorScheme.fromSeed(seedColor: SatsumaColors.primary, brightness: Brightness.dark)).copyWith(
-    surface: Colors.black,
-    surfaceContainerLowest: Colors.black,
-  );
+ThemeData phoneTheme(ColorScheme? dynamic, {bool amoled = true}) {
+  var scheme = dynamic ?? ColorScheme.fromSeed(seedColor: SatsumaColors.primary, brightness: Brightness.dark);
+  if (amoled) scheme = scheme.copyWith(surface: Colors.black, surfaceContainerLowest: Colors.black);
+  final bg = scheme.surface;
   final base = ThemeData(colorScheme: scheme, brightness: Brightness.dark, fontFamily: 'Inter', useMaterial3: true);
   return base.copyWith(
-    scaffoldBackgroundColor: Colors.black,
-    canvasColor: Colors.black,
-    appBarTheme: const AppBarTheme(backgroundColor: Colors.black, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0),
+    scaffoldBackgroundColor: bg,
+    canvasColor: bg,
+    appBarTheme: AppBarTheme(backgroundColor: bg, surfaceTintColor: Colors.transparent, scrolledUnderElevation: 0),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Colors.black,
+      backgroundColor: bg,
       indicatorColor: scheme.secondaryContainer,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
       height: 64,

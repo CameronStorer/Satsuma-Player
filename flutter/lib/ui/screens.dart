@@ -17,17 +17,22 @@ import 'smart_playlist.dart';
 import 'theme.dart';
 import 'track_table.dart';
 import 'widgets.dart';
+import 'phone/phone_detail.dart';
 
 // Screens of the content area. Layout, sizes and order follow the current desktop app
 // (screenshots in the project's flutter-parity folder).
 
-NavEntry albumEntry(AppState app, Album a) => NavEntry('albums', (_) => AlbumScreen(app: app, album: a));
+NavEntry albumEntry(AppState app, Album a) =>
+    phoneUi ? NavEntry('albums', (_) => PhoneAlbumPage(app: app, album: a), ownBar: true) : NavEntry('albums', (_) => AlbumScreen(app: app, album: a));
 NavEntry playlistEntry(AppState app, Playlist p) => NavEntry(
   'playlists',
-  (_) => PlaylistScreen(app: app, playlist: p),
+  (_) => phoneUi ? PhonePlaylistPage(app: app, playlist: p) : PlaylistScreen(app: app, playlist: p),
   id: 'playlist:${p.id}',
+  ownBar: phoneUi,
 );
-NavEntry artistEntry(AppState app, String id, String name) => NavEntry('albums', (_) => ArtistScreen(app: app, id: id, name: name));
+NavEntry artistEntry(AppState app, String id, String name) => phoneUi
+    ? NavEntry('albums', (_) => PhoneArtistPage(app: app, id: id, name: name), ownBar: true)
+    : NavEntry('albums', (_) => ArtistScreen(app: app, id: id, name: name));
 
 /// Loads once, shows a spinner, then builds.
 class Loader<T> extends StatefulWidget {

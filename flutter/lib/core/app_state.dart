@@ -107,6 +107,8 @@ class AppState extends ChangeNotifier {
     'zoom': 100, // desktop zoom, percent (1.2: 50-300)
     'sidebarWidth': 400, // dragged sidebar widths (1.2: 260-400 and 250-960)
     'queueWidth': 600,
+    'phoneDynamicColor': true,
+    'phoneAmoled': true,
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
     'phonePlaylistGrid': true,
     'phoneTracksGrid': false,
