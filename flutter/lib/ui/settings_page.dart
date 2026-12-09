@@ -551,6 +551,7 @@ class _SettingsPageState extends State<SettingsPage> {
               description: 'When your music server has no lyrics for a song, look them up on LRCLIB',
               control: _switch('onlineLyrics'),
             ),
+            (title: 'Follow current lyric', description: 'Scroll the lyric to the current playing position', control: _switch('followLyric')),
           ],
         ),
         (

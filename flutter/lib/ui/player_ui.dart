@@ -194,7 +194,7 @@ class _LyricsViewState extends State<LyricsView> {
               if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
               final l = snap.data;
               final at = l?.lineAt(engine.position + Duration(milliseconds: _offsetMs)) ?? -1;
-              if (l != null && at != _shown) {
+              if (l != null && at != _shown && widget.app.get<bool>('followLyric')) {
                 _shown = at;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   final c = _current.currentContext;
