@@ -67,8 +67,10 @@ class _SidebarState extends State<Sidebar> {
           builder: (context, _) => SingleChildScrollView(
             child: Column(children: [
               AppMenu(app: app, nav: nav, collapsed: true, onCollapse: widget.onCollapse),
-              for (final (id, label, icon, activeIcon) in [..._items, ...sidebarExtraItems.where((e) => app.get<String>('sidebarExtra').split(',').contains(e.$1))])
-                _RailItem(icon: nav.current.id == id ? activeIcon : icon, label: label, active: nav.current.id == id, onTap: () => nav.root(section(app, id))),
+              // 1.2's "Sidebar (collapsed) navigation" switch.
+              if (app.get<bool>('railNavigation'))
+                for (final (id, label, icon, activeIcon) in [..._items, ...sidebarExtraItems.where((e) => app.get<String>('sidebarExtra').split(',').contains(e.$1))])
+                  _RailItem(icon: nav.current.id == id ? activeIcon : icon, label: label, active: nav.current.id == id, onTap: () => nav.root(section(app, id))),
               if (app.get<bool>('sidebarPlaylists')) ...[
                 Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Divider(height: 1, color: SatsumaColors.raised)),
                 Clickable(
@@ -244,6 +246,7 @@ class _SidebarArtState extends State<_SidebarArt> {
         ),
       );
 }
+
 
 /// The sidebar's search field's focus, for the global search hotkey.
 final searchFocus = FocusNode(debugLabel: 'sidebar search');
@@ -463,11 +466,23 @@ RegExp? _hidePattern(String source) {
   }
 }
 
-class SidebarPlaylists extends StatelessWidget {
+class SidebarPlaylists extends StatefulWidget {
   const SidebarPlaylists({super.key, required this.app, required this.nav, this.covers = false});
   final AppState app;
   final AppNav nav;
   final bool covers;
+
+  @override
+  State<SidebarPlaylists> createState() => _SidebarPlaylistsState();
+}
+
+class _SidebarPlaylistsState extends State<SidebarPlaylists> {
+  AppState get app => widget.app;
+  AppNav get nav => widget.nav;
+  bool get covers => widget.covers;
+
+  /// Open folders (1.2's "Enable folders"), by path.
+  final _open = <String>{};
 
   Widget _cover(BuildContext context, Playlist p, bool active, bool over) => Tooltip(
         message: p.name,
@@ -488,13 +503,30 @@ class SidebarPlaylists extends StatelessWidget {
         ),
       );
 
-  Widget _row(BuildContext context, Playlist p, bool active, bool over) => InkWell(
+  Widget _row(BuildContext context, Playlist p, bool active, bool over, {String? name, double indent = 0}) => app.get<String>('sidebarPlaylistMode') == 'compact'
+      // 1.2's compact playlist mode: the name only.
+      ? InkWell(
+          onTap: () => nav.open(playlistEntry(app, p)),
+          onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
+          borderRadius: BorderRadius.circular(5),
+          child: Container(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: over ? SatsumaColors.primary : Colors.transparent)),
+            padding: EdgeInsets.fromLTRB(12 + indent, 8, 12, 8),
+            child: Row(children: [
+              if (p.pinned) Padding(padding: const EdgeInsets.only(right: 4), child: Icon(LucideIcons.pin, size: 12, color: SatsumaColors.primary)),
+              Expanded(
+                child: Text(name ?? p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: active ? _NavItemState._active : SatsumaColors.foreground)),
+              ),
+            ]),
+          ),
+        )
+      : InkWell(
         onTap: () => nav.open(playlistEntry(app, p)),
         onSecondaryTapUp: (d) => showPlaylistMenu(context, app, p, d.globalPosition),
         borderRadius: BorderRadius.circular(5),
         child: Container(
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: over ? SatsumaColors.primary : Colors.transparent)),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: EdgeInsets.fromLTRB(12 + indent, 4, 12, 4),
           child: Row(children: [
             PlaylistCover(app, p, size: 48),
             const SizedBox(width: 12),
@@ -503,7 +535,7 @@ class SidebarPlaylists extends StatelessWidget {
                 Row(children: [
                   if (p.pinned) Padding(padding: EdgeInsets.only(right: 4), child: Icon(LucideIcons.pin, size: 12, color: SatsumaColors.primary)),
                   Flexible(
-                    child: Text(p.name,
+                    child: Text(name ?? p.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: active ? _NavItemState._active : SatsumaColors.foreground)),
@@ -532,19 +564,80 @@ class SidebarPlaylists extends StatelessWidget {
           builder: (context, snap) {
             // 1.2's "Playlist filter regex": hide playlists whose name matches.
             final hide = _hidePattern(app.get<String>('sidebarPlaylistRegex'));
-            final items = [for (final p in snap.data ?? const <Playlist>[]) if (hide == null || !hide.hasMatch(p.name)) p];
-            Widget item(BuildContext context, int i) {
-              final p = items[i];
+            var items = [for (final p in snap.data ?? const <Playlist>[]) if (hide == null || !hide.hasMatch(p.name)) p];
+            // 1.2's "Sidebar playlist sorting": your own drag-and-drop order instead of the server's.
+            final sorting = app.get<bool>('sidebarPlaylistSorting');
+            if (sorting) {
+              final order = app.get<String>('sidebarPlaylistOrder').split(',');
+              int rank(Playlist p) {
+                final i = order.indexOf(p.id);
+                return i < 0 ? order.length : i;
+              }
+              items = [...items]..sort((a, b) => rank(a).compareTo(rank(b)));
+            }
+            Widget entry(BuildContext context, Playlist p, {String? name, double indent = 0}) {
               final active = nav.current.id == 'playlist:${p.id}';
               return SongDropTarget(
                 onDrop: (songs) => addToPlaylist(context, app, p, songs),
-                builder: (context, over) => covers ? _cover(context, p, active, over) : _row(context, p, active, over),
+                builder: (context, over) => covers ? _cover(context, p, active, over) : _row(context, p, active, over, name: name, indent: indent),
               );
             }
 
-            if (covers) return Column(children: [for (var i = 0; i < items.length; i++) item(context, i)]);
-            return ListView.builder(itemCount: items.length, itemBuilder: item);
+            if (covers) return Column(children: [for (final p in items) entry(context, p)]);
+            // 1.2's "Enable folders": names with the separator become a folder tree.
+            final sep = app.get<String>('playlistFolderSeparator');
+            if (app.get<bool>('sidebarPlaylistFolders') && sep.isNotEmpty && items.any((p) => p.name.contains(sep))) {
+              return ListView(children: _tree(context, items, sep, '', 0, entry));
+            }
+            if (sorting) {
+              return ReorderableListView.builder(
+                buildDefaultDragHandles: false,
+                itemCount: items.length,
+                onReorderItem: (from, to) {
+                  final ids = [for (final p in items) p.id];
+                  ids.insert(to, ids.removeAt(from));
+                  app.set('sidebarPlaylistOrder', ids.join(','));
+                },
+                itemBuilder: (context, i) => ReorderableDragStartListener(key: ValueKey(items[i].id), index: i, child: entry(context, items[i])),
+              );
+            }
+            return ListView.builder(itemCount: items.length, itemBuilder: (context, i) => entry(context, items[i]));
           },
         ),
       );
+
+  /// Folders first (each opens in place), then the playlists at this level.
+  List<Widget> _tree(BuildContext context, List<Playlist> items, String sep, String path, int depth, Widget Function(BuildContext, Playlist, {String? name, double indent}) entry) {
+    final folders = <String, List<Playlist>>{};
+    final here = <Playlist>[];
+    for (final p in items) {
+      final rest = p.name.substring(path.length);
+      final cut = rest.indexOf(sep);
+      if (cut > 0) {
+        folders.putIfAbsent(rest.substring(0, cut), () => []).add(p);
+      } else {
+        here.add(p);
+      }
+    }
+    final indent = depth * 16.0;
+    return [
+      for (final MapEntry(key: name, value: list) in folders.entries) ...[
+        InkWell(
+          borderRadius: BorderRadius.circular(5),
+          onTap: () => setState(() => _open.contains('$path$name') ? _open.remove('$path$name') : _open.add('$path$name')),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12 + indent, 8, 12, 8),
+            child: Row(children: [
+              Icon(_open.contains('$path$name') ? LucideIcons.folderOpen : LucideIcons.folder, size: 16, color: SatsumaColors.muted),
+              const SizedBox(width: 10),
+              Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
+              Text('${list.length}', style: mutedText(context, size: 12)),
+            ]),
+          ),
+        ),
+        if (_open.contains('$path$name')) ..._tree(context, list, sep, '$path$name$sep', depth + 1, entry),
+      ],
+      for (final p in here) entry(context, p, name: p.name.substring(path.length), indent: indent),
+    ];
+  }
 }

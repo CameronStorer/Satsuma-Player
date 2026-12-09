@@ -505,6 +505,18 @@ class _SettingsPageState extends State<SettingsPage> {
               description: 'Hide playlists in the sidebar that match this regular expression. Press Enter to save',
               control: _text('sidebarPlaylistRegex', hint: r'^\[Archive\]'),
             ),
+            (
+              title: 'Sidebar playlist mode',
+              description: 'Show playlists with their cover and song count, or as a compact list of names',
+              control: SizedBox(
+                width: 150,
+                child: _select<String>(app.get<String>('sidebarPlaylistMode'), const {'expanded': 'Expanded', 'compact': 'Compact'}, (v) => app.set('sidebarPlaylistMode', v)),
+              ),
+            ),
+            (title: 'Sidebar playlist sorting', description: 'Drag playlists in the sidebar to set their order', control: _switch('sidebarPlaylistSorting')),
+            (title: 'Playlist folders', description: 'Group playlists into folders by splitting their names on a separator', control: _switch('sidebarPlaylistFolders')),
+            (title: 'Playlist folder separator', description: 'The text that splits a playlist name into folders. Press Enter to save', control: _text('playlistFolderSeparator', hint: '/')),
+            (title: 'Sidebar (collapsed) navigation', description: 'Show the navigation buttons in the collapsed sidebar', control: _switch('railNavigation')),
             (title: 'Sidebar configuration', description: 'Select the extra pages that appear in the sidebar', control: ToolTextButton(label: 'Edit', onTap: _editSidebar)),
           ],
         ),

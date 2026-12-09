@@ -92,6 +92,12 @@ class AppState extends ChangeNotifier {
   static const local = <String, Object>{
     'closeToTray': false,
     'homeCarousel': true,
+    'sidebarPlaylistMode': 'expanded', // or compact (name only)
+    'sidebarPlaylistSorting': false,
+    'sidebarPlaylistOrder': '', // playlist ids, your drag-and-drop order
+    'sidebarPlaylistFolders': false,
+    'playlistFolderSeparator': '/',
+    'railNavigation': true, // 1.2 Sidebar (collapsed) navigation
     'sideQueueType': 'sideQueue', // 1.2 Side play queue style: sideQueue (attached) or sideDrawerQueue (floating)
     'sideQueueLayout': 'horizontal', // horizontal: beside the page; vertical: under it
     'followCurrentSong': true,
