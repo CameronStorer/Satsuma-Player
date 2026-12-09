@@ -14,7 +14,7 @@ import 'ui/pages.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/phone/phone_theme.dart';
-import 'ui/widgets.dart' show isDesktop, phoneUi;
+import 'ui/widgets.dart' show isDesktop, phoneUi, showFavorites, showRatings;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -114,6 +114,8 @@ class _Zoom extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: app,
         builder: (context, _) {
+          showFavorites = app.get('showFavorites');
+          showRatings = app.get('showRatings');
           final mq = MediaQuery.of(context);
           final size = mq.size / (app.get<int>('zoom').clamp(50, 300) / 100);
           return FittedBox(

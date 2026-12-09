@@ -201,7 +201,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                     },
                   ),
                   const SizedBox(width: 28),
-                  IconButton(
+                  if (showFavorites) IconButton(
                     tooltip: _starred ? 'Remove from favorites' : 'Add to favorites',
                     iconSize: 16,
                     icon: Icon(_starred ? RemixIcons.heart_fill : LucideIcons.heart, color: _starred ? SatsumaColors.primary : null),

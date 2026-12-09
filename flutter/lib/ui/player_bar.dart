@@ -169,8 +169,8 @@ class PlayerBar extends StatelessWidget {
                     PlayerSettingsButton(app: app),
                     const SizedBox(width: 8),
                     BarButton(icon: LucideIcons.micVocal, size: 16, tooltip: 'Lyrics', active: panel == 'lyrics', onTap: () => onPanel('lyrics')),
-                    const SizedBox(width: 8),
-                    BarButton(
+                    if (showFavorites) const SizedBox(width: 8),
+                    if (showFavorites) BarButton(
                       icon: s?.starred == true ? RemixIcons.heart_fill : LucideIcons.heart,
                       size: 16,
                       tooltip: s?.starred == true ? 'Remove from favorites' : 'Add to favorites',

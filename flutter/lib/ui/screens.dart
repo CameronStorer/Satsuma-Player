@@ -320,7 +320,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                 ),
                               ),
                               const SizedBox(width: 28),
-                              StatefulBuilder(
+                              if (showFavorites) StatefulBuilder(
                                 builder: (context, set) => IconButton(
                                   tooltip: album.starred ? 'Remove from favorites' : 'Add to favorites',
                                   iconSize: 16,

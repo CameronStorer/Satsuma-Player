@@ -220,6 +220,8 @@ class _SettingsPageState extends State<SettingsPage> {
           'desktop',
           [
             (title: 'Zoom percentage', description: 'Sets the zoom percentage for the application (Ctrl+= and Ctrl+-)', control: _number('zoom', min: 50, max: 300, unit: '%')),
+            (title: 'Show favorites', description: 'Controls if the favorite (heart) buttons show up in the interface', control: _switch('showFavorites')),
+            (title: 'Show star ratings', description: 'Controls if the star ratings feature shows up in the interface', control: _switch('showRatings')),
             (title: 'Home featured carousel', description: 'Controls whether to show the large featured carousel on the home page', control: _switch('homeCarousel')),
             (
               title: 'Window bar style',

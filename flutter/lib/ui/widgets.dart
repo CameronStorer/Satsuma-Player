@@ -57,15 +57,20 @@ class Cover extends StatelessWidget {
       );
 }
 
-/// 0-5 stars; tap a star to set it, tap the current one to clear.
+/// 1.2's "Show favorites" and "Show star ratings" (Settings > General > Application).
+bool showFavorites = true, showRatings = true;
+
+/// 0-5 stars; tap a star to set it, tap the current one to clear. Hidden with Show star
+/// ratings off, unless [always] (the Rate dialogs).
 class Stars extends StatelessWidget {
-  const Stars({super.key, required this.rating, this.onRate, this.size = 16});
+  const Stars({super.key, required this.rating, this.onRate, this.size = 16, this.always = false});
   final int rating;
   final void Function(int)? onRate;
   final double size;
+  final bool always;
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => !showRatings && !always ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 1; i <= 5; i++)
           Clickable(
             onTap: onRate == null ? null : () => onRate!(i == rating ? 0 : i),
@@ -438,7 +443,7 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
     case 'rateDialog':
       final r = await showDialog<int>(
         context: context,
-        builder: (c) => AlertDialog(title: const Text('Rate'), content: Stars(rating: s.rating, size: 32, onRate: (r) => Navigator.pop(c, r))),
+        builder: (c) => AlertDialog(title: const Text('Rate'), content: Stars(rating: s.rating, size: 32, always: true, onRate: (r) => Navigator.pop(c, r))),
       );
       if (r == null) return;
       final old = s.rating;
@@ -830,7 +835,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
     case 'rate':
       final r = await showDialog<int>(
         context: context,
-        builder: (c) => AlertDialog(title: Text('Rate ${p.name}'), content: Stars(rating: p.rating, size: 28, onRate: (r) => Navigator.pop(c, r))),
+        builder: (c) => AlertDialog(title: Text('Rate ${p.name}'), content: Stars(rating: p.rating, size: 28, always: true, onRate: (r) => Navigator.pop(c, r))),
       );
       if (r != null) {
         p.rating = r;

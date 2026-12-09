@@ -567,8 +567,8 @@ List<Widget> _cells(Set<String> columns,
     if (columns.contains('album')) ...[gap, Expanded(flex: 2, child: album)],
     if (columns.contains('genre')) ...[gap, Expanded(flex: 2, child: genre)],
     if (columns.contains('year')) ...[gap, Expanded(child: year)],
-    if (columns.contains('rating')) ...[gap, SizedBox(width: 80, child: rating)],
-    if (columns.contains('favorite')) SizedBox(width: 40, child: favorite),
+    if (columns.contains('rating') && showRatings) ...[gap, SizedBox(width: 80, child: rating)],
+    if (columns.contains('favorite') && showFavorites) SizedBox(width: 40, child: favorite),
   ];
 }
 
