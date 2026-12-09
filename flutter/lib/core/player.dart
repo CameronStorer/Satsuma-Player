@@ -326,6 +326,19 @@ class PlayerEngine extends ChangeNotifier {
     }
   }
 
+  /// ReplayGain preamp and fallback (dB), clipping protection, and pitch correction when the
+  /// speed changes (1.2's Playback > Audio settings).
+  Future<void> setAudioOptions({double preamp = 0, bool clip = true, double fallback = 0, bool preservePitch = true}) async {
+    for (final m in [mpv, _tail]) {
+      final native = m.platform;
+      if (native is! NativePlayer) continue;
+      await native.setProperty('replaygain-preamp', preamp.toStringAsFixed(1));
+      await native.setProperty('replaygain-clip', clip ? 'yes' : 'no');
+      await native.setProperty('replaygain-fallback', fallback.toStringAsFixed(1));
+      await native.setProperty('audio-pitch-correction', preservePitch ? 'yes' : 'no');
+    }
+  }
+
   /// 10-band graphic equalizer (and preamp) as mpv audio filters; null turns it off.
   static const eqBands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
   String _af = '';

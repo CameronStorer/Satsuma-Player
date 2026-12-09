@@ -37,8 +37,8 @@ List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, A
     ('Stop', 'Ctrl+.', const SingleActivator(LogicalKeyboardKey.period, control: true), e.stop),
     ('Next track', 'Ctrl+Right', const SingleActivator(LogicalKeyboardKey.arrowRight, control: true), e.next),
     ('Previous track', 'Ctrl+Left', const SingleActivator(LogicalKeyboardKey.arrowLeft, control: true), e.previous),
-    ('Skip forward', 'Shift+Right', const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true), () => e.seek(e.position + const Duration(seconds: 10))),
-    ('Skip backward', 'Shift+Left', const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true), () => e.seek(e.position - const Duration(seconds: 10))),
+    ('Skip forward', 'Shift+Right', const SingleActivator(LogicalKeyboardKey.arrowRight, shift: true), () => e.seek(e.position + Duration(seconds: app.get<int>('skipForwardSeconds')))),
+    ('Skip backward', 'Shift+Left', const SingleActivator(LogicalKeyboardKey.arrowLeft, shift: true), () => e.seek(e.position - Duration(seconds: app.get<int>('skipBackSeconds')))),
     ('Volume up', 'Ctrl+Up', const SingleActivator(LogicalKeyboardKey.arrowUp, control: true), () => e.setVolume((e.volume + 5).clamp(0, 100))),
     ('Volume down', 'Ctrl+Down', const SingleActivator(LogicalKeyboardKey.arrowDown, control: true), () => e.setVolume((e.volume - 5).clamp(0, 100))),
     if (isDesktop) ...[
@@ -48,6 +48,7 @@ List<(String, String, SingleActivator, VoidCallback)> appHotkeys(AppState app, A
     ('Volume mute', 'Ctrl+M', const SingleActivator(LogicalKeyboardKey.keyM, control: true), e.toggleMute),
     ('Toggle shuffle', 'Ctrl+S', const SingleActivator(LogicalKeyboardKey.keyS, control: true), e.shuffleUpcoming),
     ('Toggle repeat', 'Ctrl+R', const SingleActivator(LogicalKeyboardKey.keyR, control: true), e.cycleRepeat),
+    ('Toggle full screen player', 'Ctrl+Shift+P', const SingleActivator(LogicalKeyboardKey.keyP, control: true, shift: true), () => togglePanel('fullscreen')),
     ('Toggle queue', 'Ctrl+Shift+Q', const SingleActivator(LogicalKeyboardKey.keyQ, control: true, shift: true), () => togglePanel('queue')),
     ('Toggle Current Track favorite', 'Ctrl+Shift+F', const SingleActivator(LogicalKeyboardKey.keyF, control: true, shift: true), () => favorite(null)),
     ('Rating clear', 'Ctrl+0', const SingleActivator(LogicalKeyboardKey.digit0, control: true), () => rate(0)),

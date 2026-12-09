@@ -133,6 +133,13 @@ class AppState extends ChangeNotifier {
     'syncStarredOffline': false, // keep favorite songs saved on this device
     'updateCheck': true, // look for a newer Satsuma Player release on GitHub
     // Discord rich presence (1.2 desktop; same default application as 1.2).
+    'skipButtons': false, // 1.2 player bar skip backward/forward buttons
+    'skipBackSeconds': 5,
+    'skipForwardSeconds': 10,
+    'rgPreamp': 0,
+    'rgClip': true,
+    'rgFallback': 0,
+    'preservePitch': true,
     'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
     'discord': false,
     'discordClientId': '1165957668758900787',
@@ -266,6 +273,12 @@ class AppState extends ChangeNotifier {
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
     if (e.replayGain != replayGain) e.setReplayGain(replayGain);
     e.setEqualizer(get<bool>('eqOn') ? eqGains : null, preamp: get<int>('eqPreamp').toDouble());
+    e.setAudioOptions(
+      preamp: get<int>('rgPreamp').toDouble(),
+      clip: get('rgClip'),
+      fallback: get<int>('rgFallback').toDouble(),
+      preservePitch: get('preservePitch'),
+    );
     discord?.apply(
       enabled: get('discord'),
       clientId: get<String>('discordClientId').trim(),

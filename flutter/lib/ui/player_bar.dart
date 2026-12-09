@@ -33,6 +33,7 @@ class PlayerBar extends StatelessWidget {
           // Narrow windows: a tighter middle, and the volume slider moves into a popover, so every
           // button still fits.
           final narrow = MediaQuery.sizeOf(context).width < 1000;
+          final skips = app.get<bool>('skipButtons');
           return Row(children: [
             // Left: cover and song.
             Expanded(
@@ -81,13 +82,19 @@ class PlayerBar extends StatelessWidget {
             ),
             // Center: controls and progress.
             SizedBox(
-              width: narrow ? 244 : 300,
+              width: (narrow ? 244 : 300) + (skips ? 64 : 0),
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const SizedBox(height: 4),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   BarButton(icon: RemixIcons.stop_fill, size: 13, tooltip: 'Stop', onTap: engine.stop),
                   BarButton(icon: LucideIcons.shuffle, tooltip: 'Shuffle what\'s next', onTap: engine.shuffleUpcoming),
                   BarButton(icon: RemixIcons.skip_back_fill, tooltip: 'Previous', onTap: engine.previous),
+                  if (skips)
+                    BarButton(
+                      icon: RemixIcons.rewind_fill,
+                      tooltip: 'Skip backward ${app.get<int>('skipBackSeconds')} s',
+                      onTap: () => engine.seek(engine.position - Duration(seconds: app.get<int>('skipBackSeconds'))),
+                    ),
                   const SizedBox(width: 2),
                   Tooltip(
                     message: engine.playing ? 'Pause' : 'Play',
@@ -105,6 +112,12 @@ class PlayerBar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 2),
+                  if (skips)
+                    BarButton(
+                      icon: RemixIcons.speed_fill,
+                      tooltip: 'Skip forward ${app.get<int>('skipForwardSeconds')} s',
+                      onTap: () => engine.seek(engine.position + Duration(seconds: app.get<int>('skipForwardSeconds'))),
+                    ),
                   BarButton(icon: RemixIcons.skip_forward_fill, tooltip: 'Next', onTap: engine.next),
                   BarButton(
                     icon: engine.repeat == PlaylistMode.single ? RemixIcons.repeat_one_line : RemixIcons.repeat_2_line,

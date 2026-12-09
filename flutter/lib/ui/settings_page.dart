@@ -228,6 +228,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             (title: 'Close to tray', description: 'Closing the window keeps the music playing; quit from the tray icon', control: _switch('closeToTray')),
             (title: 'Playerbar fullscreen toggle', description: 'Allows clicking the album art on the player bar to open the full screen player', control: _switch('playerBarFullscreen')),
+            (title: 'Show skip buttons', description: 'Show or hide the skip buttons on the player bar', control: _switch('skipButtons')),
+            (title: 'Skip backward (seconds)', description: 'How far the skip backward button and hotkey go back', control: _number('skipBackSeconds', min: 1, max: 60, unit: 's')),
+            (title: 'Skip forward (seconds)', description: 'How far the skip forward button and hotkey go ahead', control: _number('skipForwardSeconds', min: 1, max: 60, unit: 's')),
             (title: 'Volume wheel step', description: 'The amount of volume to change when scrolling the mouse wheel on the volume slider', control: _number('volumeWheelStep', min: 1, max: 20)),
           ],
         ),
@@ -380,6 +383,18 @@ class _SettingsPageState extends State<SettingsPage> {
               description: 'Adjust volume gain according to ReplayGain values stored in the file metadata',
               control: _select<String>(app.replayGain, const {'off': 'None', 'track': 'Track', 'album': 'Album'}, (v) => app.set('replayGain', v)),
             ),
+            (
+              title: 'ReplayGain preamp (dB)',
+              description: 'Raise or lower every song on top of its ReplayGain value',
+              control: _number('rgPreamp', min: -15, max: 15, unit: ' dB'),
+            ),
+            (title: 'ReplayGain clipping', description: 'Prevent clipping caused by ReplayGain by automatically lowering the gain', control: _switch('rgClip')),
+            (
+              title: 'ReplayGain fallback',
+              description: 'Gain for songs without ReplayGain values (dB)',
+              control: _number('rgFallback', min: -15, max: 15, unit: ' dB'),
+            ),
+            (title: 'Preserve pitch', description: 'Preserves pitch when modifying playback speed', control: _switch('preservePitch')),
             (title: 'Crossfade', description: 'Blend the end of each song into the next (0: gapless)', control: _number('crossfade', min: 0, max: 15, unit: 's')),
             (
               title: 'Equalizer',
