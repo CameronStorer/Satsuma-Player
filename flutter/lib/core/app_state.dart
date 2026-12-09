@@ -137,6 +137,8 @@ class AppState extends ChangeNotifier {
     'phoneTracksGrid': false,
     'phoneLibraryGenres': false, // the Library tab shows genres instead of albums
     // From the 1.2 Android app's settings.
+    'hotkeyBindings': '', // JSON: hotkey label -> keys, only those changed from the defaults
+    'globalHotkeys': '', // comma list of hotkey labels registered with the system
     'followLyric': true, // 1.2: scroll the lyrics to the current line
     'onlineLyrics': true, // LRCLIB when the music server has no lyrics
     'extrasWifiOnly': false, // online lyrics and server lookups wait for Wi-Fi

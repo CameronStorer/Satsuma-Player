@@ -698,27 +698,19 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
       ];
 
-  List<_Section> _hotkeys() => [
+  List<_Section> _hotkeys() {
+    final defaults = {for (final (label, keys, _) in defaultHotkeys(app, NavScope.of(context), (_) {})) label: keys};
+    return [
         (
           'Application hotkeys',
           'desktop',
           [
             for (final (label, keys, _, _) in appHotkeys(app, NavScope.of(context), (_) {}))
-              (
-                title: label,
-                description: '',
-                control: Container(
-                  width: 250,
-                  height: 36,
-                  alignment: Alignment.centerLeft,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(3)),
-                  child: Text(keys, style: const TextStyle(fontSize: 13)),
-                ),
-              ),
+              (title: label, description: '', control: HotkeyField(app: app, label: label, keys: keys, defaultKeys: defaults[label] ?? '')),
           ],
         ),
-      ];
+    ];
+  }
 
   List<_Section> _advanced() => [
         (

@@ -153,6 +153,7 @@ class _ShellState extends State<Shell> {
         final vertical = widget.app.get<String>('sideQueueLayout') == 'vertical';
         Widget panel() => _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app);
         final hotkeys = appHotkeys(widget.app, nav, _toggle, palette: () => showCommandPalette(context, widget.app, nav));
+        syncGlobalHotkeys(widget.app, hotkeys);
         return Listener(
           onPointerDown: _active,
           onPointerHover: _active,
@@ -165,8 +166,8 @@ class _ShellState extends State<Shell> {
             _active();
             if (event is KeyUpEvent) return KeyEventResult.ignored;
             final typing = FocusManager.instance.primaryFocus?.context?.findAncestorStateOfType<EditableTextState>() != null;
-            for (final (_, keys, activator, action) in hotkeys) {
-              if (typing && keys != 'Ctrl+K' && keys != 'Ctrl+F') continue;
+            for (final (label, _, activator, action) in hotkeys) {
+              if (activator == null || registeredGlobalHotkeys.contains(label) || (typing && label != 'Command palette' && label != 'In-page search')) continue;
               if (activator.accepts(event, HardwareKeyboard.instance)) {
                 action();
                 return KeyEventResult.handled;
