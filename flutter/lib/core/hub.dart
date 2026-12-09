@@ -138,6 +138,17 @@ class Hub {
   }
 
   /// Download jobs, newest first: {id, url, mode, status (queued|running|done|failed), title, progress, error}.
+  /// Peak levels (0-1) of a song for the waveform seek bar; null when the server can't make them.
+  Future<List<double>?> waveform(String songId) async {
+    try {
+      final res = await _http.get(Uri.parse('$base/waveform').replace(queryParameters: {'id': songId}), headers: _headers).timeout(const Duration(seconds: 60));
+      if (res.statusCode != 200) return null;
+      return [for (final p in (jsonDecode(res.body)['peaks'] as List)) (p as num).toDouble()];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> jobs() async {
     final res = await _http.get(Uri.parse('$base/jobs'), headers: _headers).timeout(const Duration(seconds: 10));
     if (res.statusCode != 200) throw Exception(_why(res));

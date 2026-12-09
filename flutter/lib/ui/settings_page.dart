@@ -414,6 +414,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 description: 'Play next adds songs to an Up next section after the current song, in the order they were added. Up next stays next when the queue is shuffled. Disable to insert each Play next directly after the current song',
                 control: _switch('upNextQueue'),
               ),
+              (
+                title: 'Playerbar slider',
+                description: 'The waveform is not recommended if on a slow or metered internet connection (needs the Satsuma server)',
+                control: _select<String>(app.get('playerbarSlider'), const {'slider': 'Slider', 'waveform': 'Waveform'}, (v) => app.set('playerbarSlider', v)),
+              ),
               (title: 'Microtonal pitch controls', description: 'Add more pitch controls to go between semi-tones', control: _switch('microtonalPitch')),
             ],
             (title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100)),

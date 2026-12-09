@@ -148,6 +148,7 @@ class AppState extends ChangeNotifier {
     'followSystemTheme': false,
     'useThemeAccent': true,
     'accentColor': 0xFFFF8C00,
+    'playerbarSlider': 'slider', // 1.2 Playerbar slider: slider or waveform
     'playerFilters': '[]', // 1.2 Player Filters (core/player_filters.dart)
     'confirmQueue': true, // 1.2 Confirm queue changes
     'upNextQueue': true,

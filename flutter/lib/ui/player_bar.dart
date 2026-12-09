@@ -133,10 +133,17 @@ class PlayerBar extends StatelessWidget {
                   SizedBox(width: 40, child: Text(fmtTime(engine.position), textAlign: TextAlign.right, style: _time)),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: BarSlider(
-                      value: total > 0 ? (at / total).clamp(0.0, 1.0) : 0,
-                      onChanged: total > 0 ? (v) => engine.seek(Duration(milliseconds: (v * total).round())) : null,
-                    ),
+                    child: app.get<String>('playerbarSlider') == 'waveform' && engine.current != null && engine.current!.url == null
+                        ? WaveformBar(
+                            app: app,
+                            songId: engine.current!.id,
+                            value: total > 0 ? (at / total).clamp(0.0, 1.0) : 0,
+                            onChanged: total > 0 ? (v) => engine.seek(Duration(milliseconds: (v * total).round())) : null,
+                          )
+                        : BarSlider(
+                            value: total > 0 ? (at / total).clamp(0.0, 1.0) : 0,
+                            onChanged: total > 0 ? (v) => engine.seek(Duration(milliseconds: (v * total).round())) : null,
+                          ),
                   ),
                   const SizedBox(width: 8),
                   SizedBox(width: 40, child: Text(fmtTime(engine.duration), style: _time)),
@@ -289,7 +296,7 @@ class BarSlider extends StatelessWidget {
               child: Center(
                 child: Container(
                   height: 8,
-                  decoration: BoxDecoration(color: const Color(0xFF424242), borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(color: SatsumaColors.track, borderRadius: BorderRadius.circular(16)),
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
                     widthFactor: value.clamp(0.0, 1.0),
@@ -303,6 +310,94 @@ class BarSlider extends StatelessWidget {
       });
 }
 
+/// 1.2's waveform seek bar (Playerbar slider: Waveform). The Satsuma server makes the peaks;
+/// until they arrive, or without a server, it is the plain bar.
+class WaveformBar extends StatefulWidget {
+  const WaveformBar({super.key, required this.app, required this.songId, required this.value, required this.onChanged});
+  final AppState app;
+  final String songId;
+  final double value;
+  final ValueChanged<double>? onChanged;
+
+  @override
+  State<WaveformBar> createState() => _WaveformBarState();
+}
+
+class _WaveformBarState extends State<WaveformBar> {
+  static final _peaks = <String, List<double>?>{};
+
+  void _load() {
+    final id = widget.songId;
+    if (_peaks.containsKey(id)) return;
+    _peaks[id] = null;
+    if (_peaks.length > 200) _peaks.remove(_peaks.keys.first);
+    widget.app.hub?.waveform(id).then((p) {
+      _peaks[id] = p;
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(WaveformBar old) {
+    super.didUpdateWidget(old);
+    if (old.songId != widget.songId) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final peaks = _peaks[widget.songId];
+    if (peaks == null || peaks.isEmpty) return BarSlider(value: widget.value, onChanged: widget.onChanged);
+    return Builder(builder: (context) {
+      void at(Offset p) => widget.onChanged?.call((p.dx / context.size!.width).clamp(0.0, 1.0));
+      return MouseRegion(
+        cursor: widget.onChanged == null ? MouseCursor.defer : SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => at(d.localPosition),
+          onHorizontalDragUpdate: (d) => at(d.localPosition),
+          child: SizedBox(
+            height: 22,
+            child: CustomPaint(painter: _WavePainter(peaks, widget.value, SatsumaColors.foreground, SatsumaColors.track), size: Size.infinite),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _WavePainter extends CustomPainter {
+  _WavePainter(this.peaks, this.value, this.played, this.rest);
+  final List<double> peaks;
+  final double value;
+  final Color played, rest;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bars = max(1, min(peaks.length, size.width ~/ 3));
+    final w = size.width / bars;
+    final on = Paint()..color = played;
+    final off = Paint()..color = rest;
+    for (var i = 0; i < bars; i++) {
+      final p = peaks[(i * peaks.length / bars).floor()];
+      final h = max(2.0, p * size.height);
+      final x = i * w;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(x, (size.height - h) / 2, max(1.0, w - 1), h), const Radius.circular(1)),
+        (x + w / 2) / size.width <= value ? on : off,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter old) => old.value != value || old.peaks != peaks || old.played != played;
+}
+
 /// Panels that open above the player bar (Auto DJ, player settings, sleep timer).
 class _Popover extends StatelessWidget {
   const _Popover({required this.builder, required this.child});
@@ -313,7 +408,7 @@ class _Popover extends StatelessWidget {
   Widget build(BuildContext context) => MenuAnchor(
         alignmentOffset: const Offset(0, -8),
         style: MenuStyle(
-          backgroundColor: WidgetStatePropertyAll(Color(0xFF101010)),
+          backgroundColor: WidgetStatePropertyAll(SatsumaColors.raised),
           padding: WidgetStatePropertyAll(EdgeInsets.all(8)),
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(5)), side: BorderSide(color: SatsumaColors.divider))),
         ),
