@@ -68,7 +68,9 @@ jobs:
           path: satsuma-preview-windows.zip
 
   linux:
-    runs-on: ubuntu-latest
+    # 24.04, not latest: an older glibc runs on more distros, and the bundled libmpv libraries
+    # stay plain x86-64 (newer runners pull x86-64-v3 builds that need AVX2).
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: flutter
