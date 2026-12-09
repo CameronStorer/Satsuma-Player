@@ -263,7 +263,7 @@ class _SaveToServerState extends State<_SaveToServer> {
                   dimension: 96,
                   child: preview?['thumbnail'] != null
                       ? Image.network('${preview!['thumbnail']}', fit: BoxFit.cover)
-                      : const ColoredBox(color: SatsumaColors.surface),
+                      : ColoredBox(color: SatsumaColors.surface),
                 ),
               ),
               const SizedBox(width: 16),

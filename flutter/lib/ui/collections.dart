@@ -161,12 +161,12 @@ class SaveCollectionButton extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         child: Material(
-          color: const Color(0xFF141414),
+          color: SatsumaColors.surface,
           borderRadius: BorderRadius.circular(3),
           child: InkWell(
             borderRadius: BorderRadius.circular(3),
             onTap: onTap,
-            child: const SizedBox(
+            child: SizedBox(
               height: 36,
               child: Center(child: Text('Save as collection', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: SatsumaColors.foreground))),
             ),

@@ -17,8 +17,8 @@ import 'widgets.dart';
 /// play button, title, count and search; a toolbar (sort, order, filters, refresh ... display,
 /// table settings); a filter panel on the left; then a table or grid.
 
-const _surface = Color(0xFF141414);
-const _line = Color(0xFF1E1E1E);
+Color get _surface => SatsumaColors.surface;
+Color get _line => SatsumaColors.raised;
 
 /// The header bar of a 1.2 list page.
 class PageHeaderBar extends StatelessWidget {
@@ -37,19 +37,19 @@ class PageHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     height: 65,
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.symmetric(horizontal: 12),
       child: Row(
         children: [
           Material(
             color: SatsumaColors.primary,
-            shape: const CircleBorder(),
+            shape: CircleBorder(),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: onPlay,
-              child: const SizedBox.square(dimension: 48, child: Icon(Icons.play_arrow_rounded, size: 26, color: Colors.black)),
+              child: SizedBox.square(dimension: 48, child: Icon(Icons.play_arrow_rounded, size: 26, color: Colors.black)),
             ),
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: 16),
           Expanded(
             child: Row(
               children: [
@@ -72,20 +72,20 @@ class PageHeaderBar extends StatelessWidget {
                           ?titleMenu,
                         ],
                       ),
-                      if (subtitle != null) Text(subtitle!, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted)),
+                      if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 13, color: SatsumaColors.muted)),
                     ],
                   ),
                 ),
                 if (count != null)
                   Container(
-                    margin: const EdgeInsets.only(left: 16),
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+                    margin: EdgeInsets.only(left: 16),
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 1),
                     decoration: BoxDecoration(
                       color: _surface,
                       borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: const Color(0xFF3A3A3A)),
+                      border: Border.all(color: SatsumaColors.track),
                     ),
-                    child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, height: 1.6)),
+                    child: Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, height: 1.6)),
                   ),
               ],
             ),
@@ -104,13 +104,13 @@ class ListToolbar extends StatelessWidget {
   final List<Widget> left;
   final List<Widget> right;
 
-  static const divider = SizedBox(height: 34, child: VerticalDivider(width: 21, color: Color(0xFF2A2A2A)));
+  static Widget get divider => SizedBox(height: 34, child: VerticalDivider(width: 21, color: SatsumaColors.border));
 
   @override
   Widget build(BuildContext context) => Container(
     height: 44,
     padding: const EdgeInsets.fromLTRB(14, 5, 14, 5),
-    decoration: const BoxDecoration(
+    decoration: BoxDecoration(
       border: Border(bottom: BorderSide(color: _line)),
     ),
     child: Row(children: [...left, const Spacer(), ...right]),
@@ -216,7 +216,7 @@ class FilterPanel extends StatelessWidget {
 
     return Container(
       width: 300,
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(right: BorderSide(color: _line)),
       ),
       child: Column(
@@ -249,7 +249,7 @@ class FilterPanel extends StatelessWidget {
                           child: Switch(
                             value: f.recent,
                             inactiveThumbColor: SatsumaColors.foreground,
-                            inactiveTrackColor: _surface,
+                            inactiveTrackColor: SatsumaColors.track,
                             trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
                             onChanged: (v) => set(() => f.recent = v),
                           ),
@@ -258,7 +258,7 @@ class FilterPanel extends StatelessWidget {
                     ),
                   ),
                 ],
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Divider(height: 1, color: _line),
                 ),
@@ -344,10 +344,10 @@ class Segmented<T> extends StatelessWidget {
           child: Container(
             alignment: Alignment.center,
             padding: EdgeInsets.symmetric(horizontal: expand ? 0 : 6),
-            decoration: BoxDecoration(color: on ? const Color(0xFF2B2B2B) : null, borderRadius: BorderRadius.circular(3)),
+            decoration: BoxDecoration(color: on ? SatsumaColors.border : null, borderRadius: BorderRadius.circular(3)),
             child: Text(
               o.$2,
-              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: on ? Colors.white : const Color(0xFFB8B8B8)),
+              style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.w600, color: on ? SatsumaColors.foreground : SatsumaColors.muted),
             ),
           ),
         ),
@@ -407,7 +407,7 @@ class _FacetListState extends State<_FacetList> {
           child: TextField(
             onChanged: (v) => setState(() => _query = v),
             style: const TextStyle(fontSize: 13),
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               suffixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
               contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               border: OutlineInputBorder(borderSide: BorderSide.none, borderRadius: BorderRadius.all(Radius.circular(3))),
@@ -432,7 +432,7 @@ class _FacetListState extends State<_FacetList> {
                   widget.onChanged(s);
                 },
                 child: Container(
-                  color: on ? const Color(0xFF2B2B2B) : null,
+                  color: on ? SatsumaColors.border : null,
                   padding: const EdgeInsets.symmetric(horizontal: 9),
                   child: Row(
                     children: [
@@ -443,7 +443,7 @@ class _FacetListState extends State<_FacetList> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                            Text('${it.count}  ${widget.noun}${it.count == 1 ? '' : 's'}', style: const TextStyle(fontSize: 11, color: SatsumaColors.muted)),
+                            Text('${it.count}  ${widget.noun}${it.count == 1 ? '' : 's'}', style: TextStyle(fontSize: 11, color: SatsumaColors.muted)),
                           ],
                         ),
                       ),
@@ -999,7 +999,7 @@ class _AlbumTable extends StatelessWidget {
         Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: _line)),
           ),
           child: const Row(
@@ -1276,7 +1276,7 @@ class _PlaylistTable extends StatelessWidget {
       children: [
         Container(
           height: 40,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: _line)),
           ),
           child: Row(
@@ -1321,7 +1321,7 @@ class _PlaylistTable extends StatelessWidget {
                             child: PlaylistCover(app, p, size: rowHeight - 12, radius: 4),
                           ),
                         if (p.pinned)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(right: 6),
                             child: Icon(LucideIcons.pin, size: 13, color: SatsumaColors.primary),
                           ),
@@ -1428,7 +1428,7 @@ class Pager extends StatelessWidget {
     return Container(
       height: 46,
       padding: const EdgeInsets.only(left: 8),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: _line)),
       ),
       child: SingleChildScrollView(

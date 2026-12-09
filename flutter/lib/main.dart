@@ -56,7 +56,7 @@ class SatsumaApp extends StatefulWidget {
   State<SatsumaApp> createState() => _SatsumaAppState();
 }
 
-class _SatsumaAppState extends State<SatsumaApp> {
+class _SatsumaAppState extends State<SatsumaApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   late final AppLifecycleListener _lifecycle;
 
@@ -67,14 +67,39 @@ class _SatsumaAppState extends State<SatsumaApp> {
     // Coming back to the app: pick up a session another device played since.
     _lifecycle = AppLifecycleListener(onResume: () => widget.app.sync?.pickup());
     widget.app.addListener(_themeChanged);
+    WidgetsBinding.instance.addObserver(this);
+    _theme = _themeKey();
+  }
+
+  @override
+  void didChangePlatformBrightness() => _themeChanged();
+
+  /// Settings > General > Theme (1.2's themes, system light/dark, accent color).
+  String _applyDesktopTheme() {
+    final app = widget.app;
+    final light = app.get<bool>('followSystemTheme') && WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.light;
+    final id = app.get<String>(light ? 'appThemeLight' : 'appTheme');
+    final accent = app.get<bool>('useThemeAccent') ? null : Color(app.get<int>('accentColor'));
+    SatsumaColors.apply(appThemes[id] ?? appThemes['default-dark']!, accent: accent);
+    return '$id ${accent?.toARGB32()}';
   }
 
   String _theme = '';
 
   /// Rebuilds the app (new theme) only when a phone look setting changes.
+  String _themeKey() => '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')} ${phoneUi ? '' : _applyDesktopTheme()}';
+
   void _themeChanged() {
-    final t = '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')}';
-    if (_theme.isNotEmpty && t != _theme) setState(() {});
+    final t = _themeKey();
+    if (t != _theme) {
+      setState(() {});
+      // Colors are read while building, so every widget builds again with the new ones.
+      void rebuild(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(rebuild);
+      }
+      (context as Element).visitChildren(rebuild);
+    }
     _theme = t;
   }
 
@@ -82,6 +107,7 @@ class _SatsumaAppState extends State<SatsumaApp> {
   void dispose() {
     _lifecycle.dispose();
     widget.app.removeListener(_themeChanged);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 

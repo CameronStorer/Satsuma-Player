@@ -207,7 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
               duration: const Duration(milliseconds: 150),
               child: Container(
                 height: 65,
-                color: const Color(0xFF0E0E0E),
+                color: SatsumaColors.backgroundAlt,
                 padding: const EdgeInsets.only(left: 12),
                 alignment: Alignment.centerLeft,
                 child: const Text('Home', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
@@ -464,7 +464,7 @@ class RecapCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.33),
           ),
-          Text(label, style: const TextStyle(fontSize: 11, color: SatsumaColors.muted, height: 1.27)),
+          Text(label, style: TextStyle(fontSize: 11, color: SatsumaColors.muted, height: 1.27)),
         ],
       ),
     );
@@ -473,7 +473,7 @@ class RecapCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: SatsumaColors.surface,
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: const Color(0xFF1E1E1E)),
+        border: Border.all(color: SatsumaColors.raised),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,7 +502,7 @@ class GenreGrid extends StatelessWidget {
   final AppState app;
   final List<String> genres;
 
-  static const _colors = [Color(0xFFA78BFA), Color(0xFF5B21B6), Color(0xFFF5F5F5), Color(0xFF86C38A), Color(0xFFFF8C00), Color(0xFF3B82F6)];
+  static List<Color> get _colors => [Color(0xFFA78BFA), Color(0xFF5B21B6), Color(0xFFF5F5F5), Color(0xFF86C38A), SatsumaColors.primary, Color(0xFF3B82F6)];
 
   @override
   Widget build(BuildContext context) {

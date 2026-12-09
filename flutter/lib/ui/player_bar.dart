@@ -23,7 +23,7 @@ class PlayerBar extends StatelessWidget {
     return Container(
       height: 90,
       // 1.2: border-top 1px of the theme border (white 10%) at half alpha.
-      decoration: const BoxDecoration(color: Color(0xFF0B0B0B), border: Border(top: BorderSide(color: Color(0x0DFFFFFF)))),
+      decoration: BoxDecoration(color: SatsumaColors.backgroundAlt, border: Border(top: BorderSide(color: SatsumaColors.divider))),
       child: ListenableBuilder(
         listenable: Listenable.merge([engine.withProgress, app]),
         builder: (context, _) {
@@ -48,7 +48,7 @@ class PlayerBar extends StatelessWidget {
                             width: 60,
                             height: 60,
                             decoration: BoxDecoration(color: const Color(0xFF878787).withValues(alpha: 0.4), borderRadius: BorderRadius.circular(5)),
-                            child: const Icon(LucideIcons.music, size: 15, color: SatsumaColors.foreground),
+                            child: Icon(LucideIcons.music, size: 15, color: SatsumaColors.foreground),
                           )
                         : Cover(app, s.coverArt, size: 60, radius: 5),
                   ),
@@ -65,7 +65,7 @@ class PlayerBar extends StatelessWidget {
                                 final box = context.findRenderObject() as RenderBox;
                                 showSongMenu(context, app, s, box.localToGlobal(Offset(0, box.size.height)));
                               },
-                              child: const Padding(padding: EdgeInsets.all(4), child: Icon(LucideIcons.ellipsisVertical, size: 12, color: SatsumaColors.foreground)),
+                              child: Padding(padding: EdgeInsets.all(4), child: Icon(LucideIcons.ellipsisVertical, size: 12, color: SatsumaColors.foreground)),
                             ),
                           ),
                       ]),
@@ -219,7 +219,7 @@ class PlayerBar extends StatelessWidget {
                       SizedBox(width: 70, child: _wheelVolume(BarSlider(value: engine.volume / 100, onChanged: (v) => engine.setVolume(v * 100)))),
                     ],
                   ]),
-                  const Spacer(),
+                  Spacer(),
                 ]),
               ),
             ),
@@ -241,7 +241,7 @@ class PlayerBar extends StatelessWidget {
       );
 
   static TextStyle _line(Color c) => TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c, height: 1.25);
-  static const _time = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: SatsumaColors.muted);
+  static TextStyle get _time => TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: SatsumaColors.muted);
 }
 
 /// A small icon button of the player bar: 32 px square, orange when [active].
@@ -311,7 +311,7 @@ class _Popover extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuAnchor(
         alignmentOffset: const Offset(0, -8),
-        style: const MenuStyle(
+        style: MenuStyle(
           backgroundColor: WidgetStatePropertyAll(Color(0xFF101010)),
           padding: WidgetStatePropertyAll(EdgeInsets.all(8)),
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(5)), side: BorderSide(color: SatsumaColors.divider))),
@@ -629,7 +629,7 @@ class _Stepper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: const Color(0xFF1C1C1C), borderRadius: BorderRadius.circular(4)),
+        decoration: BoxDecoration(color: SatsumaColors.divider, borderRadius: BorderRadius.circular(4)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(visualDensity: VisualDensity.compact, iconSize: 14, icon: const Icon(LucideIcons.minus), onPressed: value > min ? () => onChanged(value - 1) : null),
           SizedBox(width: 32, child: Text('$value', textAlign: TextAlign.center, style: const TextStyle(fontSize: 13))),

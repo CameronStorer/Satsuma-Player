@@ -215,7 +215,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     future: _songs,
     builder: (context, snap) {
       if (snap.hasError) return Center(child: Text("Couldn't load this album", style: mutedText(context, size: 14)));
-      if (!snap.hasData) return const LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
+      if (!snap.hasData) return LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
       final songs = snap.data!;
       return TrackTable(app: widget.app, songs: songs, trackNumbers: true, albumToolbar: true, hPad: 32, kind: 'album', header: _header(context, songs));
     },
@@ -227,7 +227,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final length = songs.fold<int>(0, (t, s) => t + s.duration);
     final bytes = songs.fold<int>(0, (t, s) => t + s.size);
     final plays = album.playCount > 0 ? album.playCount : songs.fold<int>(0, (t, s) => t + s.playCount);
-    const dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
+    final dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
     final meta = <String>[
       if (album.year != null) '♫ ${album.year}',
       count(songs.length, 'track'),
@@ -376,9 +376,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                   decoration: BoxDecoration(
                                     color: const Color(0x800C0C0C),
                                     borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(color: const Color(0xFF2E2E2E)),
+                                    border: Border.all(color: SatsumaColors.border),
                                   ),
-                                  child: Text(g, style: const TextStyle(fontSize: 14, color: Color(0xFFC9C9C9))),
+                                  child: Text(g, style: TextStyle(fontSize: 14, color: SatsumaColors.foreground)),
                                 ),
                               ),
                           ],

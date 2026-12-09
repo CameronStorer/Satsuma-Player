@@ -15,7 +15,7 @@ import 'widgets.dart';
 /// The 1.2 pages that are off in the sidebar by default (Settings > Sidebar configuration):
 /// Artists, Genres and Folders.
 
-const _line = Color(0xFF1E1E1E);
+Color get _line => SatsumaColors.raised;
 
 /// A simple list page: header, toolbar with sort, order, refresh and the grid/table toggle.
 class _BrowsePage<T> extends StatefulWidget {
@@ -118,7 +118,7 @@ Widget _table(BuildContext context, List<(int, String)> head, int count, List<(i
       Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: _line)),
         ),
         child: Row(
@@ -358,7 +358,7 @@ class FoldersScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   child: Row(
                     children: [
-                      const Icon(LucideIcons.folder, size: 18, color: SatsumaColors.muted),
+                      Icon(LucideIcons.folder, size: 18, color: SatsumaColors.muted),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
@@ -372,7 +372,7 @@ class FoldersScreen extends StatelessWidget {
         return Column(
           children: [
             header,
-            const Divider(height: 1, color: _line),
+            Divider(height: 1, color: _line),
             Expanded(
               child: d.songs.isEmpty ? SingleChildScrollView(child: folders) : TrackTable(app: app, songs: d.songs, kind: 'folder', hPad: 8, header: folders),
             ),

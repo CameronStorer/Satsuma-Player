@@ -151,7 +151,7 @@ class _ShellState extends State<Shell> {
                                   width: sidebarW,
                                   child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
                                 ),
-                                const VerticalDivider(width: 1, color: SatsumaColors.surface),
+                                VerticalDivider(width: 1, color: SatsumaColors.surface),
                                 Expanded(child: content),
                                 if (_panel != null) ...[
                                   const VerticalDivider(width: 1),
@@ -371,7 +371,7 @@ class _QueuePanelState extends State<QueuePanel> {
               ]),
             ),
           ),
-          const Divider(height: 1, color: Color(0x0DFFFFFF)),
+          Divider(height: 1, color: SatsumaColors.divider),
           Container(
             height: 40,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -386,7 +386,7 @@ class _QueuePanelState extends State<QueuePanel> {
           ),
           Expanded(flex: 3, child: queue),
           if (app.get<bool>('sidebarLyrics')) ...[
-            const Divider(height: 1, color: Color(0x0DFFFFFF)),
+            Divider(height: 1, color: SatsumaColors.divider),
             Expanded(flex: 2, child: LyricsView(app: app)),
           ],
         ]),

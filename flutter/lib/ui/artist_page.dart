@@ -129,7 +129,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                         ),
                       ),
                       const SizedBox(width: 16),
-                      Expanded(child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'InterDisplay', fontSize: 36, fontWeight: FontWeight.w700))),
+                      Expanded(child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'InterDisplay', fontSize: 36, fontWeight: FontWeight.w700))),
                     ]),
                   ),
                 ),
@@ -148,7 +148,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
       ('qobuz', 'Qobuz', 'https://www.qobuz.com/us-en/search/artists/$name'),
       ('spotify', 'Spotify', 'https://open.spotify.com/search/$name/artists'),
     ];
-    const dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
+    final dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
     Widget link(String label, VoidCallback onTap, {IconData? icon}) => InkWell(
           borderRadius: BorderRadius.circular(4),
           onTap: onTap,
@@ -416,7 +416,7 @@ class _SectionTitle extends StatelessWidget {
         Container(
           margin: const EdgeInsets.only(left: 12, right: 12),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-          decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(5), border: Border.all(color: const Color(0xFF3A3A3A))),
+          decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(5), border: Border.all(color: SatsumaColors.track)),
           child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, height: 1.6)),
         ),
         const Expanded(child: Divider(height: 2, thickness: 2, color: Color(0x1AFFFFFF))),
@@ -434,15 +434,15 @@ class _RoundSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextField(
         onChanged: onChanged,
-        style: const TextStyle(fontSize: 13, color: Color(0xFFC9C9C9)),
-        decoration: const InputDecoration(
+        style: TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+        decoration: InputDecoration(
           hintText: 'Search',
           filled: false,
           prefixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
           prefixIconConstraints: BoxConstraints(minWidth: 34, minHeight: 36),
           contentPadding: EdgeInsets.symmetric(vertical: 11),
-          enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF242424)), borderRadius: BorderRadius.all(Radius.circular(16))),
-          focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF3A3A3A)), borderRadius: BorderRadius.all(Radius.circular(16))),
+          enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: SatsumaColors.raised), borderRadius: BorderRadius.all(Radius.circular(16))),
+          focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: SatsumaColors.track), borderRadius: BorderRadius.all(Radius.circular(16))),
         ),
       );
 }

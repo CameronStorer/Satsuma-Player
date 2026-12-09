@@ -65,10 +65,10 @@ class _WindowBarState extends State<WindowBar> {
           WidgetsBinding.instance.addPostFrameCallback((_) => _sync());
           final style = windowBarStyle(widget.app);
           if (style == 'native') return const SizedBox.shrink();
-          final title = Text(windowTitle(widget.app), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: SatsumaColors.foreground));
+          final title = Text(windowTitle(widget.app), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: SatsumaColors.foreground));
           return Container(
             height: 30,
-            decoration: const BoxDecoration(color: SatsumaColors.background, border: Border(bottom: BorderSide(color: Color(0x0DFFFFFF)))),
+            decoration: BoxDecoration(color: SatsumaColors.background, border: Border(bottom: BorderSide(color: SatsumaColors.divider))),
             child: Row(children: [
               if (style == 'macos') const SizedBox(width: 76), // the system's traffic lights
               Expanded(

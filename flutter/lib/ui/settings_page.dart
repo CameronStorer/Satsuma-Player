@@ -14,7 +14,7 @@ import 'nav.dart';
 import 'sidebar.dart' show sidebarExtraItems;
 import 'theme.dart';
 import 'track_table.dart' show PageSearch, ToolTextButton;
-import 'widgets.dart' show phoneUi;
+import 'widgets.dart' show phoneUi, Clickable;
 import '../core/version.dart';
 
 /// The 1.2 Settings page: title, search and Reset to default; General / Playback / Hotkeys /
@@ -49,7 +49,7 @@ class _SettingsPageState extends State<SettingsPage> {
         child: Switch(
           value: value ?? app.get<bool>(key),
           inactiveThumbColor: SatsumaColors.foreground,
-          inactiveTrackColor: const Color(0xFF141414),
+          inactiveTrackColor: SatsumaColors.track,
           trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
           onChanged: onChanged ?? (v) => app.set(key, v),
         ),
@@ -59,14 +59,14 @@ class _SettingsPageState extends State<SettingsPage> {
         width: 250,
         height: 36,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(3)),
+        decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(3)),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<T>(
             value: value,
             isExpanded: true,
             icon: const Icon(LucideIcons.chevronsUpDown, size: 16),
-            style: const TextStyle(fontSize: 13, color: SatsumaColors.foreground),
-            dropdownColor: const Color(0xFF1A1A1A),
+            style: TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+            dropdownColor: SatsumaColors.raised,
             onChanged: (v) => onChanged(v as T),
             items: [for (final e in options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           ),
@@ -101,7 +101,7 @@ class _SettingsPageState extends State<SettingsPage> {
             hintText: hint,
             isDense: true,
             filled: true,
-            fillColor: const Color(0xFF141414),
+            fillColor: SatsumaColors.surface,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(3), borderSide: BorderSide.none),
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           ),
@@ -214,7 +214,48 @@ class _SettingsPageState extends State<SettingsPage> {
     app.onMessage?.call(v == null ? 'Satsuma Player $appVersion is the latest release' : 'Satsuma Player $v is out: get it from the GitHub releases page');
   }
 
+  static const _accents = [0xFFFF8C00, 0xFFE03131, 0xFFD6336C, 0xFFAE3EC9, 0xFF7048E8, 0xFF4263EB, 0xFF1C7ED6, 0xFF1098AD, 0xFF0CA678, 0xFF37B24D, 0xFF74B816, 0xFFF59F00];
+
+  Widget _accentPicker() => Wrap(spacing: 6, runSpacing: 6, children: [
+        for (final c in _accents)
+          Clickable(
+            onTap: () => app.set('accentColor', c),
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                color: Color(c),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: app.get<int>('accentColor') == c ? SatsumaColors.foreground : Colors.transparent, width: 2),
+              ),
+            ),
+          ),
+      ]);
+
+  Map<String, String> _themeNames({bool? dark}) => {
+        for (final MapEntry(:key, :value) in appThemes.entries)
+          if (dark == null || value.dark == dark) key: value.name,
+      };
+
   List<_Section> _general() => [
+        (
+          'Theme',
+          'desktop',
+          [
+            (title: 'Use system theme', description: 'Follow the system-defined light or dark preference', control: _switch('followSystemTheme')),
+            if (app.get<bool>('followSystemTheme')) ...[
+              (title: 'Dark theme', description: 'The theme to use while the system is dark', control: _select<String>(app.get('appTheme'), _themeNames(dark: true), (v) => app.set('appTheme', v))),
+              (title: 'Light theme', description: 'The theme to use while the system is light', control: _select<String>(app.get('appThemeLight'), _themeNames(dark: false), (v) => app.set('appThemeLight', v))),
+            ] else
+              (title: 'Theme', description: 'Sets the theme to use for the application', control: _select<String>(app.get('appTheme'), _themeNames(), (v) => app.set('appTheme', v))),
+            (
+              title: 'Use theme accent color',
+              description: 'Use the primary color defined in the selected theme instead of the custom accent color',
+              control: _switch('useThemeAccent'),
+            ),
+            if (!app.get<bool>('useThemeAccent')) (title: 'Accent color', description: 'Sets the accent color for the application', control: _accentPicker()),
+          ],
+        ),
         (
           'Application',
           'desktop',
@@ -485,7 +526,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   height: 36,
                   alignment: Alignment.centerLeft,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(3)),
+                  decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(3)),
                   child: Text(keys, style: const TextStyle(fontSize: 13)),
                 ),
               ),
@@ -632,7 +673,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   PageSearch(query: _query, onChanged: (v) => setState(() => _query = v)),
                   const SizedBox(width: 4),
                   Material(
-                    color: const Color(0xFF141414),
+                    color: SatsumaColors.surface,
                     borderRadius: BorderRadius.circular(3),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(3),
@@ -644,7 +685,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
             Container(
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF2A2A2A), width: 2))),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: SatsumaColors.border, width: 2))),
               child: Row(children: [
                 for (final (i, (label, _)) in tabs.indexed)
                   InkWell(
@@ -666,7 +707,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(width: 10),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 3),
-                      child: Text(switch (scope) { 'all' => 'Desktop and phone', 'desktop' => 'This computer', _ => 'This phone' }, style: const TextStyle(fontSize: 12, color: SatsumaColors.muted)),
+                      child: Text(switch (scope) { 'all' => 'Desktop and phone', 'desktop' => 'This computer', _ => 'This phone' }, style: TextStyle(fontSize: 12, color: SatsumaColors.muted)),
                     ),
                   ]),
                   const SizedBox(height: 12),
@@ -683,7 +724,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 Text(r.title, style: const TextStyle(fontSize: 14)),
                                 if (r.description.isNotEmpty) ...[
                                   const SizedBox(height: 4),
-                                  Text(r.description, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted)),
+                                  Text(r.description, style: TextStyle(fontSize: 13, color: SatsumaColors.muted)),
                                 ],
                               ]),
                             ),
@@ -693,7 +734,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         r.control,
                       ]),
                     ),
-                  const Divider(height: 1, color: Color(0xFF1E1E1E)),
+                  Divider(height: 1, color: SatsumaColors.raised),
                   const SizedBox(height: 14),
                 ],
               ]),
@@ -763,7 +804,7 @@ class _PhoneCategory extends StatelessWidget {
                       Text(r.title, style: const TextStyle(fontSize: 16)),
                       if (r.description.isNotEmpty) ...[
                         const SizedBox(height: 2),
-                        Text(r.description, style: const TextStyle(fontSize: 14, color: Color(0xFF9B9B9B))),
+                        Text(r.description, style: TextStyle(fontSize: 14, color: SatsumaColors.muted)),
                       ],
                     ]),
                   ),

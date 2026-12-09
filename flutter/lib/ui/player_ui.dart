@@ -238,7 +238,7 @@ class _LyricsViewState extends State<LyricsView> {
                       const SizedBox(width: 4),
                       TextButton(
                         onPressed: () => setState(() => widget.app.lyrics!.forget(song)),
-                        child: const Text('Refresh', style: TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
+                        child: Text('Refresh', style: TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
                       ),
                     ]),
                   ),
@@ -273,7 +273,7 @@ class _LyricsViewState extends State<LyricsView> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(line.text.isEmpty ? '\u266A' : line.text,
-                  textAlign: TextAlign.center, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.2, color: SatsumaColors.foreground)),
+                  textAlign: TextAlign.center, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, height: 1.2, color: SatsumaColors.foreground)),
             ),
           ),
         ),
@@ -304,7 +304,7 @@ class FullScreenPlayer extends StatefulWidget {
 class _FullScreenPlayerState extends State<FullScreenPlayer> {
   String? _tab; // 'queue', 'related' or 'lyrics'
   String? _tintFor;
-  Color _tint = const Color(0xFF3A3A3A);
+  Color _tint = SatsumaColors.track;
   String? _relatedFor;
   Future<List<Song>>? _related;
 

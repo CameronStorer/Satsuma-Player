@@ -68,7 +68,7 @@ class _SidebarState extends State<Sidebar> {
               for (final (id, label, icon, activeIcon) in [..._items, ...sidebarExtraItems.where((e) => app.get<String>('sidebarExtra').split(',').contains(e.$1))])
                 _RailItem(icon: nav.current.id == id ? activeIcon : icon, label: label, active: nav.current.id == id, onTap: () => nav.root(section(app, id))),
               if (app.get<bool>('sidebarPlaylists')) ...[
-                const Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Divider(height: 1, color: Color(0xFF1A1A1A))),
+                Padding(padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: Divider(height: 1, color: SatsumaColors.raised)),
                 Clickable(
                   onTap: () => nav.root(section(app, 'playlists')),
                   child: Text('Playlists', style: mutedText(context, size: 12).copyWith(fontWeight: FontWeight.w600)),
@@ -94,7 +94,7 @@ class _SidebarState extends State<Sidebar> {
     if (list.isEmpty) return const [];
     return [
       const SizedBox(height: 4),
-      const Divider(height: 1, color: Color(0xFF1A1A1A)),
+      Divider(height: 1, color: SatsumaColors.raised),
       const SizedBox(height: 10),
       _Header('Collections', open: _collectionsOpen, onToggle: () => setState(() => _collectionsOpen = !_collectionsOpen)),
       const SizedBox(height: 2),
@@ -167,7 +167,7 @@ class _SidebarState extends State<Sidebar> {
             ..._collections(context, app, nav),
             if (app.get<bool>('sidebarPlaylists')) ...[
             const SizedBox(height: 4),
-            const Divider(height: 1, color: Color(0xFF1A1A1A)),
+            Divider(height: 1, color: SatsumaColors.raised),
             const SizedBox(height: 10),
             _Header('Playlists', open: _playlistsOpen, onToggle: () => setState(() => _playlistsOpen = !_playlistsOpen), actions: [
               _HeaderIcon(icon: LucideIcons.plus, tooltip: 'Create playlist', onTap: () => createPlaylistDialog(context, app)),
@@ -196,8 +196,8 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) => TextField(
         focusNode: searchFocus,
         onChanged: onChanged,
-        style: const TextStyle(fontSize: 13, color: Color(0xFFD7D7D7)),
-        decoration: const InputDecoration(
+        style: TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+        decoration: InputDecoration(
           hintText: 'Search',
           hintStyle: TextStyle(fontSize: 13, color: SatsumaColors.muted),
           prefixIcon: Padding(padding: EdgeInsets.only(left: 11, right: 9), child: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted)),
@@ -294,7 +294,7 @@ class _RailItem extends StatelessWidget {
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? SatsumaColors.foreground : SatsumaColors.muted)),
             ]),
           ),
-          if (active) const Positioned(left: 3, top: 8, bottom: 8, child: SizedBox(width: 2, child: ColoredBox(color: SatsumaColors.primary))),
+          if (active) Positioned(left: 3, top: 8, bottom: 8, child: SizedBox(width: 2, child: ColoredBox(color: SatsumaColors.primary))),
         ]),
       );
 }
@@ -317,7 +317,7 @@ class _Header extends StatelessWidget {
             child: Row(children: [
               Expanded(child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500))),
               ...actions,
-              Icon(open ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 16, color: Colors.white),
+              Icon(open ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 16, color: SatsumaColors.foreground),
             ]),
           ),
         ),
@@ -354,7 +354,7 @@ class _NavItem extends StatefulWidget {
 class _NavItemState extends State<_NavItem> {
   bool _hover = false;
 
-  static const _active = Color(0xFFFF971B);
+  static Color get _active => SatsumaColors.primary;
 
   @override
   Widget build(BuildContext context) {
@@ -380,7 +380,7 @@ class _NavItemState extends State<_NavItem> {
                     final box = b.findRenderObject() as RenderBox;
                     w.onMore!(box.localToGlobal(box.size.bottomLeft(Offset.zero)));
                   },
-                  child: const Padding(padding: EdgeInsets.all(6), child: Icon(LucideIcons.ellipsisVertical, size: 14, color: SatsumaColors.foreground)),
+                  child: Padding(padding: EdgeInsets.all(6), child: Icon(LucideIcons.ellipsisVertical, size: 14, color: SatsumaColors.foreground)),
                 ),
               ),
             const SizedBox(width: 6),
@@ -441,7 +441,7 @@ class SidebarPlaylists extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  if (p.pinned) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(LucideIcons.pin, size: 12, color: SatsumaColors.primary)),
+                  if (p.pinned) Padding(padding: EdgeInsets.only(right: 4), child: Icon(LucideIcons.pin, size: 12, color: SatsumaColors.primary)),
                   Flexible(
                     child: Text(p.name,
                         maxLines: 1,
@@ -451,10 +451,10 @@ class SidebarPlaylists extends StatelessWidget {
                 ]),
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(LucideIcons.music, size: 13, color: SatsumaColors.muted),
+                  Icon(LucideIcons.music, size: 13, color: SatsumaColors.muted),
                   Text('  ${p.songCount}', style: mutedText(context)),
                   const SizedBox(width: 12),
-                  const Icon(LucideIcons.clock3, size: 13, color: SatsumaColors.muted),
+                  Icon(LucideIcons.clock3, size: 13, color: SatsumaColors.muted),
                   Text('  ${fmtLength(p.duration)}', style: mutedText(context)),
                 ]),
               ]),

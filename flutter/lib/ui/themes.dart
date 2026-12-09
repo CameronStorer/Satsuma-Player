@@ -1,0 +1,40 @@
+import 'package:material_ui/material_ui.dart';
+
+/// The 1.2 desktop app's built-in themes (legacy desktop/src/shared/themes): background,
+/// sidebar, surface, text, muted text and accent.
+typedef AppThemeColors = ({String name, bool dark, Color background, Color backgroundAlt, Color surface, Color foreground, Color muted, Color primary});
+
+const appThemes = <String, AppThemeColors>{
+  'ayu-dark': (name: 'Ayu Dark', dark: true, background: Color(0xFF1F2430), backgroundAlt: Color(0xFF171B24), surface: Color(0xFF272E39), foreground: Color(0xFFCBCCC6), muted: Color(0xFFAAADA6), primary: Color(0xFF73C0CB)),
+  'ayu-light': (name: 'Ayu Light', dark: false, background: Color(0xFFFDFDFD), backgroundAlt: Color(0xFFFAFAFA), surface: Color(0xFFFFFFFF), foreground: Color(0xFF393A34), muted: Color(0xFF808080), primary: Color(0xFF569CD6)),
+  'catppuccin-latte': (name: 'Catppuccin Latte', dark: false, background: Color(0xFFEFF1F5), backgroundAlt: Color(0xFFE6E9EF), surface: Color(0xFFDCE0E8), foreground: Color(0xFF4C4F69), muted: Color(0xFF6C6F85), primary: Color(0xFF1E66F5)),
+  'catppuccin-mocha': (name: 'Catppuccin Mocha', dark: true, background: Color(0xFF181825), backgroundAlt: Color(0xFF11111B), surface: Color(0xFF1E1E2E), foreground: Color(0xFFCDD6F4), muted: Color(0xFFBAC2DE), primary: Color(0xFF89B4FA)),
+  'default-dark': (name: 'Default Dark', dark: true, background: Color(0xFF0C0C0C), backgroundAlt: Color(0xFF080808), surface: Color(0xFF141414), foreground: Color(0xFFE1E1E1), muted: Color(0xFF969696), primary: Color(0xFFFF8C00)),
+  'default-light': (name: 'Default Light', dark: false, background: Color(0xFFEBEBEB), backgroundAlt: Color(0xFFF0F0F0), surface: Color(0xFFE1E1E1), foreground: Color(0xFF191919), muted: Color(0xFF505050), primary: Color(0xFF007AFF)),
+  'dracula': (name: 'Dracula', dark: true, background: Color(0xFF282A36), backgroundAlt: Color(0xFF1E1F29), surface: Color(0xFF44475A), foreground: Color(0xFFF8F8F2), muted: Color(0xFFBD93F9), primary: Color(0xFFBD93F9)),
+  'everforest-dark': (name: 'Everforest Dark', dark: true, background: Color(0xFF232A2E), backgroundAlt: Color(0xFF232A2E), surface: Color(0xFF343F38), foreground: Color(0xFFD3C6AA), muted: Color(0xFFD3C6AA), primary: Color(0xFFA7C080)),
+  'everforest-light': (name: 'Everforest Light', dark: false, background: Color(0xFFFDF6E3), backgroundAlt: Color(0xFFEDE6D3), surface: Color(0xFFEDE6D3), foreground: Color(0xFF5C674C), muted: Color(0xFF839170), primary: Color(0xFF8DA560)),
+  'github-dark': (name: 'GitHub Dark', dark: true, background: Color(0xFF0D1117), backgroundAlt: Color(0xFF161B22), surface: Color(0xFF2E3948), foreground: Color(0xFFC9D1D9), muted: Color(0xFF8B949E), primary: Color(0xFF58A6FF)),
+  'github-light': (name: 'GitHub Light', dark: false, background: Color(0xFFFFFFFF), backgroundAlt: Color(0xFFF6F8FA), surface: Color(0xFFFAFCFE), foreground: Color(0xFF1F2328), muted: Color(0xFF656D76), primary: Color(0xFF0969DA)),
+  'glassy-dark': (name: 'Glassy Dark', dark: true, background: Color(0xFF020203), backgroundAlt: Color(0xFF000000), surface: Color(0xFF040405), foreground: Color(0xFFE1E1E1), muted: Color(0xFF969696), primary: Color(0xFFFF8C00)),
+  'gruvbox-dark': (name: 'Gruvbox Dark', dark: true, background: Color(0xFF282828), backgroundAlt: Color(0xFF1D2021), surface: Color(0xFF32302F), foreground: Color(0xFFEBDBB2), muted: Color(0xFFBDAE93), primary: Color(0xFFFABD2F)),
+  'gruvbox-light': (name: 'Gruvbox Light', dark: false, background: Color(0xFFFBF1C7), backgroundAlt: Color(0xFFF2E5BC), surface: Color(0xFFEBDBB2), foreground: Color(0xFF3C3836), muted: Color(0xFF7C6F64), primary: Color(0xFFD65D0E)),
+  'high-contrast-dark': (name: 'High Contrast Dark', dark: true, background: Color(0xFF000000), backgroundAlt: Color(0xFF000000), surface: Color(0xFF141414), foreground: Color(0xFFFFFFFF), muted: Color(0xFFC8C8C8), primary: Color(0xFF00BFFF)),
+  'high-contrast-light': (name: 'High Contrast Light', dark: false, background: Color(0xFFFFFFFF), backgroundAlt: Color(0xFFFFFFFF), surface: Color(0xFFF0F0F0), foreground: Color(0xFF000000), muted: Color(0xFF323232), primary: Color(0xFF0000FF)),
+  'material-dark': (name: 'Material Dark', dark: true, background: Color(0xFF212121), backgroundAlt: Color(0xFF121212), surface: Color(0xFF303030), foreground: Color(0xFFFFFFFF), muted: Color(0xFFBDBDBD), primary: Color(0xFF2196F3)),
+  'material-light': (name: 'Material Light', dark: false, background: Color(0xFFFAFAFA), backgroundAlt: Color(0xFFFFFFFF), surface: Color(0xFFF5F5F5), foreground: Color(0xFF212121), muted: Color(0xFF757575), primary: Color(0xFF2196F3)),
+  'monokai': (name: 'Monokai', dark: true, background: Color(0xFF272822), backgroundAlt: Color(0xFF1E1F1C), surface: Color(0xFF32332D), foreground: Color(0xFFF8F8F2), muted: Color(0xFF75715E), primary: Color(0xFFAE81FF)),
+  'night-owl': (name: 'Night Owl', dark: true, background: Color(0xFF011627), backgroundAlt: Color(0xFF00101C), surface: Color(0xFF0B2942), foreground: Color(0xFFD6DEEB), muted: Color(0xFFABB2BF), primary: Color(0xFF82AAFF)),
+  'nord': (name: 'Nord', dark: true, background: Color(0xFF2E3440), backgroundAlt: Color(0xFF252936), surface: Color(0xFF3B4252), foreground: Color(0xFFECEFF4), muted: Color(0xFFD8DEE9), primary: Color(0xFF88C0D0)),
+  'one-dark': (name: 'One Dark', dark: true, background: Color(0xFF282C34), backgroundAlt: Color(0xFF1E2128), surface: Color(0xFF373B46), foreground: Color(0xFFABB2BF), muted: Color(0xFF98A1B2), primary: Color(0xFF61AFEF)),
+  'rose-pine': (name: 'Rose Pine', dark: true, background: Color(0xFF191724), backgroundAlt: Color(0xFF191724), surface: Color(0xFF1F1D2E), foreground: Color(0xFFE0DEF4), muted: Color(0xFF6E6A86), primary: Color(0xFFEBBCBA)),
+  'rose-pine-dawn': (name: 'Rose Pine Dawn', dark: false, background: Color(0xFFFAF4ED), backgroundAlt: Color(0xFFFAF4ED), surface: Color(0xFFFFFAF3), foreground: Color(0xFF575279), muted: Color(0xFF9893A5), primary: Color(0xFFD7827E)),
+  'rose-pine-moon': (name: 'Rose Pine Moon', dark: true, background: Color(0xFF232136), backgroundAlt: Color(0xFF232136), surface: Color(0xFF191724), foreground: Color(0xFFE0DEF4), muted: Color(0xFF6E6A86), primary: Color(0xFFEA9A97)),
+  'shades-of-purple': (name: 'Shades of Purple', dark: true, background: Color(0xFF2D2B55), backgroundAlt: Color(0xFF252345), surface: Color(0xFF3A3866), foreground: Color(0xFFFFFFFF), muted: Color(0xFFFFFFFF), primary: Color(0xFFA781FF)),
+  'solarized-dark': (name: 'Solarized Dark', dark: true, background: Color(0xFF002B36), backgroundAlt: Color(0xFF073642), surface: Color(0xFF0E414E), foreground: Color(0xFF839496), muted: Color(0xFF586E75), primary: Color(0xFF268BD2)),
+  'solarized-light': (name: 'Solarized Light', dark: false, background: Color(0xFFFDF6E3), backgroundAlt: Color(0xFFEEE8D5), surface: Color(0xFFF7F0DC), foreground: Color(0xFF657B83), muted: Color(0xFF93A1A1), primary: Color(0xFF268BD2)),
+  'tokyo-night': (name: 'Tokyo Night', dark: true, background: Color(0xFF1A1B26), backgroundAlt: Color(0xFF14151E), surface: Color(0xFF232433), foreground: Color(0xFFC0CAF5), muted: Color(0xFFA9B1D6), primary: Color(0xFF7DCFFF)),
+  'vscode-dark-plus': (name: 'VS Code Dark Plus', dark: true, background: Color(0xFF1E1E1E), backgroundAlt: Color(0xFF181818), surface: Color(0xFF252526), foreground: Color(0xFFD4D4D4), muted: Color(0xFFAAAAAA), primary: Color(0xFF007ACC)),
+  'vscode-light-plus': (name: 'VS Code Light Plus', dark: false, background: Color(0xFFFFFFFF), backgroundAlt: Color(0xFFFAFAFA), surface: Color(0xFFF3F3F3), foreground: Color(0xFF000000), muted: Color(0xFF717171), primary: Color(0xFF007ACC)),
+  'zenburn': (name: 'Zenburn', dark: true, background: Color(0xFF3F3F3F), backgroundAlt: Color(0xFF313131), surface: Color(0xFF636363), foreground: Color(0xFFDCDCCC), muted: Color(0xFFD9D9D9), primary: Color(0xFF95A4B2)),
+};

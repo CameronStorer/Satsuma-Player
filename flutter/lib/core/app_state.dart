@@ -142,6 +142,11 @@ class AppState extends ChangeNotifier {
     'preservePitch': true,
     'sidebarPlaylistRegex': '',
     'fullscreenAfter': 0, // minutes idle while playing before the full screen player opens (0: off)
+    'appTheme': 'default-dark', // 1.2 themes (ui/themes.dart)
+    'appThemeLight': 'default-light',
+    'followSystemTheme': false,
+    'useThemeAccent': true,
+    'accentColor': 0xFFFF8C00,
     'showFavorites': true,
     'showRatings': true,
     'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")

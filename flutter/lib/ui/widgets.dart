@@ -52,7 +52,7 @@ class Cover extends StatelessWidget {
   }
 
   Widget _placeholder() => ColoredBox(
-        color: const Color(0xFF2A2A2A),
+        color: SatsumaColors.border,
         child: Icon(Icons.music_note, size: size / 3, color: SatsumaColors.muted),
       );
 }
@@ -256,7 +256,7 @@ class _MediaCardState extends State<MediaCard> {
               if (widget.detail != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(widget.detail!, maxLines: 1, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted, height: 1.3)),
+                  child: Text(widget.detail!, maxLines: 1, style: TextStyle(fontSize: 13, color: SatsumaColors.muted, height: 1.3)),
                 ),
             ]),
           ),
@@ -554,7 +554,7 @@ Widget songDragFeedback(List<Song> songs) => Material(
       elevation: 6,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Text(songs.length == 1 ? songs.first.title : '${songs.length} songs', style: const TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
+        child: Text(songs.length == 1 ? songs.first.title : '${songs.length} songs', style: TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
       ),
     );
 
@@ -1105,7 +1105,7 @@ class SheetHeader extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
-              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Color(0xFF9B9B9B))),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: SatsumaColors.muted)),
             ]),
           ),
           ?trailing,
@@ -1162,7 +1162,7 @@ class _LoadingSkeletonState extends State<LoadingSkeleton> with SingleTickerProv
   }
 
   static Widget _bar(double w, double h, {double r = 4}) =>
-      Container(width: w, height: h, decoration: BoxDecoration(color: const Color(0xFF2A2A2A), borderRadius: BorderRadius.circular(r)));
+      Container(width: w, height: h, decoration: BoxDecoration(color: SatsumaColors.border, borderRadius: BorderRadius.circular(r)));
 
   @override
   Widget build(BuildContext context) => FadeTransition(
