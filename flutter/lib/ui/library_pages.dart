@@ -664,7 +664,7 @@ class _SongListPageState extends State<SongListPage> {
           subtitle: widget.subtitle,
           titleMenu: widget.titleMenu,
           count: snap.hasData ? shown.length : null,
-          onPlay: shown.isEmpty ? null : () => widget.app.engine!.setQueue(shown, 0),
+          onPlay: shown.isEmpty ? null : () => playDefault(widget.app, shown),
           search: PageSearch(query: _query, onChanged: (q) => setState(() => _query = q)),
         ),
         toolbar: ListToolbar(
@@ -868,7 +868,7 @@ class _AlbumListPageState extends State<AlbumListPage> {
     for (final a in albums.take(50)) {
       songs.addAll(await widget.app.subsonic!.albumSongs(a.id));
     }
-    await playSongs(widget.app, songs, 'now');
+    await playDefault(widget.app, songs);
   }
 
   @override
@@ -1119,7 +1119,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
     for (final p in list.take(20)) {
       songs.addAll(await widget.app.subsonic!.playlistSongs(p.id));
     }
-    await playSongs(widget.app, songs, 'now');
+    await playDefault(widget.app, songs);
   }
 
   @override

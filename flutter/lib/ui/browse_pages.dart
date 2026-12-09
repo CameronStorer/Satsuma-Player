@@ -330,7 +330,7 @@ class FoldersScreen extends StatelessWidget {
       future: id == null ? app.subsonic!.folders().then((f) => (name: 'Folders', folders: f, songs: <Song>[])) : app.subsonic!.folder(id!),
       builder: (context, snap) {
         final d = snap.data;
-        final header = PageHeaderBar(title: name, count: d == null ? null : d.folders.length + d.songs.length, onPlay: d == null || d.songs.isEmpty ? null : () => app.engine!.setQueue(d.songs, 0));
+        final header = PageHeaderBar(title: name, count: d == null ? null : d.folders.length + d.songs.length, onPlay: d == null || d.songs.isEmpty ? null : () => playDefault(app, d.songs));
         if (snap.hasError) {
           return Column(
             children: [

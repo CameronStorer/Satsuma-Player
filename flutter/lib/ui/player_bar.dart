@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -430,7 +431,22 @@ class PlayerSettingsButton extends StatelessWidget {
                 description: '${app.engine!.rate.toStringAsFixed(2)}x',
                 control: SizedBox(
                   width: 150,
-                  child: Slider(value: app.engine!.rate, min: 0.5, max: 2, divisions: 30, onChanged: (v) => app.engine!.setRate(double.parse(v.toStringAsFixed(2)))),
+                  child: Slider(value: app.engine!.rate.clamp(0.5, 2), min: 0.5, max: 2, divisions: 30, onChanged: (v) => app.engine!.setRate(double.parse(v.toStringAsFixed(2)))),
+                ),
+              ),
+              // 1.2's pitch buttons: with pitch not preserved, speed steps by semitones (or cents).
+              if (!app.get<bool>('preservePitch')) _PitchControls(app: app),
+              _Option(
+                'Preserve pitch',
+                control: Transform.scale(
+                  scale: 0.7,
+                  child: Switch(
+                    value: app.get('preservePitch'),
+                    inactiveThumbColor: SatsumaColors.foreground,
+                    inactiveTrackColor: SatsumaColors.track,
+                    trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+                    onChanged: (v) => app.set('preservePitch', v),
+                  ),
                 ),
               ),
             ]),
@@ -438,6 +454,49 @@ class PlayerSettingsButton extends StatelessWidget {
         ),
         child: (c) => BarButton(icon: LucideIcons.slidersHorizontal, size: 16, tooltip: 'Player settings', onTap: () => c.isOpen ? c.close() : c.open()),
       );
+}
+
+class _PitchControls extends StatelessWidget {
+  const _PitchControls({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final engine = app.engine!;
+    final st = 12 * log(engine.rate) / ln2;
+    void step(double d) => engine.setRate(pow(2, (st + d) / 12).toDouble().clamp(0.25, 4));
+    Widget b(String label, double d) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            child: Material(
+              color: SatsumaColors.border,
+              borderRadius: BorderRadius.circular(4),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(4),
+                onTap: () => step(d),
+                child: SizedBox(height: 26, child: Center(child: Text(label, style: const TextStyle(fontSize: 12)))),
+              ),
+            ),
+          ),
+        );
+    final micro = app.get<bool>('microtonalPitch');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      child: Row(children: [
+        b('-1st', -1),
+        if (micro) b('-10ct', -0.1),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text(
+            '${engine.rate.toStringAsFixed(2)}x ${st.abs() < 0.005 ? '±' : st > 0 ? '+' : ''}${st.toStringAsFixed(2)}st',
+            style: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
+          ),
+        ),
+        if (micro) b('+10ct', 0.1),
+        b('+1st', 1),
+      ]),
+    );
+  }
 }
 
 /// The 1.2 sleep timer menu.
@@ -531,9 +590,7 @@ class _PlayRandomState extends State<_PlayRandom> {
         case 'now':
           await engine.setQueue(songs, 0);
         case 'next':
-          for (final s in songs.reversed) {
-            await engine.playNext(s);
-          }
+          await engine.addNext(songs);
         default:
           await engine.append(songs);
       }

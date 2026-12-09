@@ -20,6 +20,7 @@ import 'models.dart';
 import 'navidrome.dart';
 import 'offline.dart';
 import 'player.dart';
+import 'player_filters.dart';
 import 'sleep_timer.dart';
 import 'subsonic.dart';
 import 'sync.dart';
@@ -147,6 +148,14 @@ class AppState extends ChangeNotifier {
     'followSystemTheme': false,
     'useThemeAccent': true,
     'accentColor': 0xFFFF8C00,
+    'playerFilters': '[]', // 1.2 Player Filters (core/player_filters.dart)
+    'confirmQueue': true, // 1.2 Confirm queue changes
+    'upNextQueue': true,
+    'playButtonBehavior': 'now', // now, next, last or shuffle
+    'fadeOnStatus': true, // 1.2 Audio fade on status change
+    'sampleRate': 0, // Hz; under 8000: the song's own
+    'compressor': false,
+    'microtonalPitch': false,
     'fontType': 'builtin', // 1.2 Font type: builtin, system or custom
     'font': 'Inter', // built-in font
     'systemFont': '', // a font family installed on this computer
@@ -274,6 +283,8 @@ class AppState extends ChangeNotifier {
     if (v != null) onMessage?.call('Satsuma Player $v is out: get it from the GitHub releases page');
   }
 
+  int? _sampleRate;
+
   void _applyEngine() {
     final e = engine;
     if (e == null) return;
@@ -289,8 +300,13 @@ class AppState extends ChangeNotifier {
       ..scrobbling = get('scrobble')
       ..scrobblePercent = get('scrobblePercent')
       ..scrobbleSeconds = get('scrobbleSeconds')
-      ..skipBelowRating = get('skipBelowRating');
+      ..skipBelowRating = get('skipBelowRating')
+      ..exclude = PlayerFilter.matcher(get('playerFilters'))
+      ..upNextQueue = get('upNextQueue')
+      ..fadeOnStatus = get('fadeOnStatus');
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
+    if (e.compressor != get<bool>('compressor')) e.setCompressor(get('compressor'));
+    if (_sampleRate != get<int>('sampleRate')) e.setSampleRate(_sampleRate = get<int>('sampleRate'));
     if (e.replayGain != replayGain) e.setReplayGain(replayGain);
     e.setEqualizer(get<bool>('eqOn') ? eqGains : null, preamp: get<int>('eqPreamp').toDouble());
     e.setAudioOptions(
@@ -508,6 +524,7 @@ class AppState extends ChangeNotifier {
       ..canDownload = (() => !(_onMobile && get<bool>('downloadWifiOnly')))
       ..load();
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
+    _sampleRate = null;
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     sleepTimer = SleepTimer(engine!);
     discord?.dispose();

@@ -167,21 +167,26 @@ Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offs
   }
 }
 
-/// How a play button adds songs: 'now', 'next' or 'last' (1.2's Play, Add next, Add last).
+/// How a play button adds songs: 'now', 'next', 'last' or 'shuffle' (1.2's Play, Add next,
+/// Add last, Shuffle).
 Future<void> playSongs(AppState app, List<Song> songs, String how) async {
   if (songs.isEmpty) return;
   final engine = app.engine!;
+  if (how == 'play') how = app.get('playButtonBehavior');
   switch (how) {
     case 'now':
       await engine.setQueue(songs, 0);
+    case 'shuffle':
+      await engine.setQueue([...songs]..shuffle(), 0);
     case 'next':
-      for (final s in songs.reversed) {
-        await engine.playNext(s);
-      }
+      await engine.addNext(songs);
     default:
       await engine.append(songs);
   }
 }
+
+/// A plain Play button: 1.2's "Play button behavior" setting decides what it does.
+Future<void> playDefault(AppState app, List<Song> songs) => playSongs(app, songs, app.get('playButtonBehavior'));
 
 /// The 1.2 grid card: square image (radius 5), title and muted subtitle; on hover the image
 /// darkens and shows the Add next / Play / Add last buttons.
@@ -290,7 +295,7 @@ class PlayButtons extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       b('next', LucideIcons.cornerUpRight, 32, 'Add next'),
       const SizedBox(width: 8),
-      b('now', RemixIcons.play_fill, 48, 'Play'),
+      b('play', RemixIcons.play_fill, 48, 'Play'),
       const SizedBox(width: 8),
       b('last', LucideIcons.chevronLast, 32, 'Add last'),
     ]);
@@ -331,11 +336,7 @@ class PlayPills extends StatelessWidget {
     final none = songs.isEmpty;
     return Wrap(spacing: 12, runSpacing: 8, children: [
       PillButton(icon: RemixIcons.play_fill, tooltip: 'Play', onPressed: none ? null : () => engine.setQueue(songs, 0)),
-      PillButton(icon: LucideIcons.cornerUpRight, tooltip: 'Add next', onPressed: none ? null : () async {
-        for (final s in songs.reversed) {
-          await engine.playNext(s);
-        }
-      }),
+      PillButton(icon: LucideIcons.cornerUpRight, tooltip: 'Add next', onPressed: none ? null : () => engine.addNext(songs)),
       PillButton(icon: LucideIcons.chevronLast, tooltip: 'Add last', onPressed: none ? null : () => engine.append(songs)),
     ]);
   }

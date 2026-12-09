@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
 import '../core/hub.dart';
+import '../core/player_filters.dart';
 import 'equalizer.dart';
 import 'hotkeys.dart';
 import 'library_pages.dart' show Segmented;
@@ -54,6 +55,53 @@ class _SettingsPageState extends State<SettingsPage> {
           onChanged: onChanged ?? (v) => app.set(key, v),
         ),
       );
+
+  List<PlayerFilter> get _filters => PlayerFilter.decode(app.get('playerFilters'));
+  void _setFilters(List<PlayerFilter> f) => app.set('playerFilters', PlayerFilter.encode(f));
+
+  /// One Player Filter: field, operator, value, on/off and delete.
+  Widget _filterRow(int i, PlayerFilter f) {
+    void change(void Function(PlayerFilter) edit) {
+      final all = _filters;
+      edit(all[i]);
+      _setFilters(all);
+    }
+
+    final ops = PlayerFilter.opsFor(f.field);
+    return SizedBox(
+      width: _desktop ? 600 : 260,
+      child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        SizedBox(width: 150, child: _select<String>(f.field, PlayerFilter.fields, (v) => change((x) {
+              x.field = v;
+              if (!PlayerFilter.opsFor(v).containsKey(x.operator)) x.operator = PlayerFilter.opsFor(v).keys.first;
+              if (v == 'favorite') x.value = 'true';
+            }))),
+        SizedBox(width: 150, child: _select<String>(ops.containsKey(f.operator) ? f.operator : ops.keys.first, ops, (v) => change((x) => x.operator = v))),
+        SizedBox(
+          width: 150,
+          height: 36,
+          child: f.field == 'favorite'
+              ? _select<String>(f.value == 'false' ? 'false' : 'true', const {'true': 'Yes', 'false': 'No'}, (v) => change((x) => x.value = v))
+              : TextFormField(
+                  key: ValueKey('filter-$i-${f.field}'),
+                  initialValue: f.value,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: InputDecoration(
+                    hintText: f.operator == 'inTheRange' ? 'from - to' : 'Value',
+                    isDense: true,
+                    filled: true,
+                    fillColor: SatsumaColors.surface,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(3), borderSide: BorderSide.none),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  onChanged: (v) => change((x) => x.value = v),
+                ),
+        ),
+        _switch('', value: f.enabled, onChanged: (v) => change((x) => x.enabled = v)),
+        IconButton(tooltip: 'Remove', icon: Icon(LucideIcons.x, size: 16, color: SatsumaColors.muted), onPressed: () => _setFilters(_filters..removeAt(i))),
+      ]),
+    );
+  }
 
   Widget _select<T>(T value, Map<T, String> options, void Function(T) onChanged) => Container(
         width: 250,
@@ -283,6 +331,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   child: const Text('Choose file'),
                 ),
               ),
+            (title: 'Confirm queue changes', description: 'Ask for confirmation before discarding the current queue', control: _switch('confirmQueue')),
             (title: 'Album background image', description: 'Adds a background image for album pages containing the album art', control: _switch('albumBackground')),
             if (app.get<bool>('albumBackground'))
               (title: 'Album background image blur size', description: 'Adjusts the amount of blur applied to the album background image', control: _number('albumBackgroundBlur', min: 0, max: 6, unit: ' rem')),
@@ -354,6 +403,19 @@ class _SettingsPageState extends State<SettingsPage> {
           'Controls',
           'all',
           [
+            if (_desktop) ...[
+              (
+                title: 'Play button behavior',
+                description: 'Sets the default behavior of the play button when adding songs to the queue',
+                control: _select<String>(app.get('playButtonBehavior'), const {'now': 'Play', 'next': 'Add next', 'last': 'Add last', 'shuffle': 'Shuffle'}, (v) => app.set('playButtonBehavior', v)),
+              ),
+              (
+                title: 'Up next queue',
+                description: 'Play next adds songs to an Up next section after the current song, in the order they were added. Up next stays next when the queue is shuffled. Disable to insert each Play next directly after the current song',
+                control: _switch('upNextQueue'),
+              ),
+              (title: 'Microtonal pitch controls', description: 'Add more pitch controls to go between semi-tones', control: _switch('microtonalPitch')),
+            ],
             (title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100)),
             (
               title: 'Skip low-rated songs',
@@ -487,12 +549,31 @@ class _SettingsPageState extends State<SettingsPage> {
               control: _number('rgFallback', min: -15, max: 15, unit: ' dB'),
             ),
             (title: 'Preserve pitch', description: 'Preserves pitch when modifying playback speed', control: _switch('preservePitch')),
+            (title: 'Audio fade on status change', description: 'Enables fade out and fade in when play/pause status changes', control: _switch('fadeOnStatus')),
+            (
+              title: 'Sample rate',
+              description: 'Select the output sample rate to be used if the sample frequency selected is different from that of the current media',
+              control: _select<int>(app.get('sampleRate'), const {0: 'Same as the song', 44100: '44100 Hz', 48000: '48000 Hz', 88200: '88200 Hz', 96000: '96000 Hz', 192000: '192000 Hz'}, (v) => app.set('sampleRate', v)),
+            ),
+            (title: 'Compressor', description: 'Dynamic range compressor: evens out loud and quiet parts', control: _switch('compressor')),
             (title: 'Crossfade', description: 'Blend the end of each song into the next (0: gapless)', control: _number('crossfade', min: 0, max: 15, unit: 's')),
             (
               title: 'Equalizer',
               description: app.get<bool>('eqOn') ? 'On' : 'Shape the sound with 10 bands, presets and a preamp',
               control: ToolTextButton(label: 'Edit', onTap: () => showEqualizer(context, app, page: !_desktop)),
             ),
+          ],
+        ),
+        (
+          'Player Filters',
+          'all',
+          [
+            (
+              title: 'Filter songs from the queue',
+              description: 'Omit songs from being added to the queue based on the following criteria',
+              control: ToolTextButton(label: 'Add', onTap: () => _setFilters([..._filters, PlayerFilter()])),
+            ),
+            for (final (i, f) in _filters.indexed) (title: 'Filter ${i + 1}', description: 'Leave out songs where', control: _filterRow(i, f)),
           ],
         ),
         (

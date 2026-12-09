@@ -73,6 +73,37 @@ class _ShellState extends State<Shell> {
     widget.app.engine?.addListener(_onEngine);
   }
 
+  /// 1.2's "Confirm queue changes" dialog.
+  Future<bool> _confirmReplace() async {
+    if (!widget.app.get<bool>('confirmQueue') || !mounted) return true;
+    var again = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Discard the current queue?'),
+        content: StatefulBuilder(
+          builder: (context, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('This will remove all items from the current queue.'),
+            const SizedBox(height: 12),
+            CheckboxListTile(
+              value: again,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('Do not show this again', style: TextStyle(fontSize: 14)),
+              onChanged: (v) => set(() => again = v ?? false),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Confirm')),
+        ],
+      ),
+    );
+    if (ok == true && again) widget.app.set('confirmQueue', false);
+    return ok == true;
+  }
+
   bool _wasPlaying = false;
   void _onEngine() {
     final p = widget.app.engine?.playing ?? false;
@@ -91,7 +122,13 @@ class _ShellState extends State<Shell> {
   }
 
   @override
-  Widget build(BuildContext context) => NavScope(
+  Widget build(BuildContext context) {
+    // The engine can be new since the last build (signed in again).
+    if (!phoneUi) widget.app.engine?.confirmReplace = _confirmReplace;
+    return _build(context);
+  }
+
+  Widget _build(BuildContext context) => NavScope(
     nav: nav,
     child: LayoutBuilder(
       builder: (context, box) {

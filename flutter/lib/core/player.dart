@@ -93,6 +93,22 @@ class PlayerEngine extends ChangeNotifier {
   /// Songs rated (1-5) under this are skipped when they come up on their own; 0 turns it off.
   int skipBelowRating = 0;
 
+  /// 1.2 Player Filters: songs this returns true for are left out of anything added to the queue.
+  bool Function(Song)? exclude;
+
+  /// 1.2 "Confirm queue changes": asked before a play replaces a queue that has songs in it.
+  Future<bool> Function()? confirmReplace;
+
+  /// 1.2 "Up next queue": Play next songs line up in the order they were added, in a block right
+  /// after the current song that shuffling leaves alone. Off: each goes straight after the current.
+  bool upNextQueue = true;
+  int _upNext = 0;
+
+  /// 1.2 "Audio fade on status change": a short fade on play and pause.
+  bool fadeOnStatus = false;
+
+  List<Song> _filter(List<Song> songs) => exclude == null ? songs : songs.where((s) => !exclude!(s)).toList();
+
   /// Called on song, play/pause and queue changes, for device sync and the OS media controls.
   VoidCallback? onStateChange;
 
@@ -131,6 +147,15 @@ class PlayerEngine extends ChangeNotifier {
   /// up another device's session.
   Future<void> setQueue(List<Song> songs, int start, {Duration at = Duration.zero, bool play = true}) async {
     if (songs.isEmpty) return;
+    // A play the user started (not a pickup from another device): filters and confirmation.
+    if (play) {
+      final first = songs[start.clamp(0, songs.length - 1)];
+      songs = _filter(songs);
+      if (songs.isEmpty) return;
+      start = max(0, songs.indexOf(first));
+      if (queue.isNotEmpty && confirmReplace != null && !await confirmReplace!()) return;
+    }
+    _upNext = 0;
     _userJump = true;
     await mpv.open(Playlist([for (final s in songs) _media(s)], index: start.clamp(0, songs.length - 1)), play: play);
     if (at > Duration.zero) {
@@ -140,14 +165,24 @@ class PlayerEngine extends ChangeNotifier {
     }
   }
 
-  Future<void> playNext(Song song) async {
-    if (queue.isEmpty) return setQueue([song], 0);
-    await mpv.add(_media(song));
-    await mpv.move(_medias.length - 1, index + 1);
+  Future<void> playNext(Song song) => addNext([song]);
+
+  /// 1.2's Add next: the songs play after the current one (after earlier Up next songs when
+  /// [upNextQueue] is on), in the order given.
+  Future<void> addNext(List<Song> songs) async {
+    if (queue.isEmpty) return setQueue(songs, 0);
+    songs = _filter(songs);
+    var at = index + 1 + (upNextQueue ? min<int>(_upNext, _medias.length - index - 1) : 0);
+    for (final s in songs) {
+      await mpv.add(_media(s));
+      await mpv.move(_medias.length - 1, at++);
+    }
+    if (upNextQueue) _upNext = at - index - 1;
   }
 
   Future<void> append(List<Song> songs) async {
     if (queue.isEmpty) return setQueue(songs, 0);
+    songs = _filter(songs);
     for (final s in songs) {
       await mpv.add(_media(s));
     }
@@ -172,13 +207,15 @@ class PlayerEngine extends ChangeNotifier {
 
   /// Shuffles what's left after the current song (the current one keeps playing).
   Future<void> shuffleUpcoming() async {
-    final count = _medias.length - index - 1;
+    // Up next songs stay where they are.
+    final first = index + 1 + (upNextQueue ? min<int>(_upNext, _medias.length - index - 1) : 0);
+    final count = _medias.length - first;
     final order = List.generate(count, (i) => i)..shuffle();
     // Build the new order front to back: take each picked song from where it sits now.
-    final picked = [for (final o in order) _medias[index + 1 + o]];
+    final picked = [for (final o in order) _medias[first + o]];
     for (var i = 0; i < picked.length; i++) {
-      final from = _medias.indexOf(picked[i], index + 1 + i);
-      if (from >= 0) await move(from, index + 1 + i);
+      final from = _medias.indexOf(picked[i], first + i);
+      if (from >= 0) await move(from, first + i);
     }
   }
 
@@ -195,15 +232,34 @@ class PlayerEngine extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggle() => mpv.playOrPause();
-  Future<void> pause() => mpv.pause();
+  Future<void> toggle() => playing ? pause() : play();
+
+  Future<void> pause() async {
+    if (fadeOnStatus && playing) await _ramp(volume, 0);
+    await mpv.pause();
+    if (fadeOnStatus && !_crossfading) await mpv.setVolume(volume);
+  }
+
+  /// Volume from [a] to [b] over 200 ms (1.2's fade on play/pause).
+  Future<void> _ramp(double a, double b) async {
+    if (_crossfading) return;
+    for (var i = 1; i <= 10; i++) {
+      await mpv.setVolume(a + (b - a) * i / 10);
+      await Future.delayed(const Duration(milliseconds: 20));
+    }
+  }
 
   /// The 1.2 stop button: pause and go back to the start of the song.
   Future<void> stop() async {
     await mpv.pause();
     await seek(Duration.zero);
   }
-  Future<void> play() => mpv.play();
+  Future<void> play() async {
+    if (!fadeOnStatus || playing) return mpv.play();
+    await mpv.setVolume(0);
+    await mpv.play();
+    await _ramp(0, volume);
+  }
   Future<void> seek(Duration d) async {
     _stopCrossfade();
     await mpv.seek(d);
@@ -228,8 +284,15 @@ class PlayerEngine extends ChangeNotifier {
   }
 
   void _onPlaylist(Playlist p) {
+    final was = index;
     queue = [for (final m in p.medias) _known[m.extras?['id']] ?? Song(id: '${m.extras?['id']}', title: '')];
     index = queue.isEmpty ? 0 : p.index.clamp(0, queue.length - 1);
+    // Moving on into the Up next block uses up one of its songs; a jump anywhere else ends it.
+    if (index == was + 1) {
+      _upNext = max(0, _upNext - 1);
+    } else if (index != was) {
+      _upNext = 0;
+    }
     notifyListeners();
     onStateChange?.call();
     // During queue edits the index can lag the list for a moment, so let it settle before
@@ -342,13 +405,35 @@ class PlayerEngine extends ChangeNotifier {
   /// 10-band graphic equalizer (and preamp) as mpv audio filters; null turns it off.
   static const eqBands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
   String _af = '';
+  List<double>? _eq;
+  double _eqPreamp = 0;
+
+  /// 1.2's dynamic range compressor (its Web Audio defaults), as an mpv audio filter.
+  bool compressor = false;
+
+  Future<void> setCompressor(bool on) async {
+    compressor = on;
+    await setEqualizer(_eq, preamp: _eqPreamp);
+  }
+
+  /// 1.2's output sample rate in Hz; under 8000 leaves the song's own rate.
+  Future<void> setSampleRate(int hz) async {
+    for (final p in [mpv, _tail]) {
+      final native = p.platform;
+      if (native is NativePlayer) await native.setProperty('audio-samplerate', hz < 8000 ? '0' : '$hz');
+    }
+  }
 
   Future<void> setEqualizer(List<double>? gains, {double preamp = 0}) async {
+    _eq = gains;
+    _eqPreamp = preamp;
     final parts = [
       if (gains != null && preamp != 0) 'volume=${preamp.toStringAsFixed(1)}dB',
       if (gains != null)
         for (final (i, g) in gains.indexed)
           if (i < eqBands.length && g != 0) 'equalizer=f=${eqBands[i]}:t=o:w=1:g=${g.toStringAsFixed(1)}',
+      // threshold -24 dB, ratio 4, attack 20 ms, release 250 ms, knee 2.83 dB, makeup 6 dB.
+      if (compressor) 'acompressor=threshold=0.063:ratio=4:attack=20:release=250:knee=2.83:makeup=2',
     ];
     final af = parts.isEmpty ? '' : 'lavfi=[${parts.join(',')}]';
     if (af == _af) return;

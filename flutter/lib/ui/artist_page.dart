@@ -124,7 +124,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                         shape: const CircleBorder(),
                         child: InkWell(
                           customBorder: const CircleBorder(),
-                          onTap: d.songs.isEmpty ? null : () => app.engine!.setQueue(d.songs, 0),
+                          onTap: d.songs.isEmpty ? null : () => playDefault(app, d.songs),
                           child: const SizedBox.square(dimension: 48, child: Icon(RemixIcons.play_fill, color: Colors.black, size: 22)),
                         ),
                       ),
@@ -423,7 +423,7 @@ class _SectionTitle extends StatelessWidget {
           decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(5), border: Border.all(color: SatsumaColors.track)),
           child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, height: 1.6)),
         ),
-        const Expanded(child: Divider(height: 2, thickness: 2, color: Color(0x1AFFFFFF))),
+        Expanded(child: Divider(height: 2, thickness: 2, color: SatsumaColors.border)),
         const SizedBox(width: 16),
         for (final (how, icon, tip) in const [('now', RemixIcons.play_line, 'Play'), ('next', LucideIcons.cornerUpRight, 'Add next'), ('last', LucideIcons.chevronLast, 'Add last')])
           ToolIcon(icon: icon, size: 14, tooltip: tip, onTap: onPlay == null ? null : () => onPlay!(how)),
