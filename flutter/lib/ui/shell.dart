@@ -149,6 +149,9 @@ class _ShellState extends State<Shell> {
         final sidebarW = collapsed ? 80.0 : _sidebarW;
         // Keeps at least 360 px for the page.
         final queueW = _queueW.clamp(250.0, (box.maxWidth - sidebarW - 360).clamp(250.0, 960.0));
+        final drawer = widget.app.get<String>('sideQueueType') == 'sideDrawerQueue';
+        final vertical = widget.app.get<String>('sideQueueLayout') == 'vertical';
+        Widget panel() => _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app);
         final hotkeys = appHotkeys(widget.app, nav, _toggle, palette: () => showCommandPalette(context, widget.app, nav));
         return Listener(
           onPointerDown: _active,
@@ -189,13 +192,40 @@ class _ShellState extends State<Shell> {
                                   child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onFullScreen: () => _toggle('fullscreen'), onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
                                 ),
                                 VerticalDivider(width: 1, color: SatsumaColors.surface),
-                                Expanded(child: content),
-                                if (_panel != null) ...[
+                                // 1.2's Side play queue layout: Vertical puts the panel under the page.
+                                if (_panel != null && !drawer && vertical)
+                                  Expanded(
+                                    child: Column(children: [
+                                      Expanded(child: content),
+                                      Divider(height: 1, color: SatsumaColors.divider),
+                                      SizedBox(height: 320, child: panel()),
+                                    ]),
+                                  )
+                                else
+                                  Expanded(child: content),
+                                if (_panel != null && !drawer && !vertical) ...[
                                   const VerticalDivider(width: 1),
-                                  SizedBox(width: queueW, child: _panel == 'queue' ? QueuePanel(app: widget.app) : LyricsView(app: widget.app)),
+                                  SizedBox(width: queueW, child: panel()),
                                 ],
                               ],
                             ),
+                            // 1.2's Side play queue style: Floating opens it over the page.
+                            if (_panel != null && drawer) ...[
+                              Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => setState(() => _panel = null))),
+                              Positioned(
+                                right: 8,
+                                top: 8,
+                                bottom: 8,
+                                width: queueW,
+                                child: Material(
+                                  elevation: 16,
+                                  color: SatsumaColors.backgroundAlt,
+                                  borderRadius: BorderRadius.circular(6),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: panel(),
+                                ),
+                              ),
+                            ],
                             if (!collapsed)
                               Positioned(
                                 left: sidebarW - 4,
@@ -203,7 +233,7 @@ class _ShellState extends State<Shell> {
                                 bottom: 0,
                                 child: _ResizeHandle(onDrag: (dx) => _drag('sidebarWidth', _sidebarW + dx, 260, 400), onEnd: () => _save('sidebarWidth')),
                               ),
-                            if (_panel != null)
+                            if (_panel != null && !drawer && !vertical)
                               Positioned(
                                 right: queueW - 4,
                                 top: 0,
@@ -278,6 +308,21 @@ class _QueuePanelState extends State<QueuePanel> {
 
   AppState get app => widget.app;
 
+  // 1.2's Follow current song: the list scrolls to each new song.
+  int _last = -1;
+  void _follow() {
+    final i = app.engine!.index;
+    if (i != _last && app.get<bool>('followCurrentSong')) WidgetsBinding.instance.addPostFrameCallback((_) => _goToCurrent());
+    _last = i;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _last = app.engine!.index;
+    app.engine!.addListener(_follow);
+  }
+
   void _goToCurrent() {
     final at = app.engine!.index * 66.0;
     if (_scroll.hasClients) _scroll.animateTo(at.clamp(0, _scroll.position.maxScrollExtent), duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
@@ -313,6 +358,7 @@ class _QueuePanelState extends State<QueuePanel> {
 
   @override
   void dispose() {
+    app.engine!.removeListener(_follow);
     _scroll.dispose();
     super.dispose();
   }

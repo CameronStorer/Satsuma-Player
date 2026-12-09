@@ -92,6 +92,9 @@ class AppState extends ChangeNotifier {
   static const local = <String, Object>{
     'closeToTray': false,
     'homeCarousel': true,
+    'sideQueueType': 'sideQueue', // 1.2 Side play queue style: sideQueue (attached) or sideDrawerQueue (floating)
+    'sideQueueLayout': 'horizontal', // horizontal: beside the page; vertical: under it
+    'followCurrentSong': true,
     'homeItems': '', // 1.2 Home page configuration (ui/item_config.dart)
     'artistItems': '',
     'artistReleaseTypes': '',

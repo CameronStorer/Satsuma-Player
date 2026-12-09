@@ -350,6 +350,17 @@ class _SettingsPageState extends State<SettingsPage> {
               control: ToolTextButton(label: 'Edit', onTap: () => editItemOrder(context, app, 'artistReleaseTypes', 'Artist release type configuration', releaseTypeLabels)),
             ),
             (title: 'Confirm queue changes', description: 'Ask for confirmation before discarding the current queue', control: _switch('confirmQueue')),
+            (
+              title: 'Side play queue style',
+              description: 'Sets the style of the side play queue',
+              control: _select<String>(app.get('sideQueueType'), const {'sideQueue': 'Attached', 'sideDrawerQueue': 'Floating'}, (v) => app.set('sideQueueType', v)),
+            ),
+            if (app.get<String>('sideQueueType') == 'sideQueue')
+              (
+                title: 'Side play queue layout',
+                description: 'Sets the layout of the attached side play queue',
+                control: _select<String>(app.get('sideQueueLayout'), const {'horizontal': 'Horizontal', 'vertical': 'Vertical'}, (v) => app.set('sideQueueLayout', v)),
+              ),
             (title: 'Album background image', description: 'Adds a background image for album pages containing the album art', control: _switch('albumBackground')),
             if (app.get<bool>('albumBackground'))
               (title: 'Album background image blur size', description: 'Adjusts the amount of blur applied to the album background image', control: _number('albumBackgroundBlur', min: 0, max: 6, unit: ' rem')),
@@ -455,6 +466,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 description: 'The waveform is not recommended if on a slow or metered internet connection (needs the Satsuma server)',
                 control: _select<String>(app.get('playerbarSlider'), const {'slider': 'Slider', 'waveform': 'Waveform'}, (v) => app.set('playerbarSlider', v)),
               ),
+              (title: 'Follow current song', description: 'Automatically scroll the play queue to the current playing song', control: _switch('followCurrentSong')),
               (title: 'Microtonal pitch controls', description: 'Add more pitch controls to go between semi-tones', control: _switch('microtonalPitch')),
             ],
             (title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100)),
