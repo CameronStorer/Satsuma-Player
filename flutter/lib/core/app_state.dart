@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'discord.dart';
+import 'song_notifications.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
@@ -50,6 +51,7 @@ class AppState extends ChangeNotifier {
   DownloadJobs? downloads;
   SleepTimer? sleepTimer;
   DiscordPresence? discord;
+  SongNotifications? songNotes;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -196,6 +198,7 @@ class AppState extends ChangeNotifier {
     'showFavorites': true,
     'showRatings': true,
     'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
+    'songNotifications': false, // 1.2: desktop notification on song change
     'discord': false,
     'discordClientId': '1165957668758900787',
     'discordShowPaused': true,
@@ -341,6 +344,7 @@ class AppState extends ChangeNotifier {
       fallback: get<int>('rgFallback').toDouble(),
       preservePitch: get('preservePitch'),
     );
+    songNotes?.enabled = get('songNotifications');
     discord?.apply(
       enabled: get('discord'),
       clientId: get<String>('discordClientId').trim(),
@@ -435,6 +439,8 @@ class AppState extends ChangeNotifier {
     sync?.stop();
     discord?.dispose();
     discord = null;
+    songNotes?.dispose();
+    songNotes = null;
     engine?.dispose();
     engine = null;
   }
@@ -527,6 +533,8 @@ class AppState extends ChangeNotifier {
     sleepTimer = null;
     discord?.dispose();
     discord = null;
+    songNotes?.dispose();
+    songNotes = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     navidrome = null;
@@ -555,6 +563,8 @@ class AppState extends ChangeNotifier {
     sleepTimer = SleepTimer(engine!);
     discord?.dispose();
     discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;
+    songNotes?.dispose();
+    songNotes = !kIsWeb && SongNotifications.supported ? (SongNotifications(engine!)..start()) : null;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);

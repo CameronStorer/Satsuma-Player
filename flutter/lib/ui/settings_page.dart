@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/hub.dart';
 import '../core/player_filters.dart';
+import '../core/song_notifications.dart';
 import 'artist_page.dart' show artistItemLabels, releaseTypeLabels;
 import 'equalizer.dart';
 import 'home.dart' show homeItemLabels;
@@ -588,6 +589,8 @@ class _SettingsPageState extends State<SettingsPage> {
             (title: 'Scrobble', description: 'Scrobble plays to your media server', control: _switch('scrobble')),
             (title: 'Minimum scrobble duration (percentage)', description: 'The minimum percentage of the song that must be played before it is scrobbled', control: _number('scrobblePercent', min: 0, max: 90, unit: '%')),
             (title: 'Minimum scrobble (seconds)', description: 'The minimum duration in seconds of the song that must be played before it is scrobbled', control: _number('scrobbleSeconds', min: 0, max: 600, unit: 's')),
+            if (SongNotifications.supported)
+              (title: 'Enable song notifications', description: 'Show notifications when changing the current song', control: _switch('songNotifications')),
           ],
         ),
       ];
