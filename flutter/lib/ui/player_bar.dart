@@ -13,10 +13,13 @@ import 'widgets.dart';
 /// repeat and Play random over the progress bar in the middle; rating and Auto DJ above the sleep
 /// timer, player settings, lyrics, favorite, queue and volume on the right.
 class PlayerBar extends StatelessWidget {
-  const PlayerBar({super.key, required this.app, required this.panel, required this.onPanel});
+  const PlayerBar({super.key, required this.app, required this.panel, required this.onPanel, this.sidebarOpen = true});
   final AppState app;
   final String? panel;
   final void Function(String) onPanel;
+
+  /// The cover's expand button moves the art into the sidebar, so it needs an open sidebar.
+  final bool sidebarOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +38,7 @@ class PlayerBar extends StatelessWidget {
           // button still fits.
           final narrow = MediaQuery.sizeOf(context).width < 1000;
           final skips = app.get<bool>('skipButtons');
+          final bs = app.get<int>('buttonSize').toDouble(); // 1.2 Player bar button size
           return Row(children: [
             // Left: cover and song.
             Expanded(
@@ -42,18 +46,15 @@ class PlayerBar extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(left: 16),
                 child: Row(children: [
-                  Clickable(
-                    onTap: s == null || !app.get<bool>('playerBarFullscreen') ? null : () => onPanel('fullscreen'),
-                    child: s == null
-                        ? Container(
-                            width: 60,
-                            height: 60,
-                            decoration: BoxDecoration(color: const Color(0xFF878787).withValues(alpha: 0.4), borderRadius: BorderRadius.circular(5)),
-                            child: Icon(LucideIcons.music, size: 15, color: SatsumaColors.foreground),
-                          )
-                        : Cover(app, s.coverArt, size: 60, radius: 5),
-                  ),
-                  const SizedBox(width: 12),
+                  // 1.2: with the art expanded into the sidebar, the bar shows none.
+                  if (!(sidebarOpen && app.get<bool>('sidebarArtButton') && app.get<bool>('sidebarArt'))) ...[
+                    _BarCover(
+                      app: app,
+                      onTap: s == null || !app.get<bool>('playerBarFullscreen') ? null : () => onPanel('fullscreen'),
+                      onExpand: s != null && sidebarOpen && app.get<bool>('sidebarArtButton') ? () => app.set('sidebarArt', true) : null,
+                    ),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
@@ -83,15 +84,16 @@ class PlayerBar extends StatelessWidget {
             ),
             // Center: controls and progress.
             SizedBox(
-              width: (narrow ? 244 : 300) + (skips ? 64 : 0),
+              width: (narrow ? 244 : 300) + (skips ? 64 : 0) + max(0, bs - 15) * 10,
               child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const SizedBox(height: 4),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  BarButton(icon: RemixIcons.stop_fill, size: 13, tooltip: 'Stop', onTap: engine.stop),
-                  BarButton(icon: LucideIcons.shuffle, tooltip: 'Shuffle what\'s next', onTap: engine.shuffleUpcoming),
-                  BarButton(icon: RemixIcons.skip_back_fill, tooltip: 'Previous', onTap: engine.previous),
+                  BarButton(icon: RemixIcons.stop_fill, size: bs - 2, tooltip: 'Stop', onTap: engine.stop),
+                  BarButton(size: bs, icon: LucideIcons.shuffle, tooltip: 'Shuffle what\'s next', onTap: engine.shuffleUpcoming),
+                  BarButton(size: bs, icon: RemixIcons.skip_back_fill, tooltip: 'Previous', onTap: engine.previous),
                   if (skips)
                     BarButton(
+                      size: bs,
                       icon: RemixIcons.rewind_fill,
                       tooltip: 'Skip backward ${app.get<int>('skipBackSeconds')} s',
                       onTap: () => engine.seek(engine.position - Duration(seconds: app.get<int>('skipBackSeconds'))),
@@ -106,8 +108,8 @@ class PlayerBar extends StatelessWidget {
                         customBorder: const CircleBorder(),
                         onTap: engine.toggle,
                         child: SizedBox.square(
-                          dimension: 36,
-                          child: Icon(engine.playing ? RemixIcons.pause_fill : RemixIcons.play_fill, size: 18, color: SatsumaColors.background),
+                          dimension: bs * 2.4,
+                          child: Icon(engine.playing ? RemixIcons.pause_fill : RemixIcons.play_fill, size: bs + 3, color: SatsumaColors.background),
                         ),
                       ),
                     ),
@@ -115,18 +117,19 @@ class PlayerBar extends StatelessWidget {
                   const SizedBox(width: 2),
                   if (skips)
                     BarButton(
+                      size: bs,
                       icon: RemixIcons.speed_fill,
                       tooltip: 'Skip forward ${app.get<int>('skipForwardSeconds')} s',
                       onTap: () => engine.seek(engine.position + Duration(seconds: app.get<int>('skipForwardSeconds'))),
                     ),
-                  BarButton(icon: RemixIcons.skip_forward_fill, tooltip: 'Next', onTap: engine.next),
-                  BarButton(
+                  BarButton(size: bs, icon: RemixIcons.skip_forward_fill, tooltip: 'Next', onTap: engine.next),
+                  BarButton(size: bs, 
                     icon: engine.repeat == PlaylistMode.single ? RemixIcons.repeat_one_line : RemixIcons.repeat_2_line,
                     tooltip: switch (engine.repeat) { PlaylistMode.none => 'Repeat: off', PlaylistMode.loop => 'Repeat: all', _ => 'Repeat: one' },
                     active: engine.repeat != PlaylistMode.none,
                     onTap: engine.cycleRepeat,
                   ),
-                  BarButton(icon: RemixIcons.play_list_add_line, tooltip: 'Play random', onTap: () => showPlayRandom(context, app)),
+                  BarButton(size: bs, icon: RemixIcons.play_list_add_line, tooltip: 'Play random', onTap: () => showPlayRandom(context, app)),
                 ]),
                 const SizedBox(height: 6),
                 Row(children: [
@@ -224,7 +227,7 @@ class PlayerBar extends StatelessWidget {
                         onTap: engine.toggleMute,
                       ),
                       const SizedBox(width: 6),
-                      SizedBox(width: 70, child: _wheelVolume(BarSlider(value: engine.volume / 100, onChanged: (v) => engine.setVolume(v * 100)))),
+                      SizedBox(width: app.get<int>('volumeWidth').toDouble(), child: _wheelVolume(BarSlider(value: engine.volume / 100, onChanged: (v) => engine.setVolume(v * 100)))),
                     ],
                   ]),
                   Spacer(),
@@ -268,7 +271,7 @@ class BarButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(4),
           onTap: onTap,
           child: SizedBox.square(
-            dimension: 32,
+            dimension: max(32, size + 14),
             child: Icon(icon, size: size, color: onTap == null ? SatsumaColors.muted : active ? SatsumaColors.primary : SatsumaColors.foreground),
           ),
         ),
@@ -396,6 +399,60 @@ class _WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WavePainter old) => old.value != value || old.peaks != peaks || old.played != played;
+}
+
+/// The player bar's 60 px cover; on hover, 1.2's expand button (art into the sidebar).
+class _BarCover extends StatefulWidget {
+  const _BarCover({required this.app, required this.onTap, required this.onExpand});
+  final AppState app;
+  final VoidCallback? onTap;
+  final VoidCallback? onExpand;
+
+  @override
+  State<_BarCover> createState() => _BarCoverState();
+}
+
+class _BarCoverState extends State<_BarCover> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.app.engine!.current;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Stack(children: [
+        Clickable(
+          onTap: widget.onTap,
+          child: s == null
+              ? Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(color: const Color(0xFF878787).withValues(alpha: 0.4), borderRadius: BorderRadius.circular(5)),
+                  child: Icon(LucideIcons.music, size: 15, color: SatsumaColors.foreground),
+                )
+              : Cover(widget.app, s.coverArt, size: 60, radius: 5),
+        ),
+        if (_hover && widget.onExpand != null)
+          Positioned(
+            top: 2,
+            right: 2,
+            child: Tooltip(
+              message: 'Expand',
+              child: Material(
+                color: const Color(0xCC000000),
+                borderRadius: BorderRadius.circular(6),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: widget.onExpand,
+                  child: const SizedBox.square(dimension: 20, child: Icon(RemixIcons.arrow_up_s_line, size: 18, color: Colors.white)),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 /// Panels that open above the player bar (Auto DJ, player settings, sleep timer).

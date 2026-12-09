@@ -148,6 +148,16 @@ class AppState extends ChangeNotifier {
     'followSystemTheme': false,
     'useThemeAccent': true,
     'accentColor': 0xFFFF8C00,
+    'link_lastfm': true, // 1.2 per-site external link switches
+    'link_listenbrainz': true,
+    'link_musicbrainz': true,
+    'link_qobuz': true,
+    'link_spotify': true,
+    'spotifyApp': false,
+    'sidebarArtButton': true, // 1.2 Expand album art button
+    'sidebarArt': false, // the art is expanded into the sidebar
+    'buttonSize': 15, // 1.2 Player bar button size (px)
+    'volumeWidth': 70, // px
     'playerbarSlider': 'slider', // 1.2 Playerbar slider: slider or waveform
     'playerFilters': '[]', // 1.2 Player Filters (core/player_filters.dart)
     'confirmQueue': true, // 1.2 Confirm queue changes

@@ -186,7 +186,7 @@ class _ShellState extends State<Shell> {
                               children: [
                                 SizedBox(
                                   width: sidebarW,
-                                  child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
+                                  child: Sidebar(app: widget.app, nav: nav, collapsed: collapsed, onFullScreen: () => _toggle('fullscreen'), onCollapse: box.maxWidth < 800 ? null : () => setState(() => _collapsed = !_collapsed)),
                                 ),
                                 VerticalDivider(width: 1, color: SatsumaColors.surface),
                                 Expanded(child: content),
@@ -213,7 +213,7 @@ class _ShellState extends State<Shell> {
                           ],
                         ),
                 ),
-                PlayerBar(app: widget.app, panel: _panel, onPanel: _toggle),
+                PlayerBar(app: widget.app, panel: _panel, onPanel: _toggle, sidebarOpen: !_collapsed && MediaQuery.sizeOf(context).width >= 800),
               ],
             ),
           ),

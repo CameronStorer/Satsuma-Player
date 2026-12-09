@@ -398,7 +398,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       children: [
                         const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 4),
-                        ExternalLinks(links),
+                        ExternalLinks(app, links),
                       ],
                     ),
                 ],
@@ -489,18 +489,27 @@ class HeaderBackground extends StatelessWidget {
 
 /// Brand icons that open the item on other services: (asset name, service name, url).
 class ExternalLinks extends StatelessWidget {
-  const ExternalLinks(this.links, {super.key});
+  const ExternalLinks(this.app, this.links, {super.key});
+  final AppState app;
   final List<(String, String, String)> links;
+
+  /// Spotify links open in the Spotify app instead (1.2's "Use Spotify app").
+  String _url(String icon, String url) {
+    if (icon != 'spotify' || !app.get<bool>('spotifyApp')) return url;
+    final path = Uri.parse(url).pathSegments; // search/<query>[/artists]
+    return path.length > 1 ? 'spotify:search:${path[1]}' : url;
+  }
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
+      // Settings > External links: a switch per site.
       for (final (icon, name, url) in links)
-        Tooltip(
+        if (app.get<bool>('link_$icon')) Tooltip(
           message: 'Open in $name',
           child: InkWell(
             borderRadius: BorderRadius.circular(4),
-            onTap: () => launchUrl(Uri.parse(url)),
+            onTap: () => launchUrl(Uri.parse(_url(icon, url))),
             child: Padding(padding: const EdgeInsets.all(10), child: Image.asset('assets/brands/$icon.png', width: 20, height: 20)),
           ),
         ),

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,9 +28,10 @@ const sidebarExtraItems = [
 ];
 
 class Sidebar extends StatefulWidget {
-  const Sidebar({super.key, required this.app, required this.nav, this.collapsed = false, this.onCollapse});
+  const Sidebar({super.key, required this.app, required this.nav, this.collapsed = false, this.onCollapse, this.onFullScreen});
   final AppState app;
   final AppNav nav;
+  final VoidCallback? onFullScreen;
 
   /// 1.2's collapsed sidebar: a narrow rail of icons.
   final bool collapsed;
@@ -176,8 +178,17 @@ class _SidebarState extends State<Sidebar> {
               const SizedBox(width: 19),
             ]),
             const SizedBox(height: 5),
-            if (_playlistsOpen) Expanded(child: SidebarPlaylists(app: app, nav: nav)),
             ],
+            // The playlist list, and under it the expanded album art (at most 70% of the space).
+            Expanded(
+              child: LayoutBuilder(builder: (context, c) {
+                final art = app.get<bool>('sidebarArtButton') && app.get<bool>('sidebarArt') && app.engine?.current != null;
+                return Column(children: [
+                  if (app.get<bool>('sidebarPlaylists') && _playlistsOpen) Expanded(child: SidebarPlaylists(app: app, nav: nav)) else const Spacer(),
+                  if (art) _SidebarArt(app: app, size: math.min(c.maxWidth, c.maxHeight * 0.7) - 32, onTap: widget.onFullScreen),
+                ]);
+              }),
+            ),
           ]),
         ),
       ),
@@ -185,7 +196,56 @@ class _SidebarState extends State<Sidebar> {
   }
 }
 
-/// The sidebar search field's focus, for the global search hotkey.
+/// 1.2's album art in the sidebar (the player bar cover's expand button); hover shows collapse.
+class _SidebarArt extends StatefulWidget {
+  const _SidebarArt({required this.app, required this.size, this.onTap});
+  final AppState app;
+  final double size;
+  final VoidCallback? onTap;
+
+  @override
+  State<_SidebarArt> createState() => _SidebarArtState();
+}
+
+class _SidebarArtState extends State<_SidebarArt> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.app.engine!,
+        builder: (context, _) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: MouseRegion(
+            onEnter: (_) => setState(() => _hover = true),
+            onExit: (_) => setState(() => _hover = false),
+            child: Builder(
+              builder: (context) => Stack(children: [
+                Tooltip(
+                  message: 'Toggle fullscreen player',
+                  child: Clickable(onTap: widget.onTap, child: Cover(widget.app, widget.app.engine!.current?.coverArt, size: math.max(0, widget.size), radius: 5)),
+                ),
+                if (_hover)
+                  Positioned(
+                    top: 16,
+                    right: 16,
+                    child: Material(
+                      color: const Color(0xCC000000),
+                      borderRadius: BorderRadius.circular(6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => widget.app.set('sidebarArt', false),
+                        child: const SizedBox.square(dimension: 28, child: Icon(RemixIcons.arrow_down_s_line, size: 22, color: Colors.white)),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// The sidebar's search field's focus, for the global search hotkey.
 final searchFocus = FocusNode(debugLabel: 'sidebar search');
 
 class _SearchField extends StatelessWidget {

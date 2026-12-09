@@ -240,7 +240,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
             const SizedBox(height: 32),
             const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            ExternalLinks(links),
+            ExternalLinks(app, links),
           ],
         ]),
       ),

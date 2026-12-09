@@ -397,7 +397,18 @@ class _SettingsPageState extends State<SettingsPage> {
         (
           'External links',
           'all',
-          [(title: 'Show external links', description: 'Enables showing external links (Last.fm, MusicBrainz, Qobuz, Spotify) on artist/album pages', control: _switch('externalLinks'))],
+          [
+            (title: 'Show external links', description: 'Enables showing external links (Last.fm, MusicBrainz, Qobuz, Spotify) on artist/album pages', control: _switch('externalLinks')),
+            if (app.get<bool>('externalLinks')) ...[
+              (title: 'Show Last.fm links', description: 'Show links to Last.fm on artist/album pages', control: _switch('link_lastfm')),
+              (title: 'Show ListenBrainz links', description: 'Show links to ListenBrainz on artist/album pages', control: _switch('link_listenbrainz')),
+              (title: 'Show MusicBrainz links', description: 'Show links to MusicBrainz on artist pages', control: _switch('link_musicbrainz')),
+              (title: 'Show Qobuz links', description: 'Show links to Qobuz on artist/album pages', control: _switch('link_qobuz')),
+              (title: 'Show Spotify links', description: 'Show links to Spotify on artist/album pages', control: _switch('link_spotify')),
+              if (_desktop && app.get<bool>('link_spotify'))
+                (title: 'Use Spotify app', description: 'Open in the Spotify app instead of your browser', control: _switch('spotifyApp')),
+            ],
+          ],
         ),
         (
           'Controls',
@@ -414,6 +425,13 @@ class _SettingsPageState extends State<SettingsPage> {
                 description: 'Play next adds songs to an Up next section after the current song, in the order they were added. Up next stays next when the queue is shuffled. Disable to insert each Play next directly after the current song',
                 control: _switch('upNextQueue'),
               ),
+              (
+                title: 'Expand album art button',
+                description: "Show a button on the player bar's album art to expand it into the sidebar. Disabling this also hides the button and collapses the album art if it is currently expanded",
+                control: _switch('sidebarArtButton'),
+              ),
+              (title: 'Player bar button size', description: 'The size of the player bar buttons', control: _number('buttonSize', min: 10, max: 30, unit: ' px')),
+              (title: 'Volume slider width', description: 'The width of the volume slider', control: _number('volumeWidth', min: 40, max: 300, unit: ' px')),
               (
                 title: 'Playerbar slider',
                 description: 'The waveform is not recommended if on a slow or metered internet connection (needs the Satsuma server)',
