@@ -129,7 +129,7 @@ jobs:
           else
             printf '%s\n' "Built from $GITHUB_REF_NAME at $GITHUB_SHA." \
               "Android: install the APK. Windows: unzip and run satsuma.exe." \
-              "Linux: extract the tarball and run ./satsuma (libmpv is included; needs WebKitGTK and libsecret, e.g. \`sudo apt install libwebkit2gtk-4.1-0 libsecret-1-0\`)." > body.md
+              "Linux: extract the tarball and run ./satsuma, or ./install.sh once to add it to your app menu with its icon (libmpv is included; needs WebKitGTK and libsecret, e.g. \`sudo apt install libwebkit2gtk-4.1-0 libsecret-1-0\`)." > body.md
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: softprops/action-gh-release@v2
