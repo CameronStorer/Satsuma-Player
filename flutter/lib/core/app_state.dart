@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'discord.dart';
+import 'remote_server.dart';
 import 'song_notifications.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
@@ -52,6 +53,7 @@ class AppState extends ChangeNotifier {
   SleepTimer? sleepTimer;
   DiscordPresence? discord;
   SongNotifications? songNotes;
+  RemoteServer? remote;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -198,6 +200,10 @@ class AppState extends ChangeNotifier {
     'showFavorites': true,
     'showRatings': true,
     'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
+    'remoteEnabled': false, // 1.2 remote control server (desktop)
+    'remotePort': 4333,
+    'remoteUsername': 'satsuma',
+    'remotePassword': '', // made up on first use, like 1.2's random default
     'songNotifications': false, // 1.2: desktop notification on song change
     'discord': false,
     'discordClientId': '1165957668758900787',
@@ -345,6 +351,15 @@ class AppState extends ChangeNotifier {
       preservePitch: get('preservePitch'),
     );
     songNotes?.enabled = get('songNotifications');
+    if (remote != null) {
+      if (get<bool>('remoteEnabled') && get<String>('remotePassword').isEmpty) {
+        final r = Random.secure();
+        set('remotePassword', String.fromCharCodes([for (var i = 0; i < 8; i++) 'abcdefghjkmnpqrstuvwxyz23456789'.codeUnitAt(r.nextInt(31))]));
+      }
+      remote!
+          .apply(enabled: get('remoteEnabled'), port: get<int>('remotePort'), user: get<String>('remoteUsername'), password: get<String>('remotePassword'))
+          .then((error) => error == null ? null : onMessage?.call(error));
+    }
     discord?.apply(
       enabled: get('discord'),
       clientId: get<String>('discordClientId').trim(),
@@ -441,6 +456,8 @@ class AppState extends ChangeNotifier {
     discord = null;
     songNotes?.dispose();
     songNotes = null;
+    remote?.dispose();
+    remote = null;
     engine?.dispose();
     engine = null;
   }
@@ -535,6 +552,8 @@ class AppState extends ChangeNotifier {
     discord = null;
     songNotes?.dispose();
     songNotes = null;
+    remote?.dispose();
+    remote = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     navidrome = null;
@@ -565,6 +584,10 @@ class AppState extends ChangeNotifier {
     discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;
     songNotes?.dispose();
     songNotes = !kIsWeb && SongNotifications.supported ? (SongNotifications(engine!)..start()) : null;
+    remote?.dispose();
+    remote = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
+        ? RemoteServer(engine!, setStarred: setStarred, setRating: setRating)
+        : null;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);

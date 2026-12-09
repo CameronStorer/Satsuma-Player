@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -475,6 +476,26 @@ class _SettingsPageState extends State<SettingsPage> {
               title: 'Skip low-rated songs',
               description: 'Skip songs rated under this many stars when they come up (0: off; unrated songs always play)',
               control: _number('skipBelowRating', min: 0, max: 5),
+            ),
+          ],
+        ),
+        (
+          'Remote control',
+          'desktop',
+          [
+            (title: 'Enable remote control server', description: 'Enables the remote control server to allow other devices to control the application', control: _switch('remoteEnabled')),
+            if (app.get<bool>('remoteEnabled'))
+              (title: 'Remote control address', description: 'Open this on a phone or computer on the same network', control: _RemoteAddress(port: app.get<int>('remotePort'))),
+            (title: 'Remote control server port', description: 'Sets the port for the remote control server', control: _number('remotePort', min: 1024, max: 65535)),
+            (
+              title: 'Remote control server username',
+              description: 'Sets the username for the remote control server. If both username and password are empty, authentication will be disabled',
+              control: _text('remoteUsername'),
+            ),
+            (
+              title: 'Remote control server password',
+              description: 'Sets the password for the remote control server. It is sent without encryption, so use a password you use nowhere else',
+              control: _text('remotePassword'),
             ),
           ],
         ),
@@ -995,5 +1016,26 @@ class _PhoneCategory extends StatelessWidget {
               ),
           ]),
         ),
+      );
+}
+
+/// The addresses the remote control page answers on (1.2 shows a localhost link).
+class _RemoteAddress extends StatelessWidget {
+  const _RemoteAddress({required this.port});
+  final int port;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<NetworkInterface>>(
+        future: NetworkInterface.list(type: InternetAddressType.IPv4),
+        builder: (context, snap) {
+          final ips = [for (final i in snap.data ?? const <NetworkInterface>[]) for (final a in i.addresses) a.address];
+          return SizedBox(
+            width: 250,
+            child: SelectableText(
+              [for (final ip in ips.isEmpty ? ['localhost'] : ips) 'http://$ip:$port'].join('\n'),
+              style: TextStyle(fontSize: 13, color: SatsumaColors.primary),
+            ),
+          );
+        },
       );
 }
