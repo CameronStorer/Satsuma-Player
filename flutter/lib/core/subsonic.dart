@@ -142,6 +142,22 @@ class Subsonic {
     );
   }
 
+  /// Internet radio stations (Navidrome: admins add them; everyone can play them).
+  Future<List<RadioStation>> radioStations() async => [
+        for (final r in ((await call('getInternetRadioStations'))['internetRadioStations']?['internetRadioStation'] as List? ?? const []))
+          RadioStation.fromJson(r as Map<String, dynamic>),
+      ];
+
+  Future<void> saveRadioStation({String? id, required String name, required String streamUrl, String? homePageUrl}) =>
+      call(id == null ? 'createInternetRadioStation' : 'updateInternetRadioStation', {
+        'id': ?id,
+        'name': name,
+        'streamUrl': streamUrl,
+        if (homePageUrl != null && homePageUrl.isNotEmpty) 'homepageUrl': homePageUrl,
+      });
+
+  Future<void> deleteRadioStation(String id) => call('deleteInternetRadioStation', {'id': id});
+
   /// Search with artists too (the phone search page).
   Future<({List<Artist> artists, List<Album> albums, List<Song> songs})> searchAll(String query) async {
     final r = (await call('search3', {'query': query, 'artistCount': '20', 'albumCount': '20', 'songCount': '50'}))['searchResult3'];

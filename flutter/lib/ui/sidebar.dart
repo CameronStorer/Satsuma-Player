@@ -22,6 +22,7 @@ const sidebarExtraItems = [
   ('artists', 'Artists', RemixIcons.user_voice_line, RemixIcons.user_voice_fill),
   ('genres', 'Genres', RemixIcons.flag_2_line, RemixIcons.flag_2_fill),
   ('folders', 'Folders', RemixIcons.folder_3_line, RemixIcons.folder_3_fill),
+  ('radio', 'Radio', RemixIcons.radio_line, RemixIcons.radio_fill),
 ];
 
 class Sidebar extends StatefulWidget {

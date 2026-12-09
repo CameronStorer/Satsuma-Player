@@ -20,7 +20,11 @@ class Song {
     this.created = '',
     this.bitRate = 0,
     this.suffix = '',
+    this.url,
   });
+
+  /// An internet radio station plays this stream instead of a library file (never scrobbled).
+  final String? url;
 
   /// kbps and file type ("flac"), for the phone player's quality line.
   final int bitRate;
@@ -251,4 +255,23 @@ class Playlist {
         duration: (j['duration'] as num?)?.toInt() ?? 0,
         owner: (j['owner'] ?? '') as String,
       );
+}
+
+/// An internet radio station saved on the server (getInternetRadioStations).
+class RadioStation {
+  RadioStation({required this.id, required this.name, required this.streamUrl, this.homePageUrl});
+  final String id;
+  final String name;
+  final String streamUrl;
+  final String? homePageUrl;
+
+  factory RadioStation.fromJson(Map<String, dynamic> j) => RadioStation(
+        id: '${j['id']}',
+        name: (j['name'] ?? '') as String,
+        streamUrl: (j['streamUrl'] ?? '') as String,
+        homePageUrl: j['homePageUrl'] as String?,
+      );
+
+  /// The station as a queue item.
+  Song get song => Song(id: 'radio:$id', title: name, artist: 'Internet radio', url: streamUrl);
 }

@@ -107,6 +107,10 @@ class AppState extends ChangeNotifier {
     'zoom': 100, // desktop zoom, percent (1.2: 50-300)
     'sidebarWidth': 400, // dragged sidebar widths (1.2: 260-400 and 250-960)
     'queueWidth': 600,
+    'skipBelowRating': 0, // Players: skip songs rated under this many stars (1.2 Android)
+    'eqOn': false, // equalizer (from the 1.2 Android app)
+    'eqGains': '0,0,0,0,0,0,0,0,0,0',
+    'eqPreamp': 0,
     'phoneDynamicColor': true,
     'phoneAmoled': true,
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
@@ -126,6 +130,25 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Settings > Advanced > Export: every setting and its value (no sign-in details).
+  Map<String, Object> exportSettings() => {for (final k in [...shared.keys, ...local.keys]) k: get<Object>(k)};
+
+  /// Settings > Advanced > Import: applies the settings it knows, of the right type; returns how many.
+  Future<int> importSettings(Map<String, dynamic> values) async {
+    var n = 0;
+    for (final MapEntry(:key, :value) in values.entries) {
+      final fallback = shared[key]?.$3 ?? local[key];
+      if (fallback == null || value == null) continue;
+      final v = fallback is int && value is num ? value.toInt() : value;
+      if (v.runtimeType != fallback.runtimeType) continue;
+      await set(key, v as Object);
+      n++;
+    }
+    return n;
+  }
+
+  List<double> get eqGains => [for (final g in get<String>('eqGains').split(',')) double.tryParse(g) ?? 0];
 
   T get<T>(String key) => (_prefs.get(key) ?? shared[key]?.$3 ?? local[key]!) as T;
 
@@ -164,9 +187,11 @@ class AppState extends ChangeNotifier {
       ..crossfade = crossfade
       ..scrobbling = get('scrobble')
       ..scrobblePercent = get('scrobblePercent')
-      ..scrobbleSeconds = get('scrobbleSeconds');
+      ..scrobbleSeconds = get('scrobbleSeconds')
+      ..skipBelowRating = get('skipBelowRating');
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
     if (e.replayGain != replayGain) e.setReplayGain(replayGain);
+    e.setEqualizer(get<bool>('eqOn') ? eqGains : null, preamp: get<int>('eqPreamp').toDouble());
   }
 
   /// Streaming quality in kbps per network (0 = original).

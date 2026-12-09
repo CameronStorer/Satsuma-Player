@@ -1,7 +1,12 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import 'equalizer.dart';
 import 'hotkeys.dart';
 import 'library_pages.dart' show Segmented;
 import 'nav.dart';
@@ -172,7 +177,14 @@ class _SettingsPageState extends State<SettingsPage> {
         (
           'Controls',
           'all',
-          [(title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100))],
+          [
+            (title: 'Artist/track radio count', description: 'Sets the number of songs to fetch for artist radio and album radio', control: _number('radioCount', min: 10, max: 100)),
+            (
+              title: 'Skip low-rated songs',
+              description: 'Skip songs rated under this many stars when they come up (0: off; unrated songs always play)',
+              control: _number('skipBelowRating', min: 0, max: 5),
+            ),
+          ],
         ),
         (
           'Sidebar',
@@ -198,13 +210,18 @@ class _SettingsPageState extends State<SettingsPage> {
           'Audio',
           'all',
           [
-            (title: 'Audio player', description: 'Select the audio player to use for playback', control: _select<String>('mpv', const {'mpv': 'MPV'}, (_) {})),
+            if (_desktop) (title: 'Audio player', description: 'Select the audio player to use for playback', control: _select<String>('mpv', const {'mpv': 'MPV'}, (_) {})),
             (
               title: 'ReplayGain mode',
               description: 'Adjust volume gain according to ReplayGain values stored in the file metadata',
               control: _select<String>(app.replayGain, const {'off': 'None', 'track': 'Track', 'album': 'Album'}, (v) => app.set('replayGain', v)),
             ),
             (title: 'Crossfade', description: 'Blend the end of each song into the next (0: gapless)', control: _number('crossfade', min: 0, max: 15, unit: 's')),
+            (
+              title: 'Equalizer',
+              description: app.get<bool>('eqOn') ? 'On' : 'Shape the sound with 10 bands, presets and a preamp',
+              control: ToolTextButton(label: 'Edit', onTap: () => showEqualizer(context, app, page: !_desktop)),
+            ),
           ],
         ),
         (
@@ -290,6 +307,22 @@ class _SettingsPageState extends State<SettingsPage> {
           [(title: 'Version', description: 'Satsuma Player $appVersion. Test builds are published to the satsuma-flutter-preview release', control: const SizedBox())],
         ),
         (
+          'Backup',
+          'all',
+          [
+            (
+              title: 'Export settings',
+              description: 'Save your settings to a file (no sign-in details)',
+              control: ToolTextButton(label: 'Export', onTap: _export),
+            ),
+            (
+              title: 'Import settings',
+              description: 'Load settings from a file you exported',
+              control: ToolTextButton(label: 'Import', onTap: _import),
+            ),
+          ],
+        ),
+        (
           'Cache',
           'all',
           [
@@ -330,6 +363,7 @@ class _SettingsPageState extends State<SettingsPage> {
     'Transcoding': 'Transcoding',
     'Scrobble': 'Miscellaneous',
     'Update': 'About',
+    'Backup': 'Data',
   };
   static const _categoryOrder = ['General', 'UI', 'Sound', 'Auto DJ', 'Battery and data', 'Players', 'Data', 'Transcoding', 'Miscellaneous', 'About'];
 
@@ -452,6 +486,29 @@ class _SettingsPageState extends State<SettingsPage> {
           ]);
         },
       );
+
+  Future<void> _export() async {
+    final json = const JsonEncoder.withIndent('  ').convert(app.exportSettings());
+    try {
+      final uri = await FilePicker.saveFile(fileName: 'satsuma-settings.json', bytes: Uint8List.fromList(utf8.encode(json)), dialogTitle: 'Export settings');
+      if (uri != null) app.onMessage?.call('Settings exported');
+    } catch (e) {
+      app.onMessage?.call('Could not export settings: $e');
+    }
+  }
+
+  Future<void> _import() async {
+    try {
+      final files = await FilePicker.pickFiles(dialogTitle: 'Import settings', type: FileType.custom, allowedExtensions: const ['json']);
+      if (files.isEmpty) return;
+      final values = jsonDecode(utf8.decode(await files.first.readAsBytes()));
+      if (values is! Map<String, dynamic>) throw const FormatException('not a settings file');
+      final n = await app.importSettings(values);
+      app.onMessage?.call('Imported $n settings');
+    } catch (e) {
+      app.onMessage?.call('Could not import settings: $e');
+    }
+  }
 
   Future<void> _confirmReset() async {
     final ok = await showDialog<bool>(

@@ -15,6 +15,7 @@ import 'phone/phone_shell.dart';
 import 'player_ui.dart';
 import 'screens.dart';
 import 'player_bar.dart';
+import 'radio.dart';
 import 'sidebar.dart';
 import 'site_browser.dart';
 import 'theme.dart';
@@ -66,7 +67,13 @@ class _ShellState extends State<Shell> {
       builder: (context, box) {
         final content = ListenableBuilder(
           listenable: nav,
-          builder: (context, _) => KeyedSubtree(key: GlobalObjectKey(nav.current), child: nav.current.build(context)),
+          // Pages fade in, like 1.2's page animation.
+          builder: (context, _) => AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            switchInCurve: Curves.easeOut,
+            layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+            child: KeyedSubtree(key: GlobalObjectKey(nav.current), child: nav.current.build(context)),
+          ),
         );
         // Windows, Linux and macOS keep the sidebar at any width (narrow windows get the rail); phones
         // get the 1.2 Android layout.
@@ -164,6 +171,7 @@ NavEntry _section(AppState app, String id) => switch (id) {
   'artists' => NavEntry(id, (_) => ArtistsScreen(app: app)),
   'genres' => NavEntry(id, (_) => GenresScreen(app: app)),
   'folders' => NavEntry(id, (_) => FoldersScreen(app: app)),
+  'radio' => NavEntry(id, (_) => RadioScreen(app: app)),
   _ => NavEntry('home', (_) => HomeScreen(app: app)),
 };
 
@@ -190,7 +198,7 @@ class _QueuePanelState extends State<QueuePanel> {
 
   Future<void> _save() async {
     final e = app.engine!;
-    await app.subsonic!.savePlayQueue([for (final s in e.queue) s.id], e.current?.id, e.position);
+    await app.subsonic!.savePlayQueue([for (final s in e.queue) if (s.url == null) s.id], e.current?.url == null ? e.current?.id : null, e.position);
     app.onMessage?.call('Queue saved to the server');
   }
 

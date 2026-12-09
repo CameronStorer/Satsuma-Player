@@ -90,6 +90,9 @@ class PlayerEngine extends ChangeNotifier {
   /// Private mode (1.2): plays stay out of your history and other devices don't see this one.
   bool privateMode = false;
 
+  /// Songs rated (1-5) under this are skipped when they come up on their own; 0 turns it off.
+  int skipBelowRating = 0;
+
   /// Called on song, play/pause and queue changes, for device sync and the OS media controls.
   VoidCallback? onStateChange;
 
@@ -119,7 +122,7 @@ class PlayerEngine extends ChangeNotifier {
 
   Media _media(Song s) {
     _known[s.id] = s;
-    return Media(offline?.fileFor(s.id) ?? subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
+    return Media(s.url ?? offline?.fileFor(s.id) ?? subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
   }
 
   List<Media> get _medias => mpv.state.playlist.medias;
@@ -242,8 +245,12 @@ class PlayerEngine extends ChangeNotifier {
     _userJump = false;
     _nowPlaying = song.id;
     _scrobbled = null;
-    if (scrobbling) subsonic.scrobble(song.id, submission: false).then((_) {}, onError: (_) {});
+    if (scrobbling && song.url == null) subsonic.scrobble(song.id, submission: false).then((_) {}, onError: (_) {});
     if (!natural) _stopCrossfade();
+    if (natural && skipBelowRating > 0 && song.rating > 0 && song.rating < skipBelowRating && index < queue.length - 1) {
+      next();
+      return;
+    }
     _maybeAutoDj();
     notifyListeners();
     onStateChange?.call();
@@ -254,7 +261,7 @@ class PlayerEngine extends ChangeNotifier {
     final song = current;
     final total = duration.inSeconds > 0 ? duration.inSeconds : (song?.duration ?? 0);
     // Counts as a listen at half the song or 4 minutes by default, like Last.fm.
-    if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total * scrobblePercent / 100 || pos.inSeconds >= scrobbleSeconds)) {
+    if (song != null && song.url == null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total * scrobblePercent / 100 || pos.inSeconds >= scrobbleSeconds)) {
       _scrobbled = song.id;
       if (scrobbling) subsonic.scrobble(song.id, submission: true).then((_) {}, onError: (_) {});
       if (!privateMode) hub.addPlay(song, deviceId);
@@ -319,6 +326,26 @@ class PlayerEngine extends ChangeNotifier {
     }
   }
 
+  /// 10-band graphic equalizer (and preamp) as mpv audio filters; null turns it off.
+  static const eqBands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+  String _af = '';
+
+  Future<void> setEqualizer(List<double>? gains, {double preamp = 0}) async {
+    final parts = [
+      if (gains != null && preamp != 0) 'volume=${preamp.toStringAsFixed(1)}dB',
+      if (gains != null)
+        for (final (i, g) in gains.indexed)
+          if (i < eqBands.length && g != 0) 'equalizer=f=${eqBands[i]}:t=o:w=1:g=${g.toStringAsFixed(1)}',
+    ];
+    final af = parts.isEmpty ? '' : 'lavfi=[${parts.join(',')}]';
+    if (af == _af) return;
+    _af = af;
+    for (final p in [mpv, _tail]) {
+      final native = p.platform;
+      if (native is NativePlayer) await native.setProperty('af', af);
+    }
+  }
+
   /// Something about the current song changed outside the engine (rating, favorite).
   void touch() => notifyListeners();
 
@@ -341,7 +368,7 @@ class PlayerEngine extends ChangeNotifier {
   /// Auto DJ: adds [autoDjCount] songs or albums when [autoDjTiming] songs or fewer are left.
   Future<void> _maybeAutoDj() async {
     final seed = current;
-    if (!autoDj || _fetchingDj || seed == null || queue.length - index - 1 >= autoDjTiming) return;
+    if (!autoDj || _fetchingDj || seed == null || seed.url != null || queue.length - index - 1 >= autoDjTiming) return;
     _fetchingDj = true;
     try {
       final picked = autoDjMode == 'albums' ? await _djAlbum(seed) : await _djSongs(seed);

@@ -76,8 +76,9 @@ class DeviceSync {
       'playing': engine.playing,
       'position': engine.position.inMilliseconds / 1000,
       'index': engine.index - start,
-      'song': song?.toHub(),
-      'queue': [for (final s in engine.queue.skip(start).take(500)) s.id],
+      'song': song?.url == null ? song?.toHub() : null,
+      // Radio stations are left out: other devices (and a restart) resolve songs by library id.
+      'queue': [for (final s in engine.queue.skip(start).take(500)) if (s.url == null) s.id],
     });
   }
 

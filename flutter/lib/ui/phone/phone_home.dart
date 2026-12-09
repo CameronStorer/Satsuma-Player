@@ -166,6 +166,7 @@ class _Header extends StatelessWidget {
           ]),
         ),
         IconButton(icon: const Icon(Icons.search), tooltip: 'Search', onPressed: () => nav.open(NavEntry('home', (_) => PhoneSearch(app: app), ownBar: true))),
+        IconButton(icon: const Icon(Icons.radio), tooltip: 'Radio', onPressed: () => nav.open(section(app, 'radio'))),
         IconButton(icon: const Icon(Icons.settings), tooltip: 'Settings', onPressed: () => nav.open(section(app, 'settings'))),
       ]),
     );
