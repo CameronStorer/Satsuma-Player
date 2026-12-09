@@ -38,15 +38,16 @@ class PhoneShell extends StatelessWidget {
         listenable: nav,
         builder: (context, _) {
           var selected = _tabs.indexWhere((t) => t.$1 == nav.current.section);
+          if (selected < 0) selected = _tabs.indexWhere((t) => t.$1 == nav.start.section);
           if (selected < 0) selected = ['albums', 'genres', 'artists', 'favorites', 'folders'].contains(nav.current.section) ? 3 : 0;
           return PopScope(
             canPop: !nav.canBack,
             onPopInvokedWithResult: (didPop, _) {
-              if (!didPop) nav.back();
+              if (!didPop) nav.goBack();
             },
             child: Scaffold(
               floatingActionButton: ContinueCard(app: app),
-              appBar: nav.canBack && !nav.current.ownBar ? AppBar(leading: BackButton(onPressed: nav.back), toolbarHeight: 56) : null,
+              appBar: nav.canBack && !nav.current.ownBar ? AppBar(leading: BackButton(onPressed: nav.goBack), toolbarHeight: 56, title: _barTitle(nav.current.section)) : null,
               body: SafeArea(bottom: false, child: content),
               bottomNavigationBar: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -254,6 +255,16 @@ class _PinchGridState extends State<PinchGrid> {
       );
 }
 
+/// The top bar's title for pages that have no title of their own.
+Widget? _barTitle(String section) => switch (section) {
+      'youtube' => const Text('YouTube'),
+      'soundcloud' => const Text('SoundCloud'),
+      'downloads' => const Text('Downloads'),
+      'radio' => const Text('Radio'),
+      'settings' => const Text('Settings'),
+      _ => null,
+    };
+
 /// 1.2 Android's download icon: pick the site to download from.
 Future<void> showSiteChooser(BuildContext context, AppState app) async {
   final nav = NavScope.of(context);
@@ -264,7 +275,7 @@ Future<void> showSiteChooser(BuildContext context, AppState app) async {
       children: [
         SimpleDialogOption(onPressed: () => Navigator.pop(c, 'youtube'), child: const ListTile(leading: Icon(Icons.smart_display_outlined), title: Text('YouTube'))),
         SimpleDialogOption(onPressed: () => Navigator.pop(c, 'soundcloud'), child: const ListTile(leading: Icon(Icons.cloud_outlined), title: Text('SoundCloud'))),
-        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'downloads'), child: const ListTile(leading: Icon(Icons.download_outlined), title: Text('Downloads'))),
+        SimpleDialogOption(onPressed: () => Navigator.pop(c, 'downloads'), child: const ListTile(leading: Icon(Icons.download_outlined), title: Text('Download manager'))),
       ],
     ),
   );

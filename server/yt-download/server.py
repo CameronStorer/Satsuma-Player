@@ -714,6 +714,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, json.JSONDecodeError) as exc:
                 return self._reply(400, {"error": str(exc)})
         if path == "/metadata/fill":
+            self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))  # drain, or the client sees a broken pipe
             if not self._authed():
                 return self._reply(401, {"error": "bad token"})
             return self._reply(202, {"started": start_metadata_fill()})

@@ -163,8 +163,9 @@ NavEntry _section(AppState app, String id) => switch (id) {
   'tracks' => NavEntry(id, (_) => TracksScreen(app: app)),
   'favorites' => NavEntry(id, (_) => FavoritesScreen(app: app)),
   'albums' => NavEntry(id, (_) => AlbumsScreen(app: app)),
-  'youtube' => NavEntry(id, (_) => SiteBrowser(key: const ValueKey('youtube'), app: app, home: 'https://www.youtube.com/')),
-  'soundcloud' => NavEntry(id, (_) => SiteBrowser(key: const ValueKey('soundcloud'), app: app, home: 'https://soundcloud.com/discover')),
+  // Phones get the mobile sites, like the 1.2 Android app.
+  'youtube' => NavEntry(id, (_) => SiteBrowser(key: const ValueKey('youtube'), app: app, home: phoneUi ? 'https://m.youtube.com/' : 'https://www.youtube.com/')),
+  'soundcloud' => NavEntry(id, (_) => SiteBrowser(key: const ValueKey('soundcloud'), app: app, home: phoneUi ? 'https://m.soundcloud.com/discover' : 'https://soundcloud.com/discover')),
   'downloads' => NavEntry(id, (_) => DownloadsScreen(app: app)),
   'offline' => NavEntry(id, (_) => OfflineScreen(app: app)),
   'settings' => NavEntry(id, (_) => SettingsPage(app: app)),

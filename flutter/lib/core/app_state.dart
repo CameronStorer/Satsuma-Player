@@ -3,7 +3,10 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:dbus/dbus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
@@ -19,6 +22,7 @@ import 'player.dart';
 import 'sleep_timer.dart';
 import 'subsonic.dart';
 import 'sync.dart';
+import 'version.dart';
 
 /// The signed-in session and the app's few settings.
 class AppState extends ChangeNotifier {
@@ -117,6 +121,15 @@ class AppState extends ChangeNotifier {
     'phonePlaylistGrid': true,
     'phoneTracksGrid': false,
     'phoneLibraryGenres': false, // the Library tab shows genres instead of albums
+    // From the 1.2 Android app's settings.
+    'onlineLyrics': true, // LRCLIB when the music server has no lyrics
+    'extrasWifiOnly': false, // online lyrics and server lookups wait for Wi-Fi
+    'metadataAutoFill': false, // daily: the Satsuma server fills missing artists and covers
+    'showQuality': false, // bitrate and format on song rows
+    'showAlbumYear': true, // year under albums on artist pages
+    'playlistDuplicates': false, // false: songs already in a playlist aren't added again
+    'syncStarredOffline': false, // keep favorite songs saved on this device
+    'updateCheck': true, // look for a newer Satsuma Player release on GitHub
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).
@@ -170,7 +183,60 @@ class AppState extends ChangeNotifier {
     }
     _applyEngine();
     if (share && shared.containsKey(key)) _share(shared[key]!.$1);
+    if (key == 'syncStarredOffline' && value == true) syncStarred();
     notifyListeners();
+  }
+
+  /// Online extras (lyrics lookups, metadata fill) are allowed on this network.
+  bool get extrasAllowed => !(_onMobile && get<bool>('extrasWifiOnly'));
+
+  /// "Sync starred tracks for offline use": saves favorite songs not saved yet.
+  Future<void> syncStarred() async {
+    if (!get<bool>('syncStarredOffline') || offline == null) return;
+    try {
+      offline!.download(await subsonic!.starredSongs());
+    } catch (_) {}
+  }
+
+  /// Asks the Satsuma server to fill missing artists and covers. [manual]: from Settings, always
+  /// runs and says what happened; otherwise the daily run, which follows the settings.
+  Future<void> fillMetadata({bool manual = false}) async {
+    final h = hub;
+    if (h == null) return;
+    if (!manual) {
+      final last = _prefs.getInt('lastMetadataFill') ?? 0;
+      if (!get<bool>('metadataAutoFill') || !extrasAllowed || DateTime.now().millisecondsSinceEpoch - last < 86400000) return;
+      if (h.status.value != HubStatus.connected) return;
+      await _prefs.setInt('lastMetadataFill', DateTime.now().millisecondsSinceEpoch);
+    }
+    try {
+      final started = await h.fillMetadata();
+      if (manual) onMessage?.call(started ? 'The Satsuma server is filling in missing artists and covers' : 'The server is already working on it');
+    } catch (e) {
+      if (manual) onMessage?.call("Couldn't start: ${'$e'.replaceFirst('Exception: ', '')}");
+    }
+  }
+
+  /// The newest Satsuma Player release on GitHub, when it is newer than this app.
+  Future<String?> newerRelease() async {
+    try {
+      final res = await http.get(Uri.parse('https://api.github.com/repos/CameronStorer/Satsuma-Player/releases?per_page=10'),
+          headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      for (final r in jsonDecode(res.body) as List) {
+        final tag = '${r['tag_name']}';
+        if (r['draft'] == true || r['prerelease'] == true || !tag.startsWith('satsuma-v')) continue;
+        final v = tag.substring('satsuma-v'.length);
+        return isNewerVersion(v, appVersion) ? v : null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (!get<bool>('updateCheck')) return;
+    final v = await newerRelease();
+    if (v != null) onMessage?.call('Satsuma Player $v is out: get it from the GitHub releases page');
   }
 
   void _applyEngine() {
@@ -386,7 +452,7 @@ class AppState extends ChangeNotifier {
         renew: _renewSession)
       ..touch();
     hub = Hub(client, base: hubUrl, token: hubToken);
-    lyrics = LyricsService(client);
+    lyrics = LyricsService(client)..online = (() => get<bool>('onlineLyrics') && extrasAllowed);
     offline = OfflineStore(_supportDir, client)
       ..canDownload = (() => !(_onMobile && get<bool>('downloadWifiOnly')))
       ..load();
@@ -404,7 +470,12 @@ class AppState extends ChangeNotifier {
       ..onMessage = (m) => onMessage?.call(m);
     engine!.onStateChange = sync!.onEngineChange;
     sync!.start();
-    _pullSharedSettings();
+    hub!.check().then((_) {
+      _pullSharedSettings();
+      fillMetadata();
+    });
+    syncStarred();
+    Future.delayed(const Duration(seconds: 8), _checkForUpdate);
   }
 
   /// Auto DJ settings are shared with the other apps through the hub.

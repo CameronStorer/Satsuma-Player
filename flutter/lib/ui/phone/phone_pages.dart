@@ -194,7 +194,7 @@ class _PhoneTracksState extends State<PhoneTracks> {
                 itemBuilder: (context, i) => PhoneRow(
                   image: Cover(app, list[i].coverArt, size: 52, radius: 4),
                   title: list[i].title,
-                  subtitle: '${list[i].artist} • ${fmtLength(list[i].duration)}',
+                  subtitle: songLine(app, list[i]),
                   onTap: () => play(i),
                   onMenu: (at) => menu(list[i], at),
                 ),
@@ -311,6 +311,14 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
 
 /// A 1.2 Android list row (item_horizontal_track.xml): 52 dp cover at 16 dp, title and a grey
 /// line under it, the overflow menu on the right.
+/// A song row's second line: artist and length, plus bitrate and format with "Show audio quality".
+String songLine(AppState app, Song s) => [
+      s.artist,
+      fmtLength(s.duration),
+      if (app.get<bool>('showQuality') && (s.bitRate > 0 || s.suffix.isNotEmpty))
+        [if (s.bitRate > 0) '${s.bitRate} kbps', if (s.suffix.isNotEmpty) s.suffix.toUpperCase()].join(' '),
+    ].join(' • ');
+
 class PhoneRow extends StatelessWidget {
   const PhoneRow({super.key, required this.image, required this.title, required this.subtitle, required this.onTap, this.onMenu, this.highlight = false});
   final Widget image;

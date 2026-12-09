@@ -7,7 +7,7 @@ import '../../core/models.dart';
 import '../nav.dart';
 import '../screens.dart' show albumEntry, artistEntry;
 import '../widgets.dart';
-import 'phone_pages.dart' show PhoneRow;
+import 'phone_pages.dart' show PhoneRow, songLine;
 import 'phone_theme.dart';
 
 /// The toolbar of a 1.2 Android detail page: back on the left, the page's menu on the right.
@@ -107,7 +107,7 @@ Widget _numbered(BuildContext context, AppState app, List<Song> songs, int i, Vo
     builder: (context, _) => PhoneRow(
       image: SizedBox(width: 52, child: Center(child: Text('${s.track ?? i + 1}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: PhoneText.subtitle)))),
       title: s.title,
-      subtitle: '${s.artist} • ${fmtLength(s.duration)}',
+      subtitle: songLine(app, s),
       highlight: app.engine!.current?.id == s.id,
       onTap: () => app.engine!.setQueue(songs, i),
       onMenu: (at) => showSongMenu(context, app, s, at, onChanged: refresh),
@@ -122,7 +122,7 @@ Widget _withCover(BuildContext context, AppState app, List<Song> songs, int i, V
     builder: (context, _) => PhoneRow(
       image: Cover(app, s.coverArt, size: 52),
       title: s.title,
-      subtitle: '${s.artist} • ${fmtLength(s.duration)}',
+      subtitle: songLine(app, s),
       highlight: app.engine!.current?.id == s.id,
       onTap: () => app.engine!.setQueue(songs, i),
       onMenu: (at) => showSongMenu(context, app, s, at, onChanged: refresh),
@@ -334,7 +334,7 @@ class _PhoneArtistPageState extends State<PhoneArtistPage> {
                       Cover(app, albums[i].coverArt, size: size, radius: 4),
                       const SizedBox(height: 8),
                       Text(albums[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelMedium),
-                      Text(albums[i].year?.toString() ?? '', style: PhoneText.labelSmall),
+                      if (app.get<bool>('showAlbumYear')) Text(albums[i].year?.toString() ?? '', style: PhoneText.labelSmall),
                     ]),
                   ),
                 );

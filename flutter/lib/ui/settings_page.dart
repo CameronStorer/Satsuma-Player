@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../core/hub.dart';
 import 'equalizer.dart';
 import 'hotkeys.dart';
 import 'library_pages.dart' show Segmented;
@@ -123,8 +124,11 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (c) => AlertDialog(
         title: const Text('Satsuma server'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: url, decoration: const InputDecoration(labelText: 'Address', hintText: 'Empty: <music server>/finsuma')),
-          TextField(controller: token, decoration: const InputDecoration(labelText: 'Token (optional)')),
+          TextField(controller: url, decoration: const InputDecoration(labelText: 'Address', hintText: 'Empty: found automatically')),
+          TextField(controller: token, obscureText: true, decoration: const InputDecoration(labelText: 'Token (optional: your music server sign-in is used)')),
+          const SizedBox(height: 12),
+          Text('Downloads, play history, mixes and your devices go through the Satsuma server next to your music server. '
+              'Left empty, the app tries <music server>/finsuma, then port 3200 on the same machine.', style: mutedText(context, size: 12)),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
@@ -133,6 +137,51 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
     );
     if (ok == true) await app.setHub(url.text, token.text);
+  }
+
+  String _hubStatus() {
+    final h = app.hub;
+    if (h == null) return 'Not signed in';
+    return switch (h.status.value) {
+      HubStatus.checking => 'Looking for it...',
+      HubStatus.connected => 'Connected at ${h.base}',
+      HubStatus.signInRefused => "Found at ${h.base}, but it didn't accept your sign-in: set its token",
+      HubStatus.unreachable => "Can't reach it (tried ${h.candidates.join(', ')}). Downloads, mixes and device sync need it.",
+    };
+  }
+
+  String _offlineSize() {
+    final o = app.offline;
+    if (o == null) return 'Nothing saved';
+    final mb = o.bytes / (1024 * 1024);
+    return '${o.songs.length} ${o.songs.length == 1 ? 'song' : 'songs'}, ${mb >= 1024 ? '${(mb / 1024).toStringAsFixed(1)} GB' : '${mb.toStringAsFixed(0)} MB'}'
+        '${o.pending.isEmpty ? '' : ' (${o.pending.length} waiting)'}';
+  }
+
+  Future<void> _deleteOffline() async {
+    final o = app.offline;
+    if (o == null || o.songs.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Delete saved songs?'),
+        content: Text('This removes the ${o.songs.length} songs saved on this device. They stay on your music server.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+        ],
+      ),
+    );
+    if (ok == true) {
+      if (app.get<bool>('syncStarredOffline')) await app.set('syncStarredOffline', false);
+      await o.remove(o.songs.keys);
+      setState(() {});
+    }
+  }
+
+  Future<void> _checkUpdate() async {
+    final v = await app.newerRelease();
+    app.onMessage?.call(v == null ? 'Satsuma Player $appVersion is the latest release' : 'Satsuma Player $v is out: get it from the GitHub releases page');
   }
 
   List<_Section> _general() => [
@@ -157,10 +206,17 @@ class _SettingsPageState extends State<SettingsPage> {
           'all',
           [
             (title: 'Your devices', description: 'Music follows you: the last device you play on has it, and the others pause', control: _switch('liveSync', value: app.liveSync, onChanged: app.setLiveSync)),
+            (title: 'Satsuma server', description: _hubStatus(), control: ToolTextButton(label: 'Edit', onTap: _editHub)),
             (
-              title: 'Satsuma server',
-              description: app.hubUrl.isEmpty ? 'Same address as the music server' : app.hubUrl,
-              control: ToolTextButton(label: 'Edit', onTap: _editHub),
+              title: 'Scan library',
+              description: 'Ask the music server to look for new and changed files now',
+              control: ToolTextButton(
+                label: 'Scan',
+                onTap: () => app.subsonic!.startScan().then(
+                      (_) => app.onMessage?.call('The music server is scanning your library'),
+                      onError: (e) => app.onMessage?.call("Couldn't start the scan: $e"),
+                    ),
+              ),
             ),
             (
               title: 'Signed in',
@@ -192,6 +248,66 @@ class _SettingsPageState extends State<SettingsPage> {
           [
             (title: 'Sidebar playlist list', description: 'Show or hide the playlist list in the sidebar', control: _switch('sidebarPlaylists')),
             (title: 'Sidebar configuration', description: 'Select the extra pages that appear in the sidebar', control: ToolTextButton(label: 'Edit', onTap: _editSidebar)),
+          ],
+        ),
+        (
+          'Server extras',
+          'all',
+          [
+            if (!_desktop)
+              (
+                title: 'Extras on Wi-Fi only',
+                description: 'Online lyrics and artist and cover lookups wait for Wi-Fi. Playback is not affected.',
+                control: _switch('extrasWifiOnly'),
+              ),
+            (
+              title: 'Fill missing artists and covers',
+              description: 'About once a day the Satsuma server looks up downloaded songs with no artist or picture. The server does the work, not this device.',
+              control: _switch('metadataAutoFill'),
+            ),
+            (
+              title: 'Fill missing artists and covers now',
+              description: 'Ask the Satsuma server to scan its downloaded songs',
+              control: ToolTextButton(label: 'Start', onTap: () => app.fillMetadata(manual: true)),
+            ),
+          ],
+        ),
+        (
+          'Lyrics',
+          'all',
+          [
+            (
+              title: 'Find lyrics online',
+              description: 'When your music server has no lyrics for a song, look them up on LRCLIB',
+              control: _switch('onlineLyrics'),
+            ),
+          ],
+        ),
+        (
+          'Playlists',
+          'all',
+          [
+            (
+              title: 'Allow adding duplicates to playlist',
+              description: 'If enabled, songs already in a playlist are added again instead of being skipped',
+              control: _switch('playlistDuplicates'),
+            ),
+          ],
+        ),
+        (
+          'Offline',
+          'all',
+          [
+            (
+              title: 'Sync starred tracks for offline use',
+              description: 'Keep your favorite songs saved on this device',
+              control: _switch('syncStarredOffline'),
+            ),
+            (
+              title: 'Saved on this device',
+              description: _offlineSize(),
+              control: ToolTextButton(label: 'Delete all', onTap: _deleteOffline),
+            ),
           ],
         ),
         (
@@ -239,6 +355,8 @@ class _SettingsPageState extends State<SettingsPage> {
           [
             (title: 'Wallpaper colors', description: 'Take the accent colors from your wallpaper (Material You, Android 12 and up)', control: _switch('phoneDynamicColor')),
             (title: 'Pure black', description: 'AMOLED dark theme: black backgrounds', control: _switch('phoneAmoled')),
+            (title: 'Show audio quality', description: 'The bitrate and audio format are shown for each song', control: _switch('showQuality')),
+            (title: 'Show album year', description: 'Shows the year of each album on artist pages', control: _switch('showAlbumYear')),
             (title: 'Grid columns', description: 'Columns in the playlist, track and album grids (pinch a grid to change it there)', control: _number('phoneSpan', min: 1, max: 6)),
           ],
         ),
@@ -304,7 +422,24 @@ class _SettingsPageState extends State<SettingsPage> {
         (
           'Update',
           'all',
-          [(title: 'Version', description: 'Satsuma Player $appVersion. Test builds are published to the satsuma-flutter-preview release', control: const SizedBox())],
+          [
+            (
+              title: 'Check for updates',
+              description: 'Look for a newer Satsuma Player release on GitHub when the app starts',
+              control: _switch('updateCheck'),
+            ),
+          ],
+        ),
+        (
+          'About',
+          'all',
+          [
+            (
+              title: 'Version',
+              description: 'Satsuma Player $appVersion. Test builds are published to the satsuma-flutter-preview release',
+              control: ToolTextButton(label: 'Check now', onTap: _checkUpdate),
+            ),
+          ],
         ),
         (
           'Backup',
@@ -362,10 +497,15 @@ class _SettingsPageState extends State<SettingsPage> {
     'Cache': 'Data',
     'Transcoding': 'Transcoding',
     'Scrobble': 'Miscellaneous',
-    'Update': 'About',
+    'Update': 'Updates',
+    'About': 'About',
+    'Server extras': 'Battery and data',
+    'Lyrics': 'Players',
+    'Playlists': 'Playlist',
+    'Offline': 'Data',
     'Backup': 'Data',
   };
-  static const _categoryOrder = ['General', 'UI', 'Sound', 'Auto DJ', 'Battery and data', 'Players', 'Data', 'Transcoding', 'Miscellaneous', 'About'];
+  static const _categoryOrder = ['General', 'UI', 'Sound', 'Auto DJ', 'Battery and data', 'Players', 'Playlist', 'Data', 'Transcoding', 'Miscellaneous', 'Updates', 'About'];
 
   List<_Row> _category(String c) => [
         for (final (title, _, rows) in _mine())
@@ -393,7 +533,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: app,
+        listenable: Listenable.merge([app, app.hub?.status, app.offline]),
         builder: (context, _) {
           if (!_desktop) return _phone(context);
           final q = _query.toLowerCase();
@@ -537,7 +677,7 @@ class _PhoneCategory extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(title)),
         body: ListenableBuilder(
-          listenable: app,
+          listenable: Listenable.merge([app, app.hub?.status, app.offline]),
           builder: (context, _) => ListView(children: [
             for (final r in rows())
               Padding(
@@ -553,7 +693,7 @@ class _PhoneCategory extends StatelessWidget {
                     ]),
                   ),
                   const SizedBox(width: 12),
-                  Flexible(child: r.control),
+                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 170), child: r.control),
                 ]),
               ),
           ]),

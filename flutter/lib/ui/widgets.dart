@@ -553,10 +553,26 @@ Widget songDragFeedback(List<Song> songs) => Material(
       ),
     );
 
+/// Adds [songs] to [p]. Unless "Allow adding duplicates to playlist" is on, songs already in it
+/// are left out (1.2 Android).
 Future<void> addToPlaylist(BuildContext context, AppState app, Playlist p, List<Song> songs) async {
-  await app.subsonic!.addToPlaylist(p.id, [for (final s in songs) s.id]);
+  final messenger = ScaffoldMessenger.of(context);
+  var add = songs;
+  if (!app.get<bool>('playlistDuplicates')) {
+    try {
+      final have = {for (final s in await app.subsonic!.playlistSongs(p.id)) s.id};
+      add = [for (final s in songs) if (!have.contains(s.id)) s];
+    } catch (_) {}
+  }
+  final what = songs.length == 1 ? songs.first.title : '${songs.length} songs';
+  if (add.isEmpty) {
+    messenger.showSnackBar(SnackBar(content: Text('${songs.length == 1 ? '$what is' : 'These songs are'} already in ${p.name}')));
+    return;
+  }
+  await app.subsonic!.addToPlaylist(p.id, [for (final s in add) s.id]);
   app.libraryChanged();
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${songs.length == 1 ? songs.first.title : '${songs.length} songs'} to ${p.name}')));
+  final skipped = songs.length - add.length;
+  messenger.showSnackBar(SnackBar(content: Text('Added ${add.length == 1 ? add.first.title : '${add.length} songs'} to ${p.name}${skipped > 0 ? ' ($skipped already there)' : ''}')));
 }
 
 Future<void> addToPlaylistDialog(BuildContext context, AppState app, List<Song> songs) async {

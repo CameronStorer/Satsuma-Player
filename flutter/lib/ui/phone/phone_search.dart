@@ -7,7 +7,7 @@ import '../../core/models.dart';
 import '../nav.dart';
 import '../screens.dart' show albumEntry, artistEntry;
 import '../widgets.dart';
-import 'phone_pages.dart' show PhoneRow;
+import 'phone_pages.dart' show PhoneRow, songLine;
 import 'phone_theme.dart';
 
 /// The 1.2 Android search (fragment_search.xml): a search bar, recent searches while empty, then
@@ -181,7 +181,7 @@ class _PhoneSearchState extends State<PhoneSearch> {
                         PhoneRow(
                           image: Cover(app, s.coverArt, size: 52),
                           title: s.title,
-                          subtitle: '${s.artist} • ${fmtLength(s.duration)}',
+                          subtitle: songLine(app, s),
                           onTap: () {
                             _remember(_query);
                             app.engine!.setQueue(r.songs, i);
