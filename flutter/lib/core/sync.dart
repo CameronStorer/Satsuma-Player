@@ -43,11 +43,66 @@ class DeviceSync {
     });
     _poll = Timer.periodic(const Duration(seconds: 10), (_) => _checkNewer());
     Timer(const Duration(seconds: 2), pickup);
+    _listening = true;
+    _listen();
   }
 
   void stop() {
     _heartbeat?.cancel();
     _poll?.cancel();
+    _listening = false;
+  }
+
+  bool _listening = false;
+
+  /// Remote control from the user's other devices: a long poll on the hub, so commands land
+  /// within a second without polling often.
+  Future<void> _listen() async {
+    while (_listening) {
+      final commands = await hub.takeCommands(deviceId);
+      if (!_listening) return;
+      if (commands == null) {
+        await Future<void>.delayed(const Duration(seconds: 10)); // hub away
+        continue;
+      }
+      if (!enabled) continue;
+      for (final c in commands) {
+        try {
+          await _run(c['cmd'] as String, c['value']);
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _run(String cmd, Object? value) async {
+    switch (cmd) {
+      case 'toggle':
+        await engine.toggle();
+      case 'play':
+        await engine.play();
+      case 'pause':
+        await engine.pause();
+      case 'next':
+        await engine.next();
+      case 'previous':
+        await engine.previous();
+      case 'seek':
+        await engine.seek(Duration(milliseconds: ((value as num) * 1000).round()));
+      case 'volume':
+        engine.setVolume((value as num).toDouble().clamp(0, 100));
+      case 'pull':
+        final r = await hub.devices();
+        final d = r?.devices.where((x) => x.id == value && x.song != null).firstOrNull;
+        if (d != null) await playHere(d, r!.now);
+    }
+  }
+
+  /// Takes over another device's session and plays it here; that device then pauses.
+  Future<void> playHere(HubDevice d, double now) async {
+    offer.value = null;
+    if (d.id == deviceId) return engine.play();
+    await _hold(d, now);
+    await engine.play();
   }
 
   /// Engine changed: report it, and pressing play on a held session catches up with the other device.

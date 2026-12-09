@@ -157,6 +157,24 @@ class Hub {
 
   Future<void> putDevice(String id, Map<String, dynamic> state) => _req('PUT', '/devices/${Uri.encodeComponent(id)}', state);
 
+  /// Control another device (it picks the command up within a second or two).
+  Future<bool> sendCommand(String deviceId, String cmd, [Object? value]) async =>
+      await _req('POST', '/devices/${Uri.encodeComponent(deviceId)}/command', {'cmd': cmd, 'value': ?value}) != null;
+
+  /// This device's remote commands, waiting up to 25 s for one. Null when the hub is away.
+  Future<List<Map<String, dynamic>>?> takeCommands(String deviceId) async {
+    if (DateTime.now().isBefore(_quietUntil)) return null;
+    try {
+      final res = await _http
+          .get(Uri.parse('$base/devices/${Uri.encodeComponent(deviceId)}/commands?wait=25'), headers: _headers)
+          .timeout(const Duration(seconds: 35));
+      if (res.statusCode != 200) return null;
+      return [for (final c in jsonDecode(utf8.decode(res.bodyBytes))['commands'] as List) c as Map<String, dynamic>];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<({List<HubDevice> devices, double now})?> devices() async {
     final r = await _req('GET', '/devices');
     if (r == null) return null;

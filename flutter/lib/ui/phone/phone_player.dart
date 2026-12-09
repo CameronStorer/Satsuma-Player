@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' show PlaylistMode;
 
+import '../devices.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../nav.dart';
@@ -243,6 +244,16 @@ class _PhonePlayerState extends State<PhonePlayer> {
           if (timer.active && timer.mode == 'timed') Text(fmtTime(timer.remaining), style: const TextStyle(fontSize: 9)),
         ]),
         IconButton(icon: const Icon(Icons.queue_music), tooltip: 'Queue', onPressed: () => showPhoneQueue(context, app)),
+        if (app.hub != null && app.liveSync)
+          IconButton(
+            icon: const Icon(Icons.devices_other),
+            tooltip: 'Your devices',
+            onPressed: () => showModalBottomSheet<void>(
+              context: context,
+              showDragHandle: true,
+              builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: Center(child: DevicesList(app: app)))),
+            ),
+          ),
         IconButton(
           icon: Icon(Icons.headphones_outlined, color: app.autoDj ? scheme.primary : null),
           tooltip: 'Auto DJ',

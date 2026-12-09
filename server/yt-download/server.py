@@ -680,6 +680,12 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/devices/([A-Za-z0-9_.-]{1,64})", path)
             if match and method == "PUT":
                 return self._reply(200, hub.put_device(user, match.group(1), self._body()))
+            match = re.fullmatch(r"/devices/([A-Za-z0-9_.-]{1,64})/(command|commands)", path)
+            if match and method == "POST" and match.group(2) == "command":
+                return self._reply(200, hub.send_command(user, match.group(1), self._body()))
+            if match and method == "GET" and match.group(2) == "commands":
+                wait = float((params.get("wait") or ["0"])[0])
+                return self._reply(200, {"commands": hub.take_commands(user, match.group(1), wait)})
         except (ValueError, json.JSONDecodeError) as exc:
             return self._reply(400, {"error": str(exc)})
         return None
@@ -746,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path, query = route(self.path)
-        if path == "/plays":
+        if path == "/plays" or re.fullmatch(r"/devices/[A-Za-z0-9_.-]{1,64}/command", path):
             if not self._authed():
                 return self._reply(401, {"error": "bad token"})
             self._hub("POST", path, query)
