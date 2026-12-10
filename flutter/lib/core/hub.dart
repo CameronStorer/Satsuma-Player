@@ -40,7 +40,12 @@ class Hub {
   }
 
   /// Finds the first address that answers /health, then checks that it accepts our sign-in.
-  Future<HubStatus> check() async {
+  Future<HubStatus> check() => _checking ??= _check().whenComplete(() => _checking = null);
+
+  /// The address search under way; requests wait for it instead of going to a guess.
+  Future<HubStatus>? _checking;
+
+  Future<HubStatus> _check() async {
     status.value = HubStatus.checking;
     for (final c in candidates) {
       try {
@@ -81,6 +86,7 @@ class Hub {
       };
 
   Future<dynamic> _req(String method, String path, [Object? body]) async {
+    if (_checking != null) await _checking;
     if (DateTime.now().isBefore(_quietUntil)) return null;
     try {
       final req = http.Request(method, Uri.parse('$base$path'))
@@ -140,6 +146,7 @@ class Hub {
   /// Download jobs, newest first: {id, url, mode, status (queued|running|done|failed), title, progress, error}.
   /// Peak levels (0-1) of a song for the waveform seek bar; null when the server can't make them.
   Future<List<double>?> waveform(String songId) async {
+    if (_checking != null) await _checking;
     try {
       final res = await _http.get(Uri.parse('$base/waveform').replace(queryParameters: {'id': songId}), headers: _headers).timeout(const Duration(seconds: 60));
       if (res.statusCode != 200) return null;
@@ -163,6 +170,7 @@ class Hub {
 
   /// This device's remote commands, waiting up to 25 s for one. Null when the hub is away.
   Future<List<Map<String, dynamic>>?> takeCommands(String deviceId) async {
+    if (_checking != null) await _checking;
     if (DateTime.now().isBefore(_quietUntil)) return null;
     try {
       final res = await _http
