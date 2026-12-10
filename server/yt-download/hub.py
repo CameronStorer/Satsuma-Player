@@ -10,6 +10,11 @@ Endpoints (wired up in server.py, all need the usual sign-in):
   GET  /devices                 -> {"devices": [...], "now": ts} newest first, "online" if seen in the
                                    last minute, "started" when it last went from paused to playing
                                    (live sync: the device that started last keeps playing)
+  POST /devices/<id>/command    {"cmd", "value"?}: control that device from another one
+                                   (toggle, play, pause, next, previous, seek, volume, and pull:
+                                   take over the session of the device named in "value")
+  GET  /devices/<id>/commands?wait=25 -> {"commands": [...]}: the device's pending commands,
+                                   waiting up to `wait` seconds for one (long poll; memory only)
   GET  /resume?device=<id>      -> {"resume": device | null, "now": ts}: another device's session
                                    worth continuing
   GET  /settings                -> {"settings": {...}, "updated": ts}
@@ -78,6 +83,8 @@ class Hub:
         if parent:
             os.makedirs(parent, exist_ok=True)
         self.mix_cache = {}  # (user, day, tz) -> mixes; only today's are kept
+        self.commands = {}  # (user, device id) -> pending remote commands, oldest first
+        self.command_ready = threading.Condition()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(
@@ -150,6 +157,37 @@ class Hub:
             "started": row["started"],
             "online": now - row["updated"] < ONLINE_SECONDS,
         }
+
+    COMMANDS = {"toggle", "play", "pause", "next", "previous", "seek", "volume", "pull"}
+
+    def send_command(self, user, device_id, data):
+        cmd = data.get("cmd")
+        if cmd not in self.COMMANDS:
+            raise ValueError("unknown command")
+        command = {"cmd": cmd, "at": time.time()}
+        if cmd in ("seek", "volume"):
+            try:
+                command["value"] = max(0.0, float(data.get("value")))
+            except (TypeError, ValueError):
+                raise ValueError("seek and volume need a number") from None
+        if cmd == "pull":  # load another device's session and play it here ("play on ...")
+            command["value"] = str(data.get("value") or "")[:64]
+        with self.command_ready:
+            pending = self.commands.setdefault((user, device_id), [])
+            pending.append(command)
+            del pending[:-20]  # a device that never asks keeps only the last few
+            self.command_ready.notify_all()
+        return {"sent": True}
+
+    def take_commands(self, user, device_id, wait=0.0):
+        deadline = time.time() + max(0.0, min(wait, 30.0))
+        key = (user, device_id)
+        with self.command_ready:
+            while not self.commands.get(key) and time.time() < deadline:
+                self.command_ready.wait(deadline - time.time())
+            pending = self.commands.pop(key, [])
+        # Stale ones (the device was away) would surprise whoever is listening now.
+        return [c for c in pending if time.time() - c["at"] < 60]
 
     def devices(self, user):
         with self.lock:

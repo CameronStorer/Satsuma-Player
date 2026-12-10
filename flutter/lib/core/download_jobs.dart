@@ -17,6 +17,9 @@ class DownloadJobs extends ChangeNotifier {
   VoidCallback? onLibraryChanged;
 
   List<Map<String, dynamic>> jobs = const [];
+
+  /// Why the list couldn't be loaded last time (null: it was).
+  String? problem;
   Set<String>? _knownFinished;
   Timer? _timer;
   int _watchers = 0;
@@ -40,10 +43,14 @@ class DownloadJobs extends ChangeNotifier {
     var next = const Duration(seconds: 15);
     try {
       jobs = await hub.jobs();
+      problem = null;
       notifyListeners();
       _announce();
       next = jobs.any((j) => !_finished(j)) ? const Duration(milliseconds: 1500) : const Duration(seconds: 8);
-    } catch (_) {}
+    } catch (e) {
+      problem = "Can't reach the Satsuma server (${'$e'.replaceFirst('Exception: ', '')})";
+      notifyListeners();
+    }
     if (_watchers > 0) _timer = Timer(next, refresh);
   }
 
@@ -69,6 +76,12 @@ class DownloadJobs extends ChangeNotifier {
         Timer(const Duration(seconds: 4), () => onLibraryChanged?.call());
       }, onError: (_) {});
     }
+  }
+
+  /// Download manager: queue a failed job again, with the same choices.
+  Future<void> retry(Map<String, dynamic> job) async {
+    await hub.download('${job['url']}', '${job['mode']}', artist: job['set_artist'] as String?, title: job['set_title'] as String?);
+    started();
   }
 
   /// Queued from a page or the link form: show it at once and poll fast.

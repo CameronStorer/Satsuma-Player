@@ -6,7 +6,9 @@ import 'package:webview_all/webview_all.dart';
 
 import '../core/app_state.dart';
 import '../core/site_links.dart';
+import 'nav.dart';
 import 'theme.dart';
+import 'widgets.dart' show phoneUi;
 
 /// YouTube or SoundCloud inside the app, with the 1.2 floating Back and Download buttons.
 /// Download opens "Save to your music server" for whatever page is showing.
@@ -27,6 +29,20 @@ class _SiteBrowserState extends State<SiteBrowser> {
   /// the buttons get a strip below it, and the page hides while the popup is open.
   static final _native = Platform.isLinux;
   bool _hidden = false;
+  AppNav? _nav;
+
+  /// Phone back: back inside the site first (1.2 Android).
+  Future<bool> _backInSite() async {
+    if (!await _web.canGoBack()) return false;
+    await _web.goBack();
+    return true;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _nav = NavScope.of(context)..interceptBack = _backInSite;
+  }
 
   @override
   void initState() {
@@ -48,6 +64,7 @@ class _SiteBrowserState extends State<SiteBrowser> {
   @override
   void dispose() {
     widget.app.downloads?.unwatch();
+    if (_nav?.interceptBack == _backInSite) _nav!.interceptBack = null;
     super.dispose();
   }
 
@@ -63,6 +80,23 @@ class _SiteBrowserState extends State<SiteBrowser> {
   Widget build(BuildContext context) {
     final canDownload = DownloadTarget.of(_url).ok;
     final page = Offstage(offstage: _hidden, child: WebViewWidget(controller: _web));
+    if (phoneUi) {
+      // 1.2 Android: one orange download button at the bottom right, dimmed off a song page.
+      final fab = AnimatedOpacity(
+        duration: const Duration(milliseconds: 150),
+        opacity: canDownload ? 1 : 0.55,
+        child: FloatingActionButton(
+          heroTag: null,
+          backgroundColor: const Color(0xFFF28C28),
+          foregroundColor: Colors.white,
+          tooltip: 'Download',
+          onPressed: _download,
+          child: const Icon(Icons.download),
+        ),
+      );
+      if (_native) return Column(children: [Expanded(child: page), Padding(padding: const EdgeInsets.fromLTRB(0, 8, 20, 8), child: Align(alignment: Alignment.centerRight, child: fab))]);
+      return Stack(children: [Positioned.fill(child: page), Positioned(right: 20, bottom: 16, child: fab)]);
+    }
     final buttons = Row(mainAxisSize: MainAxisSize.min, children: [
           _FloatingButton(
             size: 40,
@@ -229,7 +263,7 @@ class _SaveToServerState extends State<_SaveToServer> {
                   dimension: 96,
                   child: preview?['thumbnail'] != null
                       ? Image.network('${preview!['thumbnail']}', fit: BoxFit.cover)
-                      : const ColoredBox(color: SatsumaColors.surface),
+                      : ColoredBox(color: SatsumaColors.surface),
                 ),
               ),
               const SizedBox(width: 16),

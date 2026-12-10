@@ -128,6 +128,20 @@ class HubTest(unittest.TestCase):
         # Without similar songs (no Navidrome sign-in) the history-only mixes still work.
         self.assertIn("Daily Mix 1", [m["title"] for m in self.hub.mixes("cam", lambda *_: [], now=now + 2 * 86400)["mixes"]])
 
+    def test_remote_commands_wait_and_deliver_once(self):
+        import threading
+        self.assertEqual(self.hub.take_commands("cam", "pc"), [])
+        threading.Timer(0.2, lambda: self.hub.send_command("cam", "pc", {"cmd": "seek", "value": "12"})).start()
+        started = time.time()
+        got = self.hub.take_commands("cam", "pc", wait=5)
+        self.assertLess(time.time() - started, 2)
+        self.assertEqual([(c["cmd"], c["value"]) for c in got], [("seek", 12.0)])
+        self.assertEqual(self.hub.take_commands("cam", "pc"), [])
+        self.hub.send_command("cam", "pc", {"cmd": "next"})
+        self.assertEqual(self.hub.take_commands("bob", "pc"), [])  # other users see nothing
+        with self.assertRaises(ValueError):
+            self.hub.send_command("cam", "pc", {"cmd": "rm -rf"})
+
     def test_bad_input_is_ignored(self):
         self.assertEqual(self.hub.add_plays("cam", [{"song": {}}, "junk", {"song": song(1)}]), 1)
         device = self.hub.put_device("cam", "x", {"position": "nope", "song": None})

@@ -15,7 +15,7 @@ import 'widgets.dart';
 /// The 1.2 pages that are off in the sidebar by default (Settings > Sidebar configuration):
 /// Artists, Genres and Folders.
 
-const _line = Color(0xFF1E1E1E);
+Color get _line => SatsumaColors.raised;
 
 /// A simple list page: header, toolbar with sort, order, refresh and the grid/table toggle.
 class _BrowsePage<T> extends StatefulWidget {
@@ -82,7 +82,7 @@ class _BrowsePageState<T> extends State<_BrowsePage<T>> {
         body: snap.hasError
             ? Center(child: Text('Could not load ${widget.title.toLowerCase()}', style: mutedText(context, size: 14)))
             : !snap.hasData
-            ? const Center(child: CircularProgressIndicator())
+            ? LoadingSkeleton(grid: _grid)
             : shown.isEmpty
             ? Center(child: Text('Nothing here', style: mutedText(context, size: 14)))
             : _grid
@@ -118,7 +118,7 @@ Widget _table(BuildContext context, List<(int, String)> head, int count, List<(i
       Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: _line)),
         ),
         child: Row(
@@ -330,7 +330,7 @@ class FoldersScreen extends StatelessWidget {
       future: id == null ? app.subsonic!.folders().then((f) => (name: 'Folders', folders: f, songs: <Song>[])) : app.subsonic!.folder(id!),
       builder: (context, snap) {
         final d = snap.data;
-        final header = PageHeaderBar(title: name, count: d == null ? null : d.folders.length + d.songs.length, onPlay: d == null || d.songs.isEmpty ? null : () => app.engine!.setQueue(d.songs, 0));
+        final header = PageHeaderBar(title: name, count: d == null ? null : d.folders.length + d.songs.length, onPlay: d == null || d.songs.isEmpty ? null : () => playDefault(app, d.songs));
         if (snap.hasError) {
           return Column(
             children: [
@@ -345,7 +345,7 @@ class FoldersScreen extends StatelessWidget {
           return Column(
             children: [
               header,
-              const Expanded(child: Center(child: CircularProgressIndicator())),
+              const Expanded(child: LoadingSkeleton()),
             ],
           );
         }
@@ -358,7 +358,7 @@ class FoldersScreen extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                   child: Row(
                     children: [
-                      const Icon(LucideIcons.folder, size: 18, color: SatsumaColors.muted),
+                      Icon(LucideIcons.folder, size: 18, color: SatsumaColors.muted),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
@@ -372,7 +372,7 @@ class FoldersScreen extends StatelessWidget {
         return Column(
           children: [
             header,
-            const Divider(height: 1, color: _line),
+            Divider(height: 1, color: _line),
             Expanded(
               child: d.songs.isEmpty ? SingleChildScrollView(child: folders) : TrackTable(app: app, songs: d.songs, kind: 'folder', hPad: 8, header: folders),
             ),

@@ -10,11 +10,26 @@ import '../core/models.dart';
 import 'dominant_color.dart';
 import 'nav.dart';
 import 'screens.dart';
+import 'item_config.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 /// The 1.2 home page: the featured album, the Satsuma server's rows (Made for you, your month so
 /// far, On repeat, Rediscover), then Playlists, Genres and the album rows.
+/// The home rows, in their default order, for Settings > Home page configuration.
+const homeItemLabels = {
+  'mixes': 'Made for you',
+  'recap': 'Your month so far',
+  'onRepeat': 'On repeat and Rediscover',
+  'playlists': 'Playlists',
+  'genres': 'Genres',
+  'random': 'Explore from your library',
+  'newest': 'Newly added releases',
+  'byYear': 'Recently released',
+  'recent': 'Recently played',
+  'frequent': 'Most played',
+};
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.app});
   final AppState app;
@@ -129,7 +144,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   return section(FeaturedCarousel(app: app, albums: list));
                 },
               ),
-              FutureBuilder(
+              // Settings > Home page configuration (1.2): which rows, in what order.
+              ...() {
+                final rows = <String, Widget>{
+                'mixes': FutureBuilder(
                 future: _mixes,
                 builder: (context, snap) {
                   final mixes = snap.data ?? const <Mix>[];
@@ -151,7 +169,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         );
                 },
               ),
-              FutureBuilder(
+                'recap': FutureBuilder(
                 future: _recap,
                 builder: (context, snap) {
                   final r = snap.data;
@@ -159,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   return section(RecapCard(recap: r));
                 },
               ),
-              FutureBuilder(
+                'onRepeat': FutureBuilder(
                 future: _home,
                 builder: (context, snap) {
                   final h = snap.data;
@@ -169,7 +187,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-              FutureBuilder(
+                'playlists': FutureBuilder(
                 future: _playlists,
                 builder: (context, snap) {
                   final list = snap.data ?? const <Playlist>[];
@@ -189,11 +207,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-              FutureBuilder(
+                'genres': FutureBuilder(
                 future: _genres,
                 builder: (context, snap) => GenreGrid(app: app, genres: [for (final g in snap.data ?? const <({String name, int songs})>[]) g.name]),
               ),
-              for (final (type, title, _) in _albumRows) albums(type, title),
+                  for (final (type, title, _) in _albumRows) type: albums(type, title),
+                };
+                return [for (final id in shownItems(app, 'homeItems', homeItemLabels.keys)) rows[id]!];
+              }(),
             ],
           ),
         ),
@@ -207,7 +228,7 @@ class _HomeScreenState extends State<HomeScreen> {
               duration: const Duration(milliseconds: 150),
               child: Container(
                 height: 65,
-                color: const Color(0xFF0E0E0E),
+                color: SatsumaColors.backgroundAlt,
                 padding: const EdgeInsets.only(left: 12),
                 alignment: Alignment.centerLeft,
                 child: const Text('Home', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w700)),
@@ -415,7 +436,7 @@ class _FeaturedItemState extends State<_FeaturedItem> {
                             album.name,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontFamily: 'InterDisplay', fontSize: titleSize, fontWeight: FontWeight.w900, height: 1.1, color: Colors.white, shadows: _shadow),
+                            style: TextStyle(fontFamily: displayFont, fontSize: titleSize, fontWeight: FontWeight.w900, height: 1.1, color: Colors.white, shadows: _shadow),
                           ),
                           const SizedBox(height: 8),
                           Text(
@@ -464,7 +485,7 @@ class RecapCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.33),
           ),
-          Text(label, style: const TextStyle(fontSize: 11, color: SatsumaColors.muted, height: 1.27)),
+          Text(label, style: TextStyle(fontSize: 11, color: SatsumaColors.muted, height: 1.27)),
         ],
       ),
     );
@@ -473,7 +494,7 @@ class RecapCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: SatsumaColors.surface,
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: const Color(0xFF1E1E1E)),
+        border: Border.all(color: SatsumaColors.raised),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -502,7 +523,7 @@ class GenreGrid extends StatelessWidget {
   final AppState app;
   final List<String> genres;
 
-  static const _colors = [Color(0xFFA78BFA), Color(0xFF5B21B6), Color(0xFFF5F5F5), Color(0xFF86C38A), Color(0xFFFF8C00), Color(0xFF3B82F6)];
+  static List<Color> get _colors => [Color(0xFFA78BFA), Color(0xFF5B21B6), Color(0xFFF5F5F5), Color(0xFF86C38A), SatsumaColors.primary, Color(0xFF3B82F6)];
 
   @override
   Widget build(BuildContext context) {

@@ -3,12 +3,20 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:dbus/dbus.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'discord.dart';
+import 'remote_server.dart';
+import 'home_widget_sync.dart';
+import 'song_notifications.dart';
 import 'download_jobs.dart';
 import 'hub.dart';
 import 'lyrics.dart';
@@ -16,9 +24,11 @@ import 'models.dart';
 import 'navidrome.dart';
 import 'offline.dart';
 import 'player.dart';
+import 'player_filters.dart';
 import 'sleep_timer.dart';
 import 'subsonic.dart';
 import 'sync.dart';
+import 'version.dart';
 
 /// The signed-in session and the app's few settings.
 class AppState extends ChangeNotifier {
@@ -32,6 +42,9 @@ class AppState extends ChangeNotifier {
   }
 
   final SharedPreferences _prefs;
+
+  /// For UI state that isn't a setting (grid columns per page).
+  SharedPreferences get prefs => _prefs;
   Subsonic? subsonic;
   Hub? hub;
   NavidromeApi? navidrome;
@@ -40,6 +53,11 @@ class AppState extends ChangeNotifier {
   OfflineStore? offline;
   DownloadJobs? downloads;
   SleepTimer? sleepTimer;
+  DiscordPresence? discord;
+  SongNotifications? songNotes;
+  RemoteServer? remote;
+  HomeWidgetSync? homeWidget;
+  bool _awake = false;
   String _supportDir = '';
   DeviceSync? sync;
   void Function(String message)? onMessage;
@@ -82,6 +100,18 @@ class AppState extends ChangeNotifier {
   static const local = <String, Object>{
     'closeToTray': false,
     'homeCarousel': true,
+    'sidebarPlaylistMode': 'expanded', // or compact (name only)
+    'sidebarPlaylistSorting': false,
+    'sidebarPlaylistOrder': '', // playlist ids, your drag-and-drop order
+    'sidebarPlaylistFolders': false,
+    'playlistFolderSeparator': '/',
+    'railNavigation': true, // 1.2 Sidebar (collapsed) navigation
+    'sideQueueType': 'sideQueue', // 1.2 Side play queue style: sideQueue (attached) or sideDrawerQueue (floating)
+    'sideQueueLayout': 'horizontal', // horizontal: beside the page; vertical: under it
+    'followCurrentSong': true,
+    'homeItems': '', // 1.2 Home page configuration (ui/item_config.dart)
+    'artistItems': '',
+    'artistReleaseTypes': '',
     'externalLinks': true,
     'sidebarPlaylists': true,
     'sidebarExtra': '',
@@ -101,6 +131,92 @@ class AppState extends ChangeNotifier {
     'downloadWifiOnly': false,
     'windowBar': 'auto', // auto, windows, macos or native
     'sidebarLyrics': true, // lyrics under the queue in the right sidebar
+    'zoom': 100, // desktop zoom, percent (1.2: 50-300)
+    'sidebarWidth': 400, // dragged sidebar widths (1.2: 260-400 and 250-960)
+    'queueWidth': 600,
+    'skipBelowRating': 0, // Players: skip songs rated under this many stars (1.2 Android)
+    'eqOn': false, // equalizer (from the 1.2 Android app)
+    'eqGains': '0,0,0,0,0,0,0,0,0,0',
+    'eqPreamp': 0,
+    'phoneDynamicColor': true,
+    'phoneAmoled': true,
+    'phoneThemeMode': 'dark', // 1.2 Android Theme: dark, light or system
+    'phoneAccent': 0xFFFF8C00, // used when wallpaper colors are off
+    'phoneRounded': true, // 1.2 Android Rounded corners (covers and cards)
+    'phoneSpan': 3, // phone grid columns (pinch changes them per page)
+    'phonePlaylistGrid': true,
+    'phoneTracksGrid': false,
+    'phoneLibraryGenres': false, // the Library tab shows genres instead of albums
+    // From the 1.2 Android app's settings.
+    'hotkeyBindings': '', // JSON: hotkey label -> keys, only those changed from the defaults
+    'globalHotkeys': '', // comma list of hotkey labels registered with the system
+    'followLyric': true, // 1.2: scroll the lyrics to the current line
+    'onlineLyrics': true, // LRCLIB when the music server has no lyrics
+    'extrasWifiOnly': false, // online lyrics and server lookups wait for Wi-Fi
+    'metadataAutoFill': false, // daily: the Satsuma server fills missing artists and covers
+    'showQuality': false, // bitrate and format on song rows
+    'showAlbumYear': true, // year under albums on artist pages
+    'playlistDuplicates': false, // false: songs already in a playlist aren't added again
+    'syncStarredOffline': false, // keep favorite songs saved on this device
+    'updateCheck': true, // look for a newer Satsuma Player release on GitHub
+    // Discord rich presence (1.2 desktop; same default application as 1.2).
+    'skipButtons': false, // 1.2 player bar skip backward/forward buttons
+    'skipBackSeconds': 5,
+    'skipForwardSeconds': 10,
+    'rgPreamp': 0,
+    'rgClip': true,
+    'rgFallback': 0,
+    'preservePitch': true,
+    'sidebarPlaylistRegex': '',
+    'fullscreenAfter': 0, // minutes idle while playing before the full screen player opens (0: off)
+    'appTheme': 'default-dark', // 1.2 themes (ui/themes.dart)
+    'appThemeLight': 'default-light',
+    'followSystemTheme': false,
+    'useThemeAccent': true,
+    'accentColor': 0xFFFF8C00,
+    'link_lastfm': true, // 1.2 per-site external link switches
+    'link_listenbrainz': true,
+    'link_musicbrainz': true,
+    'link_qobuz': true,
+    'link_spotify': true,
+    'spotifyApp': false,
+    'sidebarArtButton': true, // 1.2 Expand album art button
+    'sidebarArt': false, // the art is expanded into the sidebar
+    'buttonSize': 15, // 1.2 Player bar button size (px)
+    'volumeWidth': 70, // px
+    'playerbarSlider': 'slider', // 1.2 Playerbar slider: slider or waveform
+    'playerFilters': '[]', // 1.2 Player Filters (core/player_filters.dart)
+    'confirmQueue': true, // 1.2 Confirm queue changes
+    'upNextQueue': true,
+    'playButtonBehavior': 'now', // now, next, last or shuffle
+    'fadeOnStatus': true, // 1.2 Audio fade on status change
+    'sampleRate': 0, // Hz; under 8000: the song's own
+    'compressor': false,
+    'microtonalPitch': false,
+    'fontType': 'builtin', // 1.2 Font type: builtin, system or custom
+    'font': 'Inter', // built-in font
+    'systemFont': '', // a font family installed on this computer
+    'customFont': '', // path to a .ttf/.otf file
+    'albumBackground': false,
+    'albumBackgroundBlur': 6, // rem, as in 1.2
+    'artistBackground': true,
+    'artistBackgroundBlur': 6,
+    'nativeAspectRatio': false,
+    'blurExplicit': false,
+    'imageRes': 0, // 0: sized to fit, -1: original file, else pixels
+    'showFavorites': true,
+    'showRatings': true,
+    'collections': '[]', // saved Tracks/Albums filters (1.2 "Save as collection")
+    'remoteEnabled': false, // 1.2 remote control server (desktop)
+    'remotePort': 4333,
+    'remoteUsername': 'satsuma',
+    'remotePassword': '', // made up on first use, like 1.2's random default
+    'alwaysOnDisplay': false, // 1.2 Android: keep the screen on while the app is open
+    'songNotifications': false, // 1.2: desktop notification on song change
+    'discord': false,
+    'discordClientId': '1165957668758900787',
+    'discordShowPaused': true,
+    'discordListening': false,
   };
 
   /// Settings > Reset to default: every setting back to its default (shared ones on all devices).
@@ -114,6 +230,25 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Settings > Advanced > Export: every setting and its value (no sign-in details).
+  Map<String, Object> exportSettings() => {for (final k in [...shared.keys, ...local.keys]) k: get<Object>(k)};
+
+  /// Settings > Advanced > Import: applies the settings it knows, of the right type; returns how many.
+  Future<int> importSettings(Map<String, dynamic> values) async {
+    var n = 0;
+    for (final MapEntry(:key, :value) in values.entries) {
+      final fallback = shared[key]?.$3 ?? local[key];
+      if (fallback == null || value == null) continue;
+      final v = fallback is int && value is num ? value.toInt() : value;
+      if (v.runtimeType != fallback.runtimeType) continue;
+      await set(key, v as Object);
+      n++;
+    }
+    return n;
+  }
+
+  List<double> get eqGains => [for (final g in get<String>('eqGains').split(',')) double.tryParse(g) ?? 0];
 
   T get<T>(String key) => (_prefs.get(key) ?? shared[key]?.$3 ?? local[key]!) as T;
 
@@ -135,8 +270,63 @@ class AppState extends ChangeNotifier {
     }
     _applyEngine();
     if (share && shared.containsKey(key)) _share(shared[key]!.$1);
+    if (key == 'syncStarredOffline' && value == true) syncStarred();
     notifyListeners();
   }
+
+  /// Online extras (lyrics lookups, metadata fill) are allowed on this network.
+  bool get extrasAllowed => !(_onMobile && get<bool>('extrasWifiOnly'));
+
+  /// "Sync starred tracks for offline use": saves favorite songs not saved yet.
+  Future<void> syncStarred() async {
+    if (!get<bool>('syncStarredOffline') || offline == null) return;
+    try {
+      offline!.download(await subsonic!.starredSongs());
+    } catch (_) {}
+  }
+
+  /// Asks the Satsuma server to fill missing artists and covers. [manual]: from Settings, always
+  /// runs and says what happened; otherwise the daily run, which follows the settings.
+  Future<void> fillMetadata({bool manual = false}) async {
+    final h = hub;
+    if (h == null) return;
+    if (!manual) {
+      final last = _prefs.getInt('lastMetadataFill') ?? 0;
+      if (!get<bool>('metadataAutoFill') || !extrasAllowed || DateTime.now().millisecondsSinceEpoch - last < 86400000) return;
+      if (h.status.value != HubStatus.connected) return;
+      await _prefs.setInt('lastMetadataFill', DateTime.now().millisecondsSinceEpoch);
+    }
+    try {
+      final started = await h.fillMetadata();
+      if (manual) onMessage?.call(started ? 'The Satsuma server is filling in missing artists and covers' : 'The server is already working on it');
+    } catch (e) {
+      if (manual) onMessage?.call("Couldn't start: ${'$e'.replaceFirst('Exception: ', '')}");
+    }
+  }
+
+  /// The newest Satsuma Player release on GitHub, when it is newer than this app.
+  Future<String?> newerRelease() async {
+    try {
+      final res = await http.get(Uri.parse('https://api.github.com/repos/CameronStorer/Satsuma-Player/releases?per_page=10'),
+          headers: {'Accept': 'application/vnd.github+json'}).timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      for (final r in jsonDecode(res.body) as List) {
+        final tag = '${r['tag_name']}';
+        if (r['draft'] == true || r['prerelease'] == true || !tag.startsWith('satsuma-v')) continue;
+        final v = tag.substring('satsuma-v'.length);
+        return isNewerVersion(v, appVersion) ? v : null;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> _checkForUpdate() async {
+    if (!get<bool>('updateCheck')) return;
+    final v = await newerRelease();
+    if (v != null) onMessage?.call('Satsuma Player $v is out: get it from the GitHub releases page');
+  }
+
+  int? _sampleRate;
 
   void _applyEngine() {
     final e = engine;
@@ -152,9 +342,42 @@ class AppState extends ChangeNotifier {
       ..crossfade = crossfade
       ..scrobbling = get('scrobble')
       ..scrobblePercent = get('scrobblePercent')
-      ..scrobbleSeconds = get('scrobbleSeconds');
+      ..scrobbleSeconds = get('scrobbleSeconds')
+      ..skipBelowRating = get('skipBelowRating')
+      ..exclude = PlayerFilter.matcher(get('playerFilters'))
+      ..upNextQueue = get('upNextQueue')
+      ..fadeOnStatus = get('fadeOnStatus');
     if (e.autoDj != autoDj) e.setAutoDj(autoDj);
+    if (e.compressor != get<bool>('compressor')) e.setCompressor(get('compressor'));
+    if (_sampleRate != get<int>('sampleRate')) e.setSampleRate(_sampleRate = get<int>('sampleRate'));
     if (e.replayGain != replayGain) e.setReplayGain(replayGain);
+    e.setEqualizer(get<bool>('eqOn') ? eqGains : null, preamp: get<int>('eqPreamp').toDouble());
+    e.setAudioOptions(
+      preamp: get<int>('rgPreamp').toDouble(),
+      clip: get('rgClip'),
+      fallback: get<int>('rgFallback').toDouble(),
+      preservePitch: get('preservePitch'),
+    );
+    songNotes?.enabled = get('songNotifications');
+    if (!kIsWeb && Platform.isAndroid && get<bool>('alwaysOnDisplay') != _awake) {
+      _awake = get<bool>('alwaysOnDisplay');
+      WakelockPlus.toggle(enable: _awake).then((_) {}, onError: (_) {});
+    }
+    if (remote != null) {
+      if (get<bool>('remoteEnabled') && get<String>('remotePassword').isEmpty) {
+        final r = Random.secure();
+        set('remotePassword', String.fromCharCodes([for (var i = 0; i < 8; i++) 'abcdefghjkmnpqrstuvwxyz23456789'.codeUnitAt(r.nextInt(31))]));
+      }
+      remote!
+          .apply(enabled: get('remoteEnabled'), port: get<int>('remotePort'), user: get<String>('remoteUsername'), password: get<String>('remotePassword'))
+          .then((error) => error == null ? null : onMessage?.call(error));
+    }
+    discord?.apply(
+      enabled: get('discord'),
+      clientId: get<String>('discordClientId').trim(),
+      showPaused: get('discordShowPaused'),
+      listening: get('discordListening'),
+    );
   }
 
   /// Streaming quality in kbps per network (0 = original).
@@ -241,6 +464,14 @@ class AppState extends ChangeNotifier {
       await sync?.report(force: true).timeout(const Duration(seconds: 2));
     } catch (_) {}
     sync?.stop();
+    discord?.dispose();
+    discord = null;
+    songNotes?.dispose();
+    songNotes = null;
+    remote?.dispose();
+    remote = null;
+    homeWidget?.dispose();
+    homeWidget = null;
     engine?.dispose();
     engine = null;
   }
@@ -331,6 +562,14 @@ class AppState extends ChangeNotifier {
     sync?.stop();
     sleepTimer?.dispose();
     sleepTimer = null;
+    discord?.dispose();
+    discord = null;
+    songNotes?.dispose();
+    songNotes = null;
+    remote?.dispose();
+    remote = null;
+    homeWidget?.dispose();
+    homeWidget = null;
     engine?.dispose();
     subsonic = hub = engine = sync = null;
     navidrome = null;
@@ -349,13 +588,24 @@ class AppState extends ChangeNotifier {
         renew: _renewSession)
       ..touch();
     hub = Hub(client, base: hubUrl, token: hubToken);
-    lyrics = LyricsService(client);
+    lyrics = LyricsService(client)..online = (() => get<bool>('onlineLyrics') && extrasAllowed);
     offline = OfflineStore(_supportDir, client)
       ..canDownload = (() => !(_onMobile && get<bool>('downloadWifiOnly')))
       ..load();
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
+    _sampleRate = null;
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     sleepTimer = SleepTimer(engine!);
+    discord?.dispose();
+    discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;
+    songNotes?.dispose();
+    songNotes = !kIsWeb && SongNotifications.supported ? (SongNotifications(engine!)..start()) : null;
+    homeWidget?.dispose();
+    homeWidget = !kIsWeb && HomeWidgetSync.supported ? (HomeWidgetSync(engine!)..start()) : null;
+    remote?.dispose();
+    remote = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
+        ? RemoteServer(engine!, setStarred: setStarred, setRating: setRating)
+        : null;
     _applyEngine();
     _network ??= Connectivity().onConnectivityChanged.listen((r) {
       _onMobile = r.contains(ConnectivityResult.mobile) && !r.contains(ConnectivityResult.wifi) && !r.contains(ConnectivityResult.ethernet);
@@ -367,7 +617,12 @@ class AppState extends ChangeNotifier {
       ..onMessage = (m) => onMessage?.call(m);
     engine!.onStateChange = sync!.onEngineChange;
     sync!.start();
-    _pullSharedSettings();
+    hub!.check().then((_) {
+      _pullSharedSettings();
+      fillMetadata();
+    });
+    syncStarred();
+    Future.delayed(const Duration(seconds: 8), _checkForUpdate);
   }
 
   /// Auto DJ settings are shared with the other apps through the hub.

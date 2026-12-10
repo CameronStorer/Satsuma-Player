@@ -37,12 +37,16 @@ class LyricsService {
   final Subsonic subsonic;
   final _cache = <String, Future<Lyrics?>>{};
 
+  /// False: only the music server's lyrics (Find lyrics online off, or on mobile data with
+  /// Extras on Wi-Fi only).
+  bool Function() online = () => true;
+
   /// Look the song up again next time (1.2's Refresh).
   void forget(Song s) => _cache.remove(s.id);
 
   Future<Lyrics?> forSong(Song s) => _cache.putIfAbsent(s.id, () async {
         try {
-          return await _server(s) ?? await _lrclib(s);
+          return await _server(s) ?? (online() ? await _lrclib(s) : null);
         } catch (_) {
           _cache.remove(s.id); // try again next time
           return null;

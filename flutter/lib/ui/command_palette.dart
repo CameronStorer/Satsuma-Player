@@ -22,7 +22,7 @@ Future<void> showCommandPalette(BuildContext context, AppState app, AppNav nav) 
       builder: (c) => Align(
         alignment: const Alignment(0, -0.6),
         child: Material(
-          color: const Color(0xFF141414),
+          color: SatsumaColors.surface,
           borderRadius: BorderRadius.circular(5),
           clipBehavior: Clip.antiAlias,
           child: SizedBox(width: 600, height: 460, child: _Palette(app: app, nav: nav)),
@@ -142,14 +142,14 @@ class _PaletteState extends State<_Palette> {
             if (flat.isNotEmpty) run(flat[_selected.clamp(0, flat.length - 1)]);
           },
           style: const TextStyle(fontSize: 15),
-          decoration: const InputDecoration(
+          decoration: InputDecoration(
             hintText: 'Search or run a command...',
             filled: false,
             prefixIcon: Icon(LucideIcons.search, size: 16, color: SatsumaColors.muted),
             contentPadding: EdgeInsets.symmetric(vertical: 16),
-            border: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF2A2A2A))),
-            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF2A2A2A))),
-            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFF2A2A2A))),
+            border: UnderlineInputBorder(borderSide: BorderSide(color: SatsumaColors.border)),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: SatsumaColors.border)),
+            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: SatsumaColors.border)),
           ),
         ),
         Expanded(
@@ -162,7 +162,7 @@ class _PaletteState extends State<_Palette> {
                   return InkWell(
                     onTap: () => run(e),
                     child: Container(
-                      color: i == _selected ? const Color(0xFF242424) : null,
+                      color: i == _selected ? SatsumaColors.raised : null,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                       child: Row(children: [
                         SizedBox(width: 36, height: 36, child: e.image ?? Icon(e.icon, size: 16)),

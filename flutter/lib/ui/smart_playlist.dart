@@ -29,7 +29,7 @@ Future<bool> navidromeSignInDialog(BuildContext context, AppState app) async {
                 width: 360,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('This needs your Navidrome password (for ${app.subsonic!.user}). It is kept in this device\'s secure storage.',
-                      style: const TextStyle(color: SatsumaColors.muted, fontSize: 13)),
+                      style: TextStyle(color: SatsumaColors.muted, fontSize: 13)),
                   const SizedBox(height: 12),
                   TextField(
                     controller: password,
@@ -188,7 +188,7 @@ class _GroupEditor extends StatelessWidget {
     return Container(
       margin: EdgeInsets.only(left: level > 0 ? 20 : 0),
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(border: Border.all(color: const Color(0xFF2A2A2A)), borderRadius: BorderRadius.circular(6)),
+      decoration: BoxDecoration(border: Border.all(color: SatsumaColors.border), borderRadius: BorderRadius.circular(6)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           SizedBox(

@@ -51,6 +51,7 @@ List<Song> sortSongs(List<Song> songs, String sort, [int seed = 0]) {
     'rating' => (a, b) => a.rating.compareTo(b.rating),
     'favorited' => (a, b) => (a.starred ? 1 : 0).compareTo(b.starred ? 1 : 0),
     'plays' => (a, b) => a.playCount.compareTo(b.playCount),
+    'added' => (a, b) => a.created.compareTo(b.created),
     _ => null,
   };
   if (sort == 'random') {
@@ -274,15 +275,15 @@ class _TrackTableState extends State<TrackTable> {
             Expanded(
               child: TextField(
                 onChanged: (q) => setState(() => _query = q),
-                style: const TextStyle(fontSize: 13, color: Color(0xFFC9C9C9)),
-                decoration: const InputDecoration(
+                style: TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+                decoration: InputDecoration(
                   hintText: 'Search',
                   filled: false,
                   prefixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
                   prefixIconConstraints: BoxConstraints(minWidth: 34, minHeight: 36),
                   contentPadding: EdgeInsets.symmetric(vertical: 11),
-                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF242424)), borderRadius: BorderRadius.all(Radius.circular(16))),
-                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF3A3A3A)), borderRadius: BorderRadius.all(Radius.circular(16))),
+                  enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: SatsumaColors.raised), borderRadius: BorderRadius.all(Radius.circular(16))),
+                  focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: SatsumaColors.track), borderRadius: BorderRadius.all(Radius.circular(16))),
                 ),
               ),
             ),
@@ -290,7 +291,7 @@ class _TrackTableState extends State<TrackTable> {
             _sortMenu(false),
             const SizedBox(width: 10),
             ToolIcon(icon: _asc ? LucideIcons.arrowUpNarrowWide : LucideIcons.arrowDownWideNarrow, tooltip: _asc ? 'Ascending' : 'Descending', onTap: () => setState(() => _asc = !_asc)),
-            const SizedBox(width: 10),
+            SizedBox(width: 10),
             _columnsMenu(),
           ]),
         ),
@@ -299,7 +300,7 @@ class _TrackTableState extends State<TrackTable> {
   /// The 1.2 list toolbar under the page header.
   Widget _toolbar(BuildContext context) {
     final editing = _editing != null;
-    const divider = SizedBox(height: 20, child: VerticalDivider(width: 17, color: Color(0xFF2A2A2A)));
+    final divider = SizedBox(height: 20, child: VerticalDivider(width: 17, color: SatsumaColors.border));
     return Padding(
       padding: EdgeInsets.fromLTRB(8, _collapsed ? 12 : 17, 8, 4),
       child: SizedBox(
@@ -394,7 +395,7 @@ class PageSearchState extends State<PageSearch> {
                   if (_text.text.isEmpty) setState(() => _open = false);
                 },
                 style: const TextStyle(fontSize: 13),
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   hintText: 'Search',
                   prefixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
                   prefixIconConstraints: BoxConstraints(minWidth: 34, minHeight: 36),
@@ -490,7 +491,7 @@ class _FilterButton extends StatelessWidget {
               const SizedBox(height: 8),
               TextFormField(
                 initialValue: query,
-                decoration: const InputDecoration(hintText: 'Search', prefixIcon: Icon(LucideIcons.search, size: 14)),
+                decoration: InputDecoration(hintText: 'Search', prefixIcon: Icon(LucideIcons.search, size: 14)),
                 onChanged: (q) => onChanged(q, favorited, rated),
               ),
               choice('Is favorited', favorited, (v) => onChanged(query, v, rated)),
@@ -524,26 +525,26 @@ class _HeaderDelegate extends SliverPersistentHeaderDelegate {
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    const style = TextStyle(fontSize: 13, color: SatsumaColors.foreground);
+    final style = TextStyle(fontSize: 13, color: SatsumaColors.foreground);
     return ColoredBox(
       color: SatsumaColors.background,
       child: Container(
       margin: EdgeInsets.symmetric(horizontal: hPad),
-      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFF1E1E1E)))),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: SatsumaColors.raised))),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(children: [
         SizedBox(width: covers ? 24 : 51, child: Center(child: covers ? const Icon(RemixIcons.hashtag, size: 13) : const Icon(LucideIcons.music, size: 13))),
         const SizedBox(width: 16),
         if (editing) const SizedBox(width: 24),
-        const Expanded(flex: 3, child: Text('TITLE', style: style)),
+        Expanded(flex: 3, child: Text('TITLE', style: style)),
         ..._cells(
           columns,
           duration: const Center(child: Icon(LucideIcons.clock3, size: 13)),
-          artist: const Text('ARTIST', style: style),
-          album: const Text('ALBUM', style: style),
-          genre: const Text('GENRE', style: style),
-          year: const Text('YEAR', style: style),
-          rating: const Text('RATING', style: style),
+          artist: Text('ARTIST', style: style),
+          album: Text('ALBUM', style: style),
+          genre: Text('GENRE', style: style),
+          year: Text('YEAR', style: style),
+          rating: Text('RATING', style: style),
           favorite: const Center(child: Icon(LucideIcons.heart, size: 13)),
         ),
         if (editing) const SizedBox(width: 40),
@@ -566,8 +567,8 @@ List<Widget> _cells(Set<String> columns,
     if (columns.contains('album')) ...[gap, Expanded(flex: 2, child: album)],
     if (columns.contains('genre')) ...[gap, Expanded(flex: 2, child: genre)],
     if (columns.contains('year')) ...[gap, Expanded(child: year)],
-    if (columns.contains('rating')) ...[gap, SizedBox(width: 80, child: rating)],
-    if (columns.contains('favorite')) SizedBox(width: 40, child: favorite),
+    if (columns.contains('rating') && showRatings) ...[gap, SizedBox(width: 80, child: rating)],
+    if (columns.contains('favorite') && showFavorites) SizedBox(width: 40, child: favorite),
   ];
 }
 
@@ -708,7 +709,7 @@ class _TrackRowState extends State<TrackRow> {
               width: widget.cover ? 24 : 51,
               child: Center(
                 child: playingThis
-                    ? const Icon(RemixIcons.play_fill, color: SatsumaColors.primary, size: 16)
+                    ? Icon(RemixIcons.play_fill, color: SatsumaColors.primary, size: 16)
                     : _hover && widget.editIndex == null
                         ? InkWell(onTap: _play, child: const Icon(RemixIcons.play_fill, size: 16))
                         : Text('$number', style: muted),
@@ -718,7 +719,7 @@ class _TrackRowState extends State<TrackRow> {
             if (widget.editIndex != null)
               ReorderableDragStartListener(
                 index: widget.editIndex!,
-                child: const MouseRegion(cursor: SystemMouseCursors.grab, child: SizedBox(width: 24, child: Icon(LucideIcons.gripVertical, size: 16, color: SatsumaColors.muted))),
+                child: MouseRegion(cursor: SystemMouseCursors.grab, child: SizedBox(width: 24, child: Icon(LucideIcons.gripVertical, size: 16, color: SatsumaColors.muted))),
               ),
             Expanded(
               flex: 3,

@@ -1,0 +1,404 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/app_state.dart';
+import '../../core/models.dart';
+import '../browse_pages.dart' show GenreScreen;
+import '../library_pages.dart' show cachedLoad, loadAllAlbums, loadAllSongs;
+import '../nav.dart';
+import '../screens.dart' show albumEntry, createPlaylistDialog, loadPlaylists, playlistEntry;
+import '../track_table.dart' show sortSongs;
+import '../widgets.dart';
+import 'phone_shell.dart';
+import 'phone_theme.dart';
+
+/// The 1.2 Android Playlists tab: a 3-column grid (or a list) with new playlist, download, sort,
+/// search and the grid/list switch.
+class PhonePlaylists extends StatefulWidget {
+  const PhonePlaylists({super.key, required this.app});
+  final AppState app;
+  @override
+  State<PhonePlaylists> createState() => _PhonePlaylistsState();
+}
+
+class _PhonePlaylistsState extends State<PhonePlaylists> {
+  String _sort = 'name';
+
+  List<Playlist> _shown(List<Playlist> all, String q) {
+    final list = [
+      for (final p in all)
+        if (q.isEmpty || p.name.toLowerCase().contains(q.toLowerCase())) p,
+    ];
+    switch (_sort) {
+      case 'name':
+        list.sort((a, b) => a.pinned != b.pinned ? (a.pinned ? -1 : 1) : a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      case 'songs':
+        list.sort((a, b) => b.songCount.compareTo(a.songCount));
+      case 'duration':
+        list.sort((a, b) => b.duration.compareTo(a.duration));
+      case 'rating':
+        list.sort((a, b) => b.rating.compareTo(a.rating));
+    }
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final grid = app.get<bool>('phonePlaylistGrid');
+    return ValueListenableBuilder(
+      valueListenable: app.library,
+      builder: (context, _, _) => FutureBuilder<List<Playlist>>(
+        future: loadPlaylists(app),
+        builder: (context, snap) => PhoneTabPage(
+          title: 'Playlists',
+          onRefresh: () async {
+            await loadPlaylists(app, refresh: true);
+            if (mounted) setState(() {});
+          },
+          actions: [
+            IconButton(icon: const Icon(Icons.add), tooltip: 'New playlist', onPressed: () => createPlaylistDialog(context, app)),
+            IconButton(icon: const Icon(Icons.download), tooltip: 'Download', onPressed: () => showSiteChooser(context, app)),
+            sortButton(_sort, const [('name', 'Name'), ('songs', 'Most songs'), ('duration', 'Longest'), ('rating', 'Rating')], (v) => setState(() => _sort = v)),
+          ],
+          trailing: [
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.menu),
+              onSelected: (v) => v == 'grid' ? app.set('phonePlaylistGrid', !grid, share: false) : generateCoversDialog(context, app, snap.data ?? const []),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'grid', child: Text(grid ? 'List view' : 'Grid view')),
+                const PopupMenuItem(value: 'covers', child: Text('Generate covers')),
+              ],
+            ),
+          ],
+          body: (q) {
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final list = _shown(snap.data!, q);
+            void open(Playlist p) => NavScope.of(context).open(playlistEntry(app, p));
+            void menu(Playlist p, Offset at) => showPlaylistMenu(context, app, p, at);
+            if (grid) {
+              return PinchGrid(
+                app: app,
+                id: 'playlists',
+                count: list.length,
+                tile: (context, i, size) => _Tile(
+                  image: PlaylistCover(app, list[i], size: size, radius: 6),
+                  title: list[i].name,
+                  subtitle: count(list[i].songCount, 'song'),
+                  onTap: () => open(list[i]),
+                  onMenu: (at) => menu(list[i], at),
+                ),
+              );
+            }
+            return ListView.builder(
+              itemCount: list.length,
+              itemBuilder: (context, i) => PhoneRow(
+                image: PlaylistCover(app, list[i], size: 52, radius: 4),
+                title: list[i].name,
+                subtitle: '${count(list[i].songCount, 'song')} • ${fmtLength(list[i].duration)}',
+                onTap: () => open(list[i]),
+                onMenu: (at) => menu(list[i], at),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// The 1.2 Android Tracks tab: "Tracks" with the song count under it; download, sort, shuffle,
+/// search and grid; rows of cover, title, "artist • length" and the overflow menu.
+class PhoneTracks extends StatefulWidget {
+  const PhoneTracks({super.key, required this.app});
+  final AppState app;
+  @override
+  State<PhoneTracks> createState() => _PhoneTracksState();
+}
+
+class _PhoneTracksState extends State<PhoneTracks> {
+  String _sort = 'title';
+  bool _desc = false;
+
+  static const _sorts = [
+    ('title', 'Name'),
+    ('artist', 'Artist'),
+    ('album', 'Album'),
+    ('year', 'Year (newest)'),
+    ('added', 'Recently added'),
+    ('plays', 'Most played'),
+    ('rating', 'Rating'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final grid = app.get<bool>('phoneTracksGrid');
+    return ValueListenableBuilder(
+      valueListenable: app.library,
+      builder: (context, _, _) => FutureBuilder<List<Song>>(
+        future: cachedLoad(app, 'tracks', () => loadAllSongs(app)),
+        builder: (context, snap) {
+          var all = sortSongs(snap.data ?? const [], _sort);
+          if (_desc) all = all.reversed.toList();
+          return PhoneTabPage(
+            title: 'Tracks',
+            subtitle: snap.hasData ? count(all.length, 'song') : null,
+            onRefresh: () async {
+              await cachedLoad(app, 'tracks', () => loadAllSongs(app), refresh: true);
+              if (mounted) setState(() {});
+            },
+            actions: [
+              IconButton(icon: const Icon(Icons.download), tooltip: 'Download', onPressed: () => showSiteChooser(context, app)),
+              sortButton(_sort, _sorts, (v) => setState(() {
+                _sort = v;
+                _desc = const {'year', 'added', 'plays', 'rating'}.contains(v);
+              })),
+              IconButton(
+                icon: const Icon(Icons.shuffle),
+                tooltip: 'Shuffle',
+                onPressed: all.isEmpty ? null : () => app.engine!.setQueue([...all]..shuffle(Random()), 0),
+              ),
+            ],
+            trailing: [
+              IconButton(
+                icon: Icon(grid ? Icons.view_list : Icons.grid_view),
+                tooltip: grid ? 'List view' : 'Grid view',
+                onPressed: () => app.set('phoneTracksGrid', !grid, share: false),
+              ),
+            ],
+            body: (q) {
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+              final ql = q.toLowerCase();
+              final list = q.isEmpty ? all : [for (final s in all) if ('${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(ql)) s];
+              void play(int i) => app.engine!.setQueue(list, i);
+              void menu(Song s, Offset at) => showSongMenu(context, app, s, at, onChanged: () => setState(() {}));
+              if (grid) {
+                return PinchGrid(
+                  app: app,
+                  id: 'tracks',
+                  count: list.length,
+                  tile: (context, i, size) => _Tile(
+                    image: Cover(app, list[i].coverArt, size: size, radius: 6),
+                    title: list[i].title,
+                    subtitle: list[i].artist,
+                    onTap: () => play(i),
+                    onMenu: (at) => menu(list[i], at),
+                  ),
+                );
+              }
+              return ListView.builder(
+                itemCount: list.length,
+                itemExtent: 60,
+                itemBuilder: (context, i) => PhoneRow(
+                  image: Cover(app, list[i].coverArt, size: 52, radius: 4),
+                  title: list[i].title,
+                  subtitle: songLine(app, list[i]),
+                  onTap: () => play(i),
+                  onMenu: (at) => menu(list[i], at),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// The 1.2 Android Library tab: the album catalogue (3 columns) or, with the label icon, genres;
+/// it remembers which one was used last.
+class PhoneLibrary extends StatefulWidget {
+  const PhoneLibrary({super.key, required this.app});
+  final AppState app;
+  @override
+  State<PhoneLibrary> createState() => _PhoneLibraryState();
+}
+
+class _PhoneLibraryState extends State<PhoneLibrary> {
+  String _sort = 'name';
+
+  List<Album> _sorted(List<Album> all, String q) {
+    final ql = q.toLowerCase();
+    final list = [for (final a in all) if (q.isEmpty || '${a.name} ${a.artist}'.toLowerCase().contains(ql)) a];
+    switch (_sort) {
+      case 'artist':
+        list.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
+      case 'year':
+        list.sort((a, b) => (b.year ?? 0).compareTo(a.year ?? 0));
+      case 'plays':
+        list.sort((a, b) => b.playCount.compareTo(a.playCount));
+      case 'rating':
+        list.sort((a, b) => b.rating.compareTo(a.rating));
+      case 'random':
+        list.shuffle();
+    }
+    return list;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final genres = app.get<bool>('phoneLibraryGenres');
+    final toggle = IconButton(
+      icon: Icon(genres ? Icons.album_outlined : Icons.label_outline),
+      tooltip: genres ? 'Albums' : 'Genres',
+      onPressed: () => app.set('phoneLibraryGenres', !genres, share: false),
+    );
+    if (genres) {
+      return FutureBuilder<List<({String name, int songs, int albums})>>(
+        future: cachedLoad(app, 'genreList', () => app.subsonic!.genreList()),
+        builder: (context, snap) => PhoneTabPage(
+          title: 'Genres',
+          actions: [toggle],
+          body: (q) {
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final list = [for (final g in snap.data!) if (q.isEmpty || g.name.toLowerCase().contains(q.toLowerCase())) g]
+              ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+            return GridView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 56, crossAxisSpacing: 8, mainAxisSpacing: 8),
+              itemCount: list.length,
+              itemBuilder: (context, i) => GenreTile(
+                name: list[i].name,
+                onTap: () => NavScope.of(context).open(NavEntry('genres', (_) => GenreScreen(app: app, genre: list[i].name))),
+              ),
+            );
+          },
+        ),
+      );
+    }
+    return ValueListenableBuilder(
+      valueListenable: app.library,
+      builder: (context, _, _) => FutureBuilder<List<Album>>(
+        future: cachedLoad(app, 'albums', () => loadAllAlbums(app)),
+        builder: (context, snap) => PhoneTabPage(
+          title: 'Albums',
+          actions: [
+            toggle,
+            sortButton(_sort, const [('name', 'Name'), ('artist', 'Artist'), ('year', 'Year (newest)'), ('plays', 'Most played'), ('rating', 'Rating'), ('random', 'Random')],
+                (v) => setState(() => _sort = v)),
+          ],
+          onRefresh: () async {
+            await cachedLoad(app, 'albums', () => loadAllAlbums(app), refresh: true);
+            if (mounted) setState(() {});
+          },
+          body: (q) {
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final list = _sorted(snap.data!, q);
+            return PinchGrid(
+              app: app,
+              id: 'albums',
+              count: list.length,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              spacing: 8,
+              extraHeight: 66,
+              tile: (context, i, size) => _Tile(
+                image: Cover(app, list[i].coverArt, size: size, radius: 4),
+                title: list[i].name,
+                subtitle: list[i].artist,
+                onTap: () => NavScope.of(context).open(albumEntry(app, list[i])),
+                onMenu: (at) => showAlbumMenu(context, app, list[i], at),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// A 1.2 Android list row (item_horizontal_track.xml): 52 dp cover at 16 dp, title and a grey
+/// line under it, the overflow menu on the right.
+/// A song row's second line: artist and length, plus bitrate and format with "Show audio quality".
+String songLine(AppState app, Song s) => [
+      s.artist,
+      fmtLength(s.duration),
+      if (app.get<bool>('showQuality') && (s.bitRate > 0 || s.suffix.isNotEmpty))
+        [if (s.bitRate > 0) '${s.bitRate} kbps', if (s.suffix.isNotEmpty) s.suffix.toUpperCase()].join(' '),
+    ].join(' • ');
+
+class PhoneRow extends StatelessWidget {
+  const PhoneRow({super.key, required this.image, required this.title, required this.subtitle, required this.onTap, this.onMenu, this.highlight = false});
+  final Widget image;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final void Function(Offset at)? onMenu;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        onLongPress: onMenu == null ? null : () => onMenu!(_center(context)),
+        child: SizedBox(
+          height: 60,
+          child: Row(children: [
+            const SizedBox(width: 16),
+            image,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelMedium.copyWith(color: highlight ? Theme.of(context).colorScheme.primary : null)),
+                const SizedBox(height: 2),
+                Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelSmall),
+              ]),
+            ),
+            if (onMenu != null)
+              Builder(
+                builder: (context) => IconButton(
+                  icon: Icon(Icons.more_vert, size: 20, color: PhoneText.title),
+                  onPressed: () => onMenu!(_center(context)),
+                ),
+              ),
+            const SizedBox(width: 4),
+          ]),
+        ),
+      );
+}
+
+Offset _center(BuildContext context) {
+  final box = context.findRenderObject()! as RenderBox;
+  return box.localToGlobal(box.size.center(Offset.zero));
+}
+
+/// A grid tile of the 1.2 Android catalogues (item_library_catalogue_album.xml): square cover,
+/// title (LabelMedium, 8 dp above) and a grey line.
+class _Tile extends StatelessWidget {
+  const _Tile({required this.image, required this.title, required this.subtitle, required this.onTap, this.onMenu});
+  final Widget image;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final void Function(Offset at)? onMenu;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        onLongPress: onMenu == null ? null : () => onMenu!(_center(context)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          image,
+          const SizedBox(height: 8),
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelMedium),
+          Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelSmall),
+        ]),
+      );
+}
+
+/// A genre of the 1.2 Android home and catalogue: the name next to a bar in the accent color.
+class GenreTile extends StatelessWidget {
+  const GenreTile({super.key, required this.name, required this.onTap});
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Row(children: [
+          Container(width: 4, height: 40, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 12),
+          Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, color: PhoneText.title))),
+        ]),
+      );
+}

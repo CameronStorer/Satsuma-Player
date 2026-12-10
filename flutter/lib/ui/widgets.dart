@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 
@@ -34,35 +35,53 @@ class Cover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saved = app.offline?.coverFile(id);
-    final url = app.subsonic?.coverUrl(id, size: (size * 2).clamp(64, 600).round());
+    // Ask for a few fixed sizes only: a size that follows the layout changes the URL on every
+    // pixel of a window resize, and each change downloads and decodes every cover again.
+    final px = coverRes != 0 ? coverRes : const [96, 192, 320, 600].firstWhere((b) => b >= size * 2, orElse: () => 600);
+    final url = app.subsonic?.coverUrl(id, size: px);
+    final fit = nativeAspectRatio ? BoxFit.contain : BoxFit.cover;
+    Widget image = saved != null
+        ? Image.file(saved, fit: fit, gaplessPlayback: true, cacheWidth: px > 0 ? px : null)
+        : url == null
+            ? _placeholder()
+            : Image.network(url, fit: fit, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder());
+    if (blurExplicit && explicitCovers.contains(id)) {
+      image = ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: size / 8, sigmaY: size / 8, tileMode: TileMode.decal), child: image);
+    }
     return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox.square(
-        dimension: size,
-        child: saved != null
-            ? Image.file(saved, fit: BoxFit.cover, gaplessPlayback: true, cacheWidth: (size * 2).round())
-            : url == null
-                ? _placeholder()
-                : Image.network(url, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => _placeholder()),
-      ),
+      borderRadius: BorderRadius.circular(roundedCorners ? radius : 0),
+      child: SizedBox.square(dimension: size, child: image),
     );
   }
 
   Widget _placeholder() => ColoredBox(
-        color: const Color(0xFF2A2A2A),
+        color: SatsumaColors.border,
         child: Icon(Icons.music_note, size: size / 3, color: SatsumaColors.muted),
       );
 }
 
-/// 0-5 stars; tap a star to set it, tap the current one to clear.
+/// 1.2's "Show favorites" and "Show star ratings" (Settings > General > Application).
+bool showFavorites = true, showRatings = true;
+
+/// 1.2's "Use native cover art aspect ratio", "Blur explicit images" and "Image resolution"
+/// (0: sized to fit, -1: the original file, else that many pixels).
+bool nativeAspectRatio = false, blurExplicit = false;
+
+/// The phone's Rounded corners setting (1.2 Android): covers drawn square when off.
+bool roundedCorners = true;
+int coverRes = 0;
+
+/// 0-5 stars; tap a star to set it, tap the current one to clear. Hidden with Show star
+/// ratings off, unless [always] (the Rate dialogs).
 class Stars extends StatelessWidget {
-  const Stars({super.key, required this.rating, this.onRate, this.size = 16});
+  const Stars({super.key, required this.rating, this.onRate, this.size = 16, this.always = false});
   final int rating;
   final void Function(int)? onRate;
   final double size;
+  final bool always;
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => !showRatings && !always ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, children: [
         for (var i = 1; i <= 5; i++)
           Clickable(
             onTap: onRate == null ? null : () => onRate!(i == rating ? 0 : i),
@@ -99,16 +118,31 @@ const _playItems = [('now', RemixIcons.play_fill, 'Play'), ('next', LucideIcons.
 /// The plain card menu: 'now', 'next' or 'last' (or null).
 Future<String?> showPlayMenu(BuildContext context, Offset at) => showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      position: menuAt(context, at),
       items: [for (final (v, i, l) in _playItems) _menuItem(v, i, l)],
     );
 
 /// Right click on an album: play it, add it to a playlist, or go to the artist.
 Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offset at) async {
   final nav = NavScope.of(context);
-  final v = await showMenu<String>(
+  final v = phoneUi
+      ? await phoneSheet(
+          context,
+          header: SheetHeader(image: Cover(app, album.coverArt, size: 54), title: album.name, subtitle: album.artist),
+          items: [
+            ('radio', 'Instant mix'),
+            ('shuffle', 'Shuffle'),
+            ('next', 'Play next'),
+            ('last', 'Add to queue'),
+            if (app.offline != null) ('offline', 'Download all'),
+            ('playlist', 'Add to playlist'),
+            if (album.artistId != null) ('artist', 'Go to artist'),
+            ('share', 'Share'),
+          ],
+        )
+      : await showMenu<String>(
     context: context,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+    position: menuAt(context, at),
     items: [
       for (final (v, i, l) in _playItems) _menuItem(v, i, l),
       const PopupMenuDivider(),
@@ -123,26 +157,39 @@ Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offs
       if (context.mounted) await addToPlaylistDialog(context, app, songs);
     case 'artist':
       nav.open(artistEntry(app, album.artistId!, album.artist));
+    case 'radio':
+      await app.engine!.setQueue(await app.subsonic!.similar(album.id, count: app.get<int>('radioCount')), 0);
+    case 'shuffle':
+      await app.engine!.setQueue((await app.subsonic!.albumSongs(album.id))..shuffle(), 0);
+    case 'offline':
+      app.offline!.download(await app.subsonic!.albumSongs(album.id));
+    case 'share':
+      await shareLink(app, album.id);
     default:
       await playSongs(app, await app.subsonic!.albumSongs(album.id), v);
   }
 }
 
-/// How a play button adds songs: 'now', 'next' or 'last' (1.2's Play, Add next, Add last).
+/// How a play button adds songs: 'now', 'next', 'last' or 'shuffle' (1.2's Play, Add next,
+/// Add last, Shuffle).
 Future<void> playSongs(AppState app, List<Song> songs, String how) async {
   if (songs.isEmpty) return;
   final engine = app.engine!;
+  if (how == 'play') how = app.get('playButtonBehavior');
   switch (how) {
     case 'now':
       await engine.setQueue(songs, 0);
+    case 'shuffle':
+      await engine.setQueue([...songs]..shuffle(), 0);
     case 'next':
-      for (final s in songs.reversed) {
-        await engine.playNext(s);
-      }
+      await engine.addNext(songs);
     default:
       await engine.append(songs);
   }
 }
+
+/// A plain Play button: 1.2's "Play button behavior" setting decides what it does.
+Future<void> playDefault(AppState app, List<Song> songs) => playSongs(app, songs, app.get('playButtonBehavior'));
 
 /// The 1.2 grid card: square image (radius 5), title and muted subtitle; on hover the image
 /// darkens and shows the Add next / Play / Add last buttons.
@@ -225,7 +272,7 @@ class _MediaCardState extends State<MediaCard> {
               if (widget.detail != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(widget.detail!, maxLines: 1, style: const TextStyle(fontSize: 13, color: SatsumaColors.muted, height: 1.3)),
+                  child: Text(widget.detail!, maxLines: 1, style: TextStyle(fontSize: 13, color: SatsumaColors.muted, height: 1.3)),
                 ),
             ]),
           ),
@@ -251,7 +298,7 @@ class PlayButtons extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       b('next', LucideIcons.cornerUpRight, 32, 'Add next'),
       const SizedBox(width: 8),
-      b('now', RemixIcons.play_fill, 48, 'Play'),
+      b('play', RemixIcons.play_fill, 48, 'Play'),
       const SizedBox(width: 8),
       b('last', LucideIcons.chevronLast, 32, 'Add last'),
     ]);
@@ -292,11 +339,7 @@ class PlayPills extends StatelessWidget {
     final none = songs.isEmpty;
     return Wrap(spacing: 12, runSpacing: 8, children: [
       PillButton(icon: RemixIcons.play_fill, tooltip: 'Play', onPressed: none ? null : () => engine.setQueue(songs, 0)),
-      PillButton(icon: LucideIcons.cornerUpRight, tooltip: 'Add next', onPressed: none ? null : () async {
-        for (final s in songs.reversed) {
-          await engine.playNext(s);
-        }
-      }),
+      PillButton(icon: LucideIcons.cornerUpRight, tooltip: 'Add next', onPressed: none ? null : () => engine.addNext(songs)),
       PillButton(icon: LucideIcons.chevronLast, tooltip: 'Add last', onPressed: none ? null : () => engine.append(songs)),
     ]);
   }
@@ -309,9 +352,32 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
   final engine = app.engine!;
   final nav = NavScope.of(context);
   final h = isDesktop || MediaQuery.sizeOf(context).width >= 900 ? 36.0 : kMinInteractiveDimension; // compact on desktop, like 1.2
-  final v = await showMenu<String>(
+  final v = phoneUi
+      ? await phoneSheet(
+          context,
+          header: SheetHeader(
+            image: Cover(app, s.coverArt, size: 54),
+            title: picked.length == 1 ? s.title : '${picked.length} songs',
+            subtitle: s.artist,
+            trailing: _HeartToggle(app: app, song: s, onChanged: onChanged),
+          ),
+          items: [
+            ('next', 'Play next'),
+            ('queue', 'Add to queue'),
+            ('radio', 'Instant mix'),
+            ('playlist', 'Add to playlist'),
+            ('rateDialog', 'Rate'),
+            if (app.offline != null) ('offline', app.offline!.has(s.id) ? 'Remove from device' : 'Download'),
+            ('share', 'Share'),
+            if (s.albumId != null) ('album', 'Go to album'),
+            if (s.artistId != null) ('artist', 'Go to artist'),
+            ('info', 'Get info'),
+            if (app.navidrome?.isAdmin != false) ('delete', picked.length == 1 ? 'Delete from server' : 'Delete ${picked.length} songs from server'),
+          ],
+        )
+      : await showMenu<String>(
     context: context,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx, at.dy),
+    position: menuAt(context, at),
     items: [
       PopupMenuItem(value: 'play', height: h, child: const Text('Play')),
       PopupMenuItem(value: 'next', height: h, child: const Text('Play next')),
@@ -383,16 +449,22 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
       final radio = await app.subsonic!.similar(s.id, count: app.get<int>('radioCount'));
       await engine.setQueue([s, ...radio.where((r) => r.id != s.id)], 0);
     case 'share':
-      try {
-        final url = await app.subsonic!.share([s.id]);
-        if (url == null) throw Exception();
-        await Clipboard.setData(ClipboardData(text: url));
-        app.onMessage?.call('Share link copied');
-      } catch (_) {
-        app.onMessage?.call('Sharing is off on your Navidrome server (EnableSharing)');
-      }
+      await shareLink(app, s.id);
     case 'info':
       await showSongInfo(context, app, s);
+    case 'rateDialog':
+      final r = await showDialog<int>(
+        context: context,
+        builder: (c) => AlertDialog(title: const Text('Rate'), content: Stars(rating: s.rating, size: 32, always: true, onRate: (r) => Navigator.pop(c, r))),
+      );
+      if (r == null) return;
+      final old = s.rating;
+      s.rating = r;
+      onChanged?.call();
+      if (!await app.setRating(s.id, r, old)) {
+        s.rating = old;
+        onChanged?.call();
+      }
   }
 }
 
@@ -451,6 +523,9 @@ Future<void> showSongInfo(BuildContext context, AppState app, Song s) async {
 /// window width; phones and tablets pick by width.
 final isDesktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
+/// The 1.2 Android layout: phones, and the Linux test rig with SATSUMA_PHONE=1.
+final phoneUi = Platform.isAndroid || Platform.isIOS || Platform.environment['SATSUMA_PHONE'] == '1';
+
 /// A clickable area with the hand cursor, for taps that are not buttons (covers, links).
 class Clickable extends StatelessWidget {
   const Clickable({super.key, required this.onTap, required this.child, this.onSecondaryTapDown});
@@ -491,14 +566,30 @@ Widget songDragFeedback(List<Song> songs) => Material(
       elevation: 6,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Text(songs.length == 1 ? songs.first.title : '${songs.length} songs', style: const TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
+        child: Text(songs.length == 1 ? songs.first.title : '${songs.length} songs', style: TextStyle(fontSize: 13, color: SatsumaColors.foreground)),
       ),
     );
 
+/// Adds [songs] to [p]. Unless "Allow adding duplicates to playlist" is on, songs already in it
+/// are left out (1.2 Android).
 Future<void> addToPlaylist(BuildContext context, AppState app, Playlist p, List<Song> songs) async {
-  await app.subsonic!.addToPlaylist(p.id, [for (final s in songs) s.id]);
+  final messenger = ScaffoldMessenger.of(context);
+  var add = songs;
+  if (!app.get<bool>('playlistDuplicates')) {
+    try {
+      final have = {for (final s in await app.subsonic!.playlistSongs(p.id)) s.id};
+      add = [for (final s in songs) if (!have.contains(s.id)) s];
+    } catch (_) {}
+  }
+  final what = songs.length == 1 ? songs.first.title : '${songs.length} songs';
+  if (add.isEmpty) {
+    messenger.showSnackBar(SnackBar(content: Text('${songs.length == 1 ? '$what is' : 'These songs are'} already in ${p.name}')));
+    return;
+  }
+  await app.subsonic!.addToPlaylist(p.id, [for (final s in add) s.id]);
   app.libraryChanged();
-  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${songs.length == 1 ? songs.first.title : '${songs.length} songs'} to ${p.name}')));
+  final skipped = songs.length - add.length;
+  messenger.showSnackBar(SnackBar(content: Text('Added ${add.length == 1 ? add.first.title : '${add.length} songs'} to ${p.name}${skipped > 0 ? ' ($skipped already there)' : ''}')));
 }
 
 Future<void> addToPlaylistDialog(BuildContext context, AppState app, List<Song> songs) async {
@@ -614,7 +705,7 @@ class PlaylistCover extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = playlist.cover;
     if (c == null) return Cover(app, playlist.coverArt, size: size, radius: radius);
-    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: GradientCover(spec: c, size: size));
+    return ClipRRect(borderRadius: BorderRadius.circular(roundedCorners ? radius : 0), child: GradientCover(spec: c, size: size));
   }
 }
 
@@ -705,9 +796,28 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
   final saved = o != null && list.isNotEmpty && list.every((s) => o.has(s.id));
   PopupMenuItem<String> item(String v, IconData icon, String label) =>
       PopupMenuItem(value: v, height: 36, child: Row(children: [Icon(icon, size: 16), const SizedBox(width: 12), Text(label, style: const TextStyle(fontSize: 14))]));
-  final choice = await showMenu<String>(
+  final choice = phoneUi
+      ? await phoneSheet(
+          context,
+          header: SheetHeader(image: PlaylistCover(app, p, size: 54), title: p.name, subtitle: count(p.songCount, 'song')),
+          items: [
+            ('next', 'Play next'),
+            ('last', 'Add to queue'),
+            ('share', 'Share'),
+            null,
+            ('pin', p.pinned ? 'Unpin' : 'Pin to top'),
+            ('rate', 'Rate'),
+            ('cover', 'Edit cover'),
+            ('image', 'Upload cover image'),
+            if (p.smart) ('rules', 'Edit rules'),
+            if (o != null) ('offline', saved ? 'Remove download' : 'Download for offline'),
+            ('rename', 'Rename'),
+            ('delete', 'Delete'),
+          ],
+        )
+      : await showMenu<String>(
     context: context,
-    position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+    position: menuAt(context, at),
     items: [
       item('now', RemixIcons.play_fill, 'Play'),
       item('next', LucideIcons.cornerUpRight, 'Add next'),
@@ -728,6 +838,8 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
   switch (choice) {
     case 'now' || 'next' || 'last':
       await playSongs(app, await load(), choice);
+    case 'share':
+      await shareLink(app, p.id);
     case 'pin':
       p.pinned = !p.pinned;
       await app.savePlaylistPref(p);
@@ -735,7 +847,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
     case 'rate':
       final r = await showDialog<int>(
         context: context,
-        builder: (c) => AlertDialog(title: Text('Rate ${p.name}'), content: Stars(rating: p.rating, size: 28, onRate: (r) => Navigator.pop(c, r))),
+        builder: (c) => AlertDialog(title: Text('Rate ${p.name}'), content: Stars(rating: p.rating, size: 28, always: true, onRate: (r) => Navigator.pop(c, r))),
       );
       if (r != null) {
         p.rating = r;
@@ -935,4 +1047,185 @@ Future<void> generateCoversDialog(BuildContext context, AppState app, List<Playl
     await app.savePlaylistPref(p);
   }
   app.libraryChanged();
+}
+
+/// Where a menu opened at the pointer ([at], global) goes, in the overlay's own coordinates,
+/// which differ from global ones when the zoom setting isn't 100%.
+RelativeRect menuAt(BuildContext context, Offset at) {
+  final p = (Overlay.of(context).context.findRenderObject()! as RenderBox).globalToLocal(at);
+  return RelativeRect.fromLTRB(p.dx, p.dy, p.dx + 1, p.dy + 1);
+}
+
+
+/// Copies a Navidrome share link for a song, album or playlist.
+Future<void> shareLink(AppState app, String id) async {
+  try {
+    final url = await app.subsonic!.share([id]);
+    if (url == null) throw Exception();
+    await Clipboard.setData(ClipboardData(text: url));
+    app.onMessage?.call('Share link copied');
+  } catch (_) {
+    app.onMessage?.call('Sharing is off on your Navidrome server (EnableSharing)');
+  }
+}
+
+/// A 1.2 Android bottom-sheet menu (bottom_sheet_song_dialog.xml and friends): the item at the top,
+/// then plain text options; null makes a divider. Returns the picked value.
+Future<String?> phoneSheet(BuildContext context, {required Widget header, required List<(String, String)?> items}) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.85),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              header,
+              const Divider(height: 16),
+              for (final it in items)
+                if (it == null)
+                  const Divider(height: 8)
+                else
+                  InkWell(
+                    onTap: () => Navigator.pop(c, it.$1),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                      child: Text(it.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: it.$1 == 'delete' ? const Color(0xFFEF5350) : null)),
+                    ),
+                  ),
+              const SizedBox(height: 8),
+            ]),
+          ),
+        ),
+      ),
+    );
+
+/// The top of a phone bottom-sheet menu: 54 dp cover, title, subtitle and an optional toggle.
+class SheetHeader extends StatelessWidget {
+  const SheetHeader({super.key, required this.image, required this.title, required this.subtitle, this.trailing});
+  final Widget image;
+  final String title;
+  final String subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 16, 0),
+        child: Row(children: [
+          image,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: SatsumaColors.muted)),
+            ]),
+          ),
+          ?trailing,
+        ]),
+      );
+}
+
+/// The heart in a song's bottom sheet: saves right away and reverts if the server says no.
+class _HeartToggle extends StatefulWidget {
+  const _HeartToggle({required this.app, required this.song, this.onChanged});
+  final AppState app;
+  final Song song;
+  final VoidCallback? onChanged;
+  @override
+  State<_HeartToggle> createState() => _HeartToggleState();
+}
+
+class _HeartToggleState extends State<_HeartToggle> {
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.song;
+    return IconButton(
+      icon: Icon(s.starred ? Icons.favorite : Icons.favorite_border, color: s.starred ? Theme.of(context).colorScheme.primary : null),
+      onPressed: () async {
+        setState(() => s.starred = !s.starred);
+        widget.onChanged?.call();
+        if (!await widget.app.setStarred(s.id, s.starred)) {
+          if (mounted) setState(() => s.starred = !s.starred);
+          widget.onChanged?.call();
+        }
+      },
+    );
+  }
+}
+
+/// The 1.2 loading skeleton (Mantine Skeleton): grey placeholder rows or cards that pulse while
+/// a page loads, instead of a spinner.
+class LoadingSkeleton extends StatefulWidget {
+  const LoadingSkeleton({super.key, this.grid = false, this.padding = const EdgeInsets.fromLTRB(8, 8, 8, 0)});
+  final bool grid;
+  final EdgeInsets padding;
+
+  @override
+  State<LoadingSkeleton> createState() => _LoadingSkeletonState();
+}
+
+class _LoadingSkeletonState extends State<LoadingSkeleton> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  static Widget _bar(double w, double h, {double r = 4}) =>
+      Container(width: w, height: h, decoration: BoxDecoration(color: SatsumaColors.border, borderRadius: BorderRadius.circular(r)));
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: Tween(begin: 0.45, end: 1.0).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            if (widget.grid) {
+              final per = math.max(1, (box.maxWidth - widget.padding.horizontal) ~/ 196);
+              final w = (box.maxWidth - widget.padding.horizontal - (per - 1) * 16) / per;
+              return Padding(
+                padding: widget.padding,
+                child: Wrap(spacing: 16, runSpacing: 20, children: [
+                  for (var i = 0; i < per * 3; i++)
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      _bar(w, w, r: 6),
+                      const SizedBox(height: 10),
+                      _bar(w * 0.7, 12),
+                      const SizedBox(height: 6),
+                      _bar(w * 0.45, 10),
+                    ]),
+                ]),
+              );
+            }
+            final rows = math.max(1, ((box.maxHeight.isFinite ? box.maxHeight : 600) - widget.padding.vertical) ~/ 56);
+            return Padding(
+              padding: widget.padding,
+              child: Column(children: [
+                for (var i = 0; i < rows; i++)
+                  SizedBox(
+                    height: 56,
+                    child: Row(children: [
+                      const SizedBox(width: 12),
+                      _bar(18, 12),
+                      const SizedBox(width: 18),
+                      _bar(40, 40),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          FractionallySizedBox(widthFactor: [0.35, 0.5, 0.28, 0.42][i % 4], child: _bar(double.infinity, 12)),
+                          const SizedBox(height: 8),
+                          FractionallySizedBox(widthFactor: [0.2, 0.25, 0.18, 0.3][i % 4], child: _bar(double.infinity, 10)),
+                        ]),
+                      ),
+                      if (box.maxWidth > 700) ...[_bar(box.maxWidth * 0.18, 12), const SizedBox(width: 40)],
+                      _bar(36, 12),
+                      const SizedBox(width: 16),
+                    ]),
+                  ),
+              ]),
+            );
+          },
+        ),
+      );
 }

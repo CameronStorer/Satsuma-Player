@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,17 +18,22 @@ import 'smart_playlist.dart';
 import 'theme.dart';
 import 'track_table.dart';
 import 'widgets.dart';
+import 'phone/phone_detail.dart';
 
 // Screens of the content area. Layout, sizes and order follow the current desktop app
 // (screenshots in the project's flutter-parity folder).
 
-NavEntry albumEntry(AppState app, Album a) => NavEntry('albums', (_) => AlbumScreen(app: app, album: a));
+NavEntry albumEntry(AppState app, Album a) =>
+    phoneUi ? NavEntry('albums', (_) => PhoneAlbumPage(app: app, album: a), ownBar: true) : NavEntry('albums', (_) => AlbumScreen(app: app, album: a));
 NavEntry playlistEntry(AppState app, Playlist p) => NavEntry(
   'playlists',
-  (_) => PlaylistScreen(app: app, playlist: p),
+  (_) => phoneUi ? PhonePlaylistPage(app: app, playlist: p) : PlaylistScreen(app: app, playlist: p),
   id: 'playlist:${p.id}',
+  ownBar: phoneUi,
 );
-NavEntry artistEntry(AppState app, String id, String name) => NavEntry('albums', (_) => ArtistScreen(app: app, id: id, name: name));
+NavEntry artistEntry(AppState app, String id, String name) => phoneUi
+    ? NavEntry('albums', (_) => PhoneArtistPage(app: app, id: id, name: name), ownBar: true)
+    : NavEntry('albums', (_) => ArtistScreen(app: app, id: id, name: name));
 
 /// Loads once, shows a spinner, then builds.
 class Loader<T> extends StatefulWidget {
@@ -59,7 +65,7 @@ class _LoaderState<T> extends State<Loader<T>> {
           ),
         );
       }
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      if (!snap.hasData) return const LoadingSkeleton();
       return widget.builder(context, snap.data as T, _reload);
     },
   );
@@ -210,7 +216,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     future: _songs,
     builder: (context, snap) {
       if (snap.hasError) return Center(child: Text("Couldn't load this album", style: mutedText(context, size: 14)));
-      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      if (!snap.hasData) return LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
       final songs = snap.data!;
       return TrackTable(app: widget.app, songs: songs, trackNumbers: true, albumToolbar: true, hPad: 32, kind: 'album', header: _header(context, songs));
     },
@@ -222,7 +228,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final length = songs.fold<int>(0, (t, s) => t + s.duration);
     final bytes = songs.fold<int>(0, (t, s) => t + s.size);
     final plays = album.playCount > 0 ? album.playCount : songs.fold<int>(0, (t, s) => t + s.playCount);
-    const dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
+    final dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
     final meta = <String>[
       if (album.year != null) '♫ ${album.year}',
       count(songs.length, 'track'),
@@ -245,7 +251,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final tint = _tint ?? SatsumaColors.surface;
     return Stack(
       children: [
-        Positioned.fill(child: CustomPaint(painter: FadePainter(Color.lerp(tint, Colors.black, 0.34)!))),
+        Positioned.fill(
+          child: app.get<bool>('albumBackground')
+              ? HeaderBackground(image: app.subsonic?.coverUrl(album.coverArt, size: 600), blur: app.get<int>('albumBackgroundBlur'))
+              : CustomPaint(painter: FadePainter(Color.lerp(tint, Colors.black, 0.34)!)),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(32, 83, 32, 12),
           child: Column(
@@ -315,7 +325,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                 ),
                               ),
                               const SizedBox(width: 28),
-                              StatefulBuilder(
+                              if (showFavorites) StatefulBuilder(
                                 builder: (context, set) => IconButton(
                                   tooltip: album.starred ? 'Remove from favorites' : 'Add to favorites',
                                   iconSize: 16,
@@ -371,9 +381,9 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                   decoration: BoxDecoration(
                                     color: const Color(0x800C0C0C),
                                     borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(color: const Color(0xFF2E2E2E)),
+                                    border: Border.all(color: SatsumaColors.border),
                                   ),
-                                  child: Text(g, style: const TextStyle(fontSize: 14, color: Color(0xFFC9C9C9))),
+                                  child: Text(g, style: TextStyle(fontSize: 14, color: SatsumaColors.foreground)),
                                 ),
                               ),
                           ],
@@ -388,7 +398,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       children: [
                         const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         const SizedBox(height: 4),
-                        ExternalLinks(links),
+                        ExternalLinks(app, links),
                       ],
                     ),
                 ],
@@ -406,7 +416,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final saved = o != null && songs.isNotEmpty && songs.every((s) => o.has(s.id));
     final choice = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      position: menuAt(context, at),
       items: [
         const PopupMenuItem(value: 'playlist', height: 36, child: Text('Add to playlist')),
         if (o != null) PopupMenuItem(value: 'offline', height: 36, child: Text(saved ? 'Remove download' : 'Download for offline')),
@@ -441,7 +451,7 @@ class FadePainter extends CustomPainter {
     const bands = 64;
     final h = min(size.height, fade) / bands; // 1.2's headers fade out over 400 px
     for (var i = 0; i < bands; i++) {
-      canvas.drawRect(Rect.fromLTWH(0, i * h, size.width, h + 1), Paint()..color = Color.lerp(color, SatsumaColors.background, (i + 0.5) / bands)!);
+      canvas.drawRect(Rect.fromLTRB(0, (i * h).floorToDouble(), size.width, ((i + 1) * h).floorToDouble()), Paint()..color = Color.lerp(color, SatsumaColors.background, (i + 0.5) / bands)!);
     }
   }
 
@@ -449,20 +459,57 @@ class FadePainter extends CustomPainter {
   bool shouldRepaint(FadePainter old) => old.color != color;
 }
 
+/// 1.2's album/artist background image: the art blurred at 70% under a fade into the page.
+class HeaderBackground extends StatelessWidget {
+  const HeaderBackground({super.key, required this.image, required this.blur});
+  final String? image;
+
+  /// In rem (16 px), like 1.2's setting.
+  final int blur;
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        if (image != null)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 64,
+            child: Opacity(
+              opacity: 0.7,
+              child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: blur * 16.0, sigmaY: blur * 16.0, tileMode: TileMode.decal),
+                child: Image.network(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+              ),
+            ),
+          ),
+        Opacity(opacity: 0.9, child: CustomPaint(painter: FadePainter(const Color(0x0D000000), fade: double.infinity))),
+      ]);
+}
+
 /// Brand icons that open the item on other services: (asset name, service name, url).
 class ExternalLinks extends StatelessWidget {
-  const ExternalLinks(this.links, {super.key});
+  const ExternalLinks(this.app, this.links, {super.key});
+  final AppState app;
   final List<(String, String, String)> links;
+
+  /// Spotify links open in the Spotify app instead (1.2's "Use Spotify app").
+  String _url(String icon, String url) {
+    if (icon != 'spotify' || !app.get<bool>('spotifyApp')) return url;
+    final path = Uri.parse(url).pathSegments; // search/<query>[/artists]
+    return path.length > 1 ? 'spotify:search:${path[1]}' : url;
+  }
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
+      // Settings > External links: a switch per site.
       for (final (icon, name, url) in links)
-        Tooltip(
+        if (app.get<bool>('link_$icon')) Tooltip(
           message: 'Open in $name',
           child: InkWell(
             borderRadius: BorderRadius.circular(4),
-            onTap: () => launchUrl(Uri.parse(url)),
+            onTap: () => launchUrl(Uri.parse(_url(icon, url))),
             child: Padding(padding: const EdgeInsets.all(10), child: Image.asset('assets/brands/$icon.png', width: 20, height: 20)),
           ),
         ),
@@ -493,7 +540,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
         future: _songs,
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text("Couldn't load this playlist", style: mutedText(context, size: 14)));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
           final songs = snap.data!;
           return TrackTable(
             app: app,

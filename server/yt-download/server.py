@@ -17,6 +17,7 @@ Singles land in <root>/<artist>/<title>.mp3, playlists in <root>/<playlist>/NN <
 Jobs run one at a time so the server isn't hammered.
 """
 
+import array
 import difflib
 import json
 import os
@@ -72,6 +73,48 @@ def subsonic_auth_ok(auth):
         with _subsonic_lock:
             _subsonic_ok[auth] = now
     return ok
+
+
+_waveforms = {}  # song id -> peaks, most recent last
+_waveform_lock = threading.Lock()
+WAVEFORM_BARS = 400
+
+
+def waveform(auth, song_id):
+    """Peak levels (0-1, WAVEFORM_BARS of them) of a song, for the app's waveform seek bar (1.2's
+    Playerbar slider: Waveform). ffmpeg decodes Navidrome's stream at a low rate, mono."""
+    with _waveform_lock:
+        if song_id in _waveforms:
+            peaks = _waveforms.pop(song_id)
+            _waveforms[song_id] = peaks
+            return peaks
+    params = parse_qs(auth or "")
+    from urllib.parse import urlencode
+    query = {"id": song_id, "v": "1.16.1", "c": "finsuma-server", "format": "raw"}
+    for key in ("u", "t", "s", "p"):
+        if params.get(key):
+            query[key] = params[key][0]
+    # The file goes in on stdin so the sign-in never shows up in a process list.
+    with urlopen(NAVIDROME_URL + "/rest/stream?" + urlencode(query), timeout=30) as res:
+        data = res.read(200 * 1024 * 1024)
+    out = subprocess.run(["ffmpeg", "-v", "error", "-i", "pipe:0", "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
+                         input=data, capture_output=True, timeout=120, check=True).stdout
+    samples = array.array("h", out[: len(out) // 2 * 2])
+    n = len(samples)
+    if n == 0:
+        raise ValueError("no audio")
+    step = max(1, n // WAVEFORM_BARS)
+    peaks = []
+    for i in range(0, step * WAVEFORM_BARS, step):
+        chunk = samples[i:i + step]
+        peaks.append(max(max(chunk), -min(chunk)) / 32768 if chunk else 0)
+    top = max(peaks) or 1
+    peaks = [round(p / top, 3) for p in peaks]
+    with _waveform_lock:
+        _waveforms[song_id] = peaks
+        while len(_waveforms) > 500:
+            _waveforms.pop(next(iter(_waveforms)))
+    return peaks
 
 
 def navidrome_similar(auth, song_id, count):
@@ -637,6 +680,12 @@ class Handler(BaseHTTPRequestHandler):
             match = re.fullmatch(r"/devices/([A-Za-z0-9_.-]{1,64})", path)
             if match and method == "PUT":
                 return self._reply(200, hub.put_device(user, match.group(1), self._body()))
+            match = re.fullmatch(r"/devices/([A-Za-z0-9_.-]{1,64})/(command|commands)", path)
+            if match and method == "POST" and match.group(2) == "command":
+                return self._reply(200, hub.send_command(user, match.group(1), self._body()))
+            if match and method == "GET" and match.group(2) == "commands":
+                wait = float((params.get("wait") or ["0"])[0])
+                return self._reply(200, {"commands": hub.take_commands(user, match.group(1), wait)})
         except (ValueError, json.JSONDecodeError) as exc:
             return self._reply(400, {"error": str(exc)})
         return None
@@ -665,6 +714,14 @@ class Handler(BaseHTTPRequestHandler):
             with jobs_lock:
                 listed = sorted(jobs.values(), key=lambda j: j["created"], reverse=True)
             return self._reply(200, {"jobs": listed})
+        if route_path == "/waveform":
+            song_id = (parse_qs(query).get("id") or [""])[0]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", song_id):
+                return self._reply(400, {"error": "bad id"})
+            try:
+                return self._reply(200, {"peaks": waveform(self.headers.get("X-Subsonic-Auth", ""), song_id)})
+            except Exception as exc:
+                return self._reply(502, {"error": str(exc)[:200]})
         if route_path == "/preview":
             url = (parse_qs(query).get("url") or [""])[0]
             if not valid_url(url):
@@ -695,7 +752,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path, query = route(self.path)
-        if path == "/plays":
+        if path == "/plays" or re.fullmatch(r"/devices/[A-Za-z0-9_.-]{1,64}/command", path):
             if not self._authed():
                 return self._reply(401, {"error": "bad token"})
             self._hub("POST", path, query)
@@ -714,6 +771,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, json.JSONDecodeError) as exc:
                 return self._reply(400, {"error": str(exc)})
         if path == "/metadata/fill":
+            self.rfile.read(int(self.headers.get("Content-Length", "0") or 0))  # drain, or the client sees a broken pipe
             if not self._authed():
                 return self._reply(401, {"error": "bad token"})
             return self._reply(202, {"started": start_metadata_fill()})

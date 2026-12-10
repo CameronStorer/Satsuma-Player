@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// One screen in the content area. [section] is the sidebar / bottom bar entry it belongs to.
 class NavEntry {
-  NavEntry(this.section, this.build, {this.kind, this.id});
+  NavEntry(this.section, this.build, {this.kind, this.id, this.ownBar = false});
+
+  /// The page draws its own toolbar with a back button (phone detail pages).
+  final bool ownBar;
   final String section;
 
   /// What this screen shows ('home', `playlist:ID`, ...), so the sidebar can light it up.
@@ -22,10 +25,24 @@ class AppNav extends ChangeNotifier {
   final List<NavEntry> _forward = [];
 
   NavEntry get current => _back.last;
+
+  /// Where this history started (the phone tab it was opened from).
+  NavEntry get start => _back.first;
   bool get canBack => _back.length > 1;
   bool get canForward => _forward.isNotEmpty;
 
+  /// Set by a page that goes back inside itself first (a website); true: it went back.
+  Future<bool> Function()? interceptBack;
+
+  /// The phone back button and gesture: back inside the page if it can, else to the last page.
+  Future<void> goBack() async {
+    final inPage = interceptBack;
+    if (inPage != null && await inPage()) return;
+    back();
+  }
+
   void open(NavEntry e) {
+    interceptBack = null;
     if (e.kind != null && current.kind == e.kind) _back.removeLast();
     _back.add(e);
     _forward.clear();
@@ -34,6 +51,7 @@ class AppNav extends ChangeNotifier {
 
   /// A top-level section: starts a fresh history from it.
   void root(NavEntry e) {
+    interceptBack = null;
     _back
       ..clear()
       ..add(e);
@@ -43,6 +61,7 @@ class AppNav extends ChangeNotifier {
 
   void back() {
     if (!canBack) return;
+    interceptBack = null;
     _forward.add(_back.removeLast());
     notifyListeners();
   }

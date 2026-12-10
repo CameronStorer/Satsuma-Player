@@ -26,6 +26,12 @@ class OfflineStore extends ChangeNotifier {
   final pending = <Song>[];
   bool _running = false;
 
+  /// How far the song saving now has got (0-1), when the server says its size.
+  double? progress;
+
+  /// Songs that could not be saved this session (Retry puts them back in line).
+  final failed = <Song>[];
+
   File get _index => File('${dir.path}/index.json');
   File _file(String id) => File('${dir.path}/songs/$id');
   File _cover(String id) => File('${dir.path}/covers/$id');
@@ -83,30 +89,61 @@ class OfflineStore extends ChangeNotifier {
     while (pending.isNotEmpty && canDownload()) {
       final s = pending.first;
       try {
-        await _save(_subsonic.url('download', {'id': s.id}), _file(s.id));
+        progress = 0;
+        await _save(_subsonic.url('download', {'id': s.id}), _file(s.id), onProgress: (p) {
+          if (p - (progress ?? 0) >= 0.02 || p == 1) {
+            progress = p;
+            notifyListeners();
+          }
+        });
         if (s.coverArt != null && !_cover(s.coverArt!).existsSync()) {
           await _save(Uri.parse(_subsonic.coverUrl(s.coverArt, size: 600)!), _cover(s.coverArt!)).catchError((_) {});
         }
         songs[s.id] = s;
         await _writeIndex();
+        failed.removeWhere((f) => f.id == s.id);
       } catch (e) {
         debugPrint('Offline download of ${s.id} failed: $e');
+        if (!failed.any((f) => f.id == s.id)) failed.add(s);
       }
+      progress = null;
       if (pending.isNotEmpty) pending.removeAt(0);
       notifyListeners();
     }
     _running = false;
   }
 
-  Future<void> _save(Uri url, File to) async {
+  Future<void> _save(Uri url, File to, {void Function(double)? onProgress}) async {
     await to.parent.create(recursive: true);
     final res = await _http.send(http.Request('GET', url));
     if (res.statusCode != 200 || (res.headers['content-type'] ?? '').contains('json')) {
       throw Exception('HTTP ${res.statusCode}');
     }
     final part = File('${to.path}.part');
-    await res.stream.pipe(part.openWrite());
+    final total = res.contentLength;
+    var got = 0;
+    final stream = onProgress == null || total == null || total <= 0
+        ? res.stream
+        : res.stream.map((chunk) {
+            got += chunk.length;
+            onProgress(got / total);
+            return chunk;
+          });
+    await stream.pipe(part.openWrite());
     await part.rename(to.path);
+  }
+
+  /// Download manager: try the failed songs again.
+  void retryFailed() {
+    final again = [...failed];
+    failed.clear();
+    download(again);
+  }
+
+  /// Download manager: stop the songs still waiting (the one saving now finishes).
+  void cancelPending() {
+    if (pending.length > 1) pending.removeRange(1, pending.length);
+    notifyListeners();
   }
 
   Future<void> remove(Iterable<String> ids) async {

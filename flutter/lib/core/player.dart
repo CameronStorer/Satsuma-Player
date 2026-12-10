@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'cast.dart';
 import 'hub.dart';
 import 'models.dart' show Song;
 import 'offline.dart';
@@ -27,12 +28,18 @@ class PlayerEngine extends ChangeNotifier {
     _subs = [
       mpv.stream.playlist.listen(_onPlaylist),
       mpv.stream.playing.listen((p) {
+        if (_cast != null) {
+          if (p) mpv.pause(); // the queue moved on locally; the music stays on the cast device
+          return;
+        }
         playing = p;
         if (!p) _stopCrossfade();
         notifyListeners();
         onStateChange?.call();
       }),
-      mpv.stream.position.listen(_onPosition),
+      mpv.stream.position.listen((p) {
+        if (_cast == null) _onPosition(p);
+      }),
       mpv.stream.duration.listen((d) => duration = d),
       mpv.stream.error.listen((e) => debugPrint('mpv: $e')),
     ];
@@ -90,6 +97,25 @@ class PlayerEngine extends ChangeNotifier {
   /// Private mode (1.2): plays stay out of your history and other devices don't see this one.
   bool privateMode = false;
 
+  /// Songs rated (1-5) under this are skipped when they come up on their own; 0 turns it off.
+  int skipBelowRating = 0;
+
+  /// 1.2 Player Filters: songs this returns true for are left out of anything added to the queue.
+  bool Function(Song)? exclude;
+
+  /// 1.2 "Confirm queue changes": asked before a play replaces a queue that has songs in it.
+  Future<bool> Function()? confirmReplace;
+
+  /// 1.2 "Up next queue": Play next songs line up in the order they were added, in a block right
+  /// after the current song that shuffling leaves alone. Off: each goes straight after the current.
+  bool upNextQueue = true;
+  int _upNext = 0;
+
+  /// 1.2 "Audio fade on status change": a short fade on play and pause.
+  bool fadeOnStatus = false;
+
+  List<Song> _filter(List<Song> songs) => exclude == null ? songs : songs.where((s) => !exclude!(s)).toList();
+
   /// Called on song, play/pause and queue changes, for device sync and the OS media controls.
   VoidCallback? onStateChange;
 
@@ -119,7 +145,7 @@ class PlayerEngine extends ChangeNotifier {
 
   Media _media(Song s) {
     _known[s.id] = s;
-    return Media(offline?.fileFor(s.id) ?? subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
+    return Media(s.url ?? offline?.fileFor(s.id) ?? subsonic.streamUrl(s.id, maxBitRate: maxBitRate), extras: {'id': s.id});
   }
 
   List<Media> get _medias => mpv.state.playlist.medias;
@@ -128,6 +154,15 @@ class PlayerEngine extends ChangeNotifier {
   /// up another device's session.
   Future<void> setQueue(List<Song> songs, int start, {Duration at = Duration.zero, bool play = true}) async {
     if (songs.isEmpty) return;
+    // A play the user started (not a pickup from another device): filters and confirmation.
+    if (play) {
+      final first = songs[start.clamp(0, songs.length - 1)];
+      songs = _filter(songs);
+      if (songs.isEmpty) return;
+      start = max(0, songs.indexOf(first));
+      if (queue.isNotEmpty && confirmReplace != null && !await confirmReplace!()) return;
+    }
+    _upNext = 0;
     _userJump = true;
     await mpv.open(Playlist([for (final s in songs) _media(s)], index: start.clamp(0, songs.length - 1)), play: play);
     if (at > Duration.zero) {
@@ -137,14 +172,24 @@ class PlayerEngine extends ChangeNotifier {
     }
   }
 
-  Future<void> playNext(Song song) async {
-    if (queue.isEmpty) return setQueue([song], 0);
-    await mpv.add(_media(song));
-    await mpv.move(_medias.length - 1, index + 1);
+  Future<void> playNext(Song song) => addNext([song]);
+
+  /// 1.2's Add next: the songs play after the current one (after earlier Up next songs when
+  /// [upNextQueue] is on), in the order given.
+  Future<void> addNext(List<Song> songs) async {
+    if (queue.isEmpty) return setQueue(songs, 0);
+    songs = _filter(songs);
+    var at = index + 1 + (upNextQueue ? min<int>(_upNext, _medias.length - index - 1) : 0);
+    for (final s in songs) {
+      await mpv.add(_media(s));
+      await mpv.move(_medias.length - 1, at++);
+    }
+    if (upNextQueue) _upNext = at - index - 1;
   }
 
   Future<void> append(List<Song> songs) async {
     if (queue.isEmpty) return setQueue(songs, 0);
+    songs = _filter(songs);
     for (final s in songs) {
       await mpv.add(_media(s));
     }
@@ -169,13 +214,15 @@ class PlayerEngine extends ChangeNotifier {
 
   /// Shuffles what's left after the current song (the current one keeps playing).
   Future<void> shuffleUpcoming() async {
-    final count = _medias.length - index - 1;
+    // Up next songs stay where they are.
+    final first = index + 1 + (upNextQueue ? min<int>(_upNext, _medias.length - index - 1) : 0);
+    final count = _medias.length - first;
     final order = List.generate(count, (i) => i)..shuffle();
     // Build the new order front to back: take each picked song from where it sits now.
-    final picked = [for (final o in order) _medias[index + 1 + o]];
+    final picked = [for (final o in order) _medias[first + o]];
     for (var i = 0; i < picked.length; i++) {
-      final from = _medias.indexOf(picked[i], index + 1 + i);
-      if (from >= 0) await move(from, index + 1 + i);
+      final from = _medias.indexOf(picked[i], first + i);
+      if (from >= 0) await move(from, first + i);
     }
   }
 
@@ -192,16 +239,124 @@ class PlayerEngine extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggle() => mpv.playOrPause();
-  Future<void> pause() => mpv.pause();
+  Future<void> toggle() => playing ? pause() : play();
+
+  CastOutput? _cast;
+
+  /// The device the music is cast to, or null when it plays here.
+  CastOutput? get cast => _cast;
+
+  /// Moves playback to [out] (a DLNA speaker or TV) from the current position; the queue stays
+  /// here and the device gets one song at a time.
+  Future<void> startCast(CastOutput out) async {
+    final wasPlaying = playing;
+    final at = position;
+    await stopCast(resume: false);
+    await mpv.pause();
+    _cast = out;
+    out.onStatus = _onCastStatus;
+    playing = wasPlaying;
+    notifyListeners();
+    await _castLoad(at: at, play: wasPlaying);
+  }
+
+  /// Back to playing here, from where the cast device was.
+  Future<void> stopCast({bool resume = true}) async {
+    final c = _cast;
+    if (c == null) return;
+    final wasPlaying = playing;
+    final at = position;
+    _cast = null;
+    c.onStatus = null;
+    c.dispose();
+    await c.stop();
+    if (!resume) return;
+    await mpv.seek(at);
+    if (wasPlaying) await mpv.play();
+    notifyListeners();
+  }
+
+  Future<void> _castLoad({Duration at = Duration.zero, bool play = true}) async {
+    final s = current;
+    final c = _cast;
+    if (s == null || c == null) return;
+    try {
+      await c.load(
+        // MP3 plays on nearly every renderer; the URL signs in on its own, like the app's streams.
+        url: s.url ?? subsonic.url('stream', {'id': s.id, 'format': 'mp3', 'maxBitRate': '320'}).toString(),
+        title: s.title,
+        artist: s.artist,
+        album: s.album,
+        cover: subsonic.coverUrl(s.coverArt, size: 600),
+        seconds: s.duration,
+        start: at,
+        play: play,
+      );
+      _castFailures = 0;
+    } catch (e) {
+      debugPrint('cast: $e');
+      if (++_castFailures >= 3) await stopCast(); // the device went away
+    }
+  }
+
+  int _castFailures = 0;
+
+  void _onCastStatus(bool isPlaying, Duration pos, bool ended) {
+    if (ended) {
+      if (repeat == PlaylistMode.single) {
+        _castLoad();
+      } else if (index < queue.length - 1 || repeat == PlaylistMode.loop) {
+        mpv.next(); // the song check loads the next one on the device
+      } else {
+        playing = false;
+        notifyListeners();
+        onStateChange?.call();
+      }
+      return;
+    }
+    _onPosition(pos);
+    if (isPlaying != playing) {
+      playing = isPlaying;
+      notifyListeners();
+      onStateChange?.call();
+    }
+  }
+
+  Future<void> pause() async {
+    if (_cast != null) return _cast!.pause();
+    if (fadeOnStatus && playing) await _ramp(volume, 0);
+    await mpv.pause();
+    if (fadeOnStatus && !_crossfading) await mpv.setVolume(volume);
+  }
+
+  /// Volume from [a] to [b] over 200 ms (1.2's fade on play/pause).
+  Future<void> _ramp(double a, double b) async {
+    if (_crossfading) return;
+    for (var i = 1; i <= 10; i++) {
+      await mpv.setVolume(a + (b - a) * i / 10);
+      await Future.delayed(const Duration(milliseconds: 20));
+    }
+  }
 
   /// The 1.2 stop button: pause and go back to the start of the song.
   Future<void> stop() async {
-    await mpv.pause();
+    await pause();
     await seek(Duration.zero);
   }
-  Future<void> play() => mpv.play();
+  Future<void> play() async {
+    if (_cast != null) return _cast!.play();
+    if (!fadeOnStatus || playing) return mpv.play();
+    await mpv.setVolume(0);
+    await mpv.play();
+    await _ramp(0, volume);
+  }
   Future<void> seek(Duration d) async {
+    if (_cast != null) {
+      await _cast!.seek(d);
+      progress.value = d;
+      onStateChange?.call();
+      return;
+    }
     _stopCrossfade();
     await mpv.seek(d);
     progress.value = d;
@@ -225,8 +380,15 @@ class PlayerEngine extends ChangeNotifier {
   }
 
   void _onPlaylist(Playlist p) {
+    final was = index;
     queue = [for (final m in p.medias) _known[m.extras?['id']] ?? Song(id: '${m.extras?['id']}', title: '')];
     index = queue.isEmpty ? 0 : p.index.clamp(0, queue.length - 1);
+    // Moving on into the Up next block uses up one of its songs; a jump anywhere else ends it.
+    if (index == was + 1) {
+      _upNext = max(0, _upNext - 1);
+    } else if (index != was) {
+      _upNext = 0;
+    }
     notifyListeners();
     onStateChange?.call();
     // During queue edits the index can lag the list for a moment, so let it settle before
@@ -242,9 +404,14 @@ class PlayerEngine extends ChangeNotifier {
     _userJump = false;
     _nowPlaying = song.id;
     _scrobbled = null;
-    if (scrobbling) subsonic.scrobble(song.id, submission: false).then((_) {}, onError: (_) {});
+    if (scrobbling && song.url == null) subsonic.scrobble(song.id, submission: false).then((_) {}, onError: (_) {});
     if (!natural) _stopCrossfade();
+    if (natural && skipBelowRating > 0 && song.rating > 0 && song.rating < skipBelowRating && index < queue.length - 1) {
+      next();
+      return;
+    }
     _maybeAutoDj();
+    if (_cast != null) _castLoad(play: natural || playing);
     notifyListeners();
     onStateChange?.call();
   }
@@ -254,7 +421,7 @@ class PlayerEngine extends ChangeNotifier {
     final song = current;
     final total = duration.inSeconds > 0 ? duration.inSeconds : (song?.duration ?? 0);
     // Counts as a listen at half the song or 4 minutes by default, like Last.fm.
-    if (song != null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total * scrobblePercent / 100 || pos.inSeconds >= scrobbleSeconds)) {
+    if (song != null && song.url == null && _scrobbled != song.id && total > 0 && (pos.inSeconds >= total * scrobblePercent / 100 || pos.inSeconds >= scrobbleSeconds)) {
       _scrobbled = song.id;
       if (scrobbling) subsonic.scrobble(song.id, submission: true).then((_) {}, onError: (_) {});
       if (!privateMode) hub.addPlay(song, deviceId);
@@ -269,6 +436,7 @@ class PlayerEngine extends ChangeNotifier {
   void _crossfadeTick(Duration pos, int total) {
     final song = current;
     final overlap = _overlap;
+    if (_cast != null) return;
     if (song == null || overlap == 0 || !playing || _crossfading || repeat == PlaylistMode.single) return;
     if (index >= queue.length - 1 && repeat != PlaylistMode.loop) return;
     if (total < overlap * 3) return;
@@ -319,12 +487,71 @@ class PlayerEngine extends ChangeNotifier {
     }
   }
 
+  /// ReplayGain preamp and fallback (dB), clipping protection, and pitch correction when the
+  /// speed changes (1.2's Playback > Audio settings).
+  Future<void> setAudioOptions({double preamp = 0, bool clip = true, double fallback = 0, bool preservePitch = true}) async {
+    for (final m in [mpv, _tail]) {
+      final native = m.platform;
+      if (native is! NativePlayer) continue;
+      await native.setProperty('replaygain-preamp', preamp.toStringAsFixed(1));
+      await native.setProperty('replaygain-clip', clip ? 'yes' : 'no');
+      await native.setProperty('replaygain-fallback', fallback.toStringAsFixed(1));
+      await native.setProperty('audio-pitch-correction', preservePitch ? 'yes' : 'no');
+    }
+  }
+
+  /// 10-band graphic equalizer (and preamp) as mpv audio filters; null turns it off.
+  static const eqBands = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+  String _af = '';
+  List<double>? _eq;
+  double _eqPreamp = 0;
+
+  /// 1.2's dynamic range compressor (its Web Audio defaults), as an mpv audio filter.
+  bool compressor = false;
+
+  Future<void> setCompressor(bool on) async {
+    compressor = on;
+    await setEqualizer(_eq, preamp: _eqPreamp);
+  }
+
+  /// 1.2's output sample rate in Hz; under 8000 leaves the song's own rate.
+  Future<void> setSampleRate(int hz) async {
+    for (final p in [mpv, _tail]) {
+      final native = p.platform;
+      if (native is NativePlayer) await native.setProperty('audio-samplerate', hz < 8000 ? '0' : '$hz');
+    }
+  }
+
+  Future<void> setEqualizer(List<double>? gains, {double preamp = 0}) async {
+    _eq = gains;
+    _eqPreamp = preamp;
+    final parts = [
+      if (gains != null && preamp != 0) 'volume=${preamp.toStringAsFixed(1)}dB',
+      if (gains != null)
+        for (final (i, g) in gains.indexed)
+          if (i < eqBands.length && g != 0) 'equalizer=f=${eqBands[i]}:t=o:w=1:g=${g.toStringAsFixed(1)}',
+      // threshold -24 dB, ratio 4, attack 20 ms, release 250 ms, knee 2.83 dB, makeup 6 dB.
+      if (compressor) 'acompressor=threshold=0.063:ratio=4:attack=20:release=250:knee=2.83:makeup=2',
+    ];
+    final af = parts.isEmpty ? '' : 'lavfi=[${parts.join(',')}]';
+    if (af == _af) return;
+    _af = af;
+    for (final p in [mpv, _tail]) {
+      final native = p.platform;
+      if (native is NativePlayer) await native.setProperty('af', af);
+    }
+  }
+
   /// Something about the current song changed outside the engine (rating, favorite).
   void touch() => notifyListeners();
 
   void setVolume(double v) {
     volume = v;
-    if (!_crossfading) mpv.setVolume(v);
+    if (_cast != null) {
+      _cast!.setVolume(v).then((_) {}, onError: (_) {});
+    } else if (!_crossfading) {
+      mpv.setVolume(v);
+    }
     notifyListeners();
   }
 
@@ -341,7 +568,7 @@ class PlayerEngine extends ChangeNotifier {
   /// Auto DJ: adds [autoDjCount] songs or albums when [autoDjTiming] songs or fewer are left.
   Future<void> _maybeAutoDj() async {
     final seed = current;
-    if (!autoDj || _fetchingDj || seed == null || queue.length - index - 1 >= autoDjTiming) return;
+    if (!autoDj || _fetchingDj || seed == null || seed.url != null || queue.length - index - 1 >= autoDjTiming) return;
     _fetchingDj = true;
     try {
       final picked = autoDjMode == 'albums' ? await _djAlbum(seed) : await _djSongs(seed);

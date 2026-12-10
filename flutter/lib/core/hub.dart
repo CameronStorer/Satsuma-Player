@@ -1,20 +1,75 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
 import 'subsonic.dart';
 
+enum HubStatus { checking, connected, unreachable, signInRefused }
+
 /// The Satsuma server hub (server/yt-download/hub.py): devices, play history, settings, mixes.
-/// Lives at the music server address + /finsuma unless another address is set.
+/// Like the 1.2 Android app, it tries the saved address, then the music server address +
+/// /finsuma, then port 3200 on the music server's machine, and keeps the first that answers.
 class Hub {
-  Hub(this.subsonic, {String? base, this.token})
-      : base = (base == null || base.isEmpty ? '${subsonic.server}/finsuma' : base).replaceAll(RegExp(r'/+$'), '');
+  Hub(this.subsonic, {String? base, this.token}) : saved = _trim(base ?? '') {
+    this.base = candidates.first;
+  }
 
   final Subsonic subsonic;
-  final String base;
+
+  /// The address set in Settings (empty: find it).
+  final String saved;
+  late String base;
   final String? token;
   final http.Client _http = http.Client();
+
+  /// Whether the server answered the last [check], for the Settings row.
+  final status = ValueNotifier(HubStatus.checking);
+
+  static String _trim(String url) => url.trim().replaceAll(RegExp(r'/+$'), '');
+
+  List<String> get candidates {
+    final server = _trim(subsonic.server);
+    final host = Uri.tryParse(server)?.host ?? '';
+    return {
+      if (saved.isNotEmpty) saved,
+      '$server/finsuma',
+      if (host.isNotEmpty) 'http://$host:3200',
+    }.toList();
+  }
+
+  /// Finds the first address that answers /health, then checks that it accepts our sign-in.
+  Future<HubStatus> check() async {
+    status.value = HubStatus.checking;
+    for (final c in candidates) {
+      try {
+        final res = await _http.get(Uri.parse('$c/health')).timeout(const Duration(seconds: 5));
+        if (res.statusCode != 200 || (jsonDecode(res.body) as Map)['ok'] != true) continue;
+      } catch (_) {
+        continue;
+      }
+      base = c;
+      _quietUntil = DateTime.fromMillisecondsSinceEpoch(0);
+      try {
+        final res = await _http.get(Uri.parse('$c/settings'), headers: _headers).timeout(const Duration(seconds: 10));
+        return status.value = res.statusCode == 401 ? HubStatus.signInRefused : HubStatus.connected;
+      } catch (_) {
+        return status.value = HubStatus.connected;
+      }
+    }
+    return status.value = HubStatus.unreachable;
+  }
+
+  /// A refused request's reason, in words.
+  static String _why(http.Response res) {
+    if (res.statusCode == 401) return "the Satsuma server didn't accept your sign-in (check its token in Settings)";
+    try {
+      return (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['error']?.toString() ?? 'HTTP ${res.statusCode}';
+    } catch (_) {
+      return 'HTTP ${res.statusCode}';
+    }
+  }
 
   /// After a failure, stay quiet for a while instead of hammering a missing server.
   DateTime _quietUntil = DateTime.fromMillisecondsSinceEpoch(0);
@@ -32,13 +87,38 @@ class Hub {
         ..headers.addAll(_headers);
       if (body != null) req.body = jsonEncode(body);
       final res = await http.Response.fromStream(await _http.send(req).timeout(const Duration(seconds: 10)));
+      if (res.statusCode == 401) status.value = HubStatus.signInRefused;
       if (res.statusCode != 200) throw Exception('hub $path: HTTP ${res.statusCode}');
+      if (status.value != HubStatus.connected) status.value = HubStatus.connected;
       return jsonDecode(utf8.decode(res.bodyBytes));
-    } catch (_) {
-      _quietUntil = DateTime.now().add(const Duration(seconds: 30)); // server away: back off briefly
+    } on http.ClientException catch (_) {
+      _away();
+      return null;
+    } on Exception catch (_) {
+      if (status.value != HubStatus.signInRefused) _away();
       return null;
     }
   }
+
+  /// Server away: back off briefly, then look for it again (the address may have changed).
+  void _away() {
+    _quietUntil = DateTime.now().add(const Duration(seconds: 30));
+    if (status.value == HubStatus.connected) status.value = HubStatus.unreachable;
+    Future.delayed(const Duration(seconds: 31), () {
+      if (status.value == HubStatus.unreachable) check();
+    });
+  }
+
+  /// Asks the server to look up missing artists and covers for downloaded songs.
+  /// True: started; false: it was already running. Throws with the reason.
+  Future<bool> fillMetadata() async {
+    final res = await _http.post(Uri.parse('$base/metadata/fill'), headers: _headers).timeout(const Duration(seconds: 15));
+    if (res.statusCode != 202) throw Exception(_why(res));
+    return (jsonDecode(res.body) as Map)['started'] == true;
+  }
+
+  /// {running, total, scanned, fixed, finished?}
+  Future<Map<String, dynamic>?> metadataStatus() async => await _req('GET', '/metadata/status') as Map<String, dynamic>?;
 
   /// Queue a YouTube/SoundCloud download. Throws with the server's reason when it refuses.
   /// [artist]/[title] override the tags the server would pick (only for a single song).
@@ -47,31 +127,53 @@ class Hub {
         .post(Uri.parse('$base/download'),
             headers: _headers, body: jsonEncode({'url': url, 'mode': mode, 'artist': ?artist, 'title': ?title}))
         .timeout(const Duration(seconds: 15));
-    if (res.statusCode >= 300) {
-      String? why;
-      try {
-        why = (jsonDecode(utf8.decode(res.bodyBytes)) as Map)['error']?.toString();
-      } catch (_) {}
-      throw Exception(why ?? 'HTTP ${res.statusCode}');
-    }
+    if (res.statusCode >= 300) throw Exception(_why(res));
   }
 
   /// What a single YouTube/SoundCloud link would be saved as: {artist, title, album, thumbnail}.
   Future<Map<String, dynamic>> preview(String url) async {
     final res = await _http.get(Uri.parse('$base/preview').replace(queryParameters: {'url': url}), headers: _headers).timeout(const Duration(seconds: 30));
-    final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-    if (res.statusCode != 200) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
-    return j;
+    if (res.statusCode != 200) throw Exception(_why(res));
+    return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
   }
 
   /// Download jobs, newest first: {id, url, mode, status (queued|running|done|failed), title, progress, error}.
+  /// Peak levels (0-1) of a song for the waveform seek bar; null when the server can't make them.
+  Future<List<double>?> waveform(String songId) async {
+    try {
+      final res = await _http.get(Uri.parse('$base/waveform').replace(queryParameters: {'id': songId}), headers: _headers).timeout(const Duration(seconds: 60));
+      if (res.statusCode != 200) return null;
+      return [for (final p in (jsonDecode(res.body)['peaks'] as List)) (p as num).toDouble()];
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<List<Map<String, dynamic>>> jobs() async {
     final res = await _http.get(Uri.parse('$base/jobs'), headers: _headers).timeout(const Duration(seconds: 10));
-    if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
+    if (res.statusCode != 200) throw Exception(_why(res));
     return [for (final j in (jsonDecode(utf8.decode(res.bodyBytes))['jobs'] as List)) j as Map<String, dynamic>];
   }
 
   Future<void> putDevice(String id, Map<String, dynamic> state) => _req('PUT', '/devices/${Uri.encodeComponent(id)}', state);
+
+  /// Control another device (it picks the command up within a second or two).
+  Future<bool> sendCommand(String deviceId, String cmd, [Object? value]) async =>
+      await _req('POST', '/devices/${Uri.encodeComponent(deviceId)}/command', {'cmd': cmd, 'value': ?value}) != null;
+
+  /// This device's remote commands, waiting up to 25 s for one. Null when the hub is away.
+  Future<List<Map<String, dynamic>>?> takeCommands(String deviceId) async {
+    if (DateTime.now().isBefore(_quietUntil)) return null;
+    try {
+      final res = await _http
+          .get(Uri.parse('$base/devices/${Uri.encodeComponent(deviceId)}/commands?wait=25'), headers: _headers)
+          .timeout(const Duration(seconds: 35));
+      if (res.statusCode != 200) return null;
+      return [for (final c in jsonDecode(utf8.decode(res.bodyBytes))['commands'] as List) c as Map<String, dynamic>];
+    } catch (_) {
+      return null;
+    }
+  }
 
   Future<({List<HubDevice> devices, double now})?> devices() async {
     final r = await _req('GET', '/devices');
@@ -130,8 +232,8 @@ class Hub {
     final res = await _http
         .post(Uri.parse('$base/library/delete'), headers: {..._headers, 'X-ND-Authorization': jwt}, body: jsonEncode({'ids': ids}))
         .timeout(const Duration(seconds: 60));
+    if (res.statusCode != 200) throw Exception(_why(res));
     final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
-    if (res.statusCode != 200) throw Exception(j['error'] ?? 'HTTP ${res.statusCode}');
     return [for (final id in j['deleted'] as List) '$id'];
   }
 

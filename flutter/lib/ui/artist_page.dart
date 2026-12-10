@@ -5,6 +5,7 @@ import 'package:remixicon/remixicon.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
 import 'dominant_color.dart';
+import 'item_config.dart';
 import 'library_pages.dart';
 import 'nav.dart';
 import 'screens.dart';
@@ -93,7 +94,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
         future: _data,
         builder: (context, snap) {
           if (snap.hasError) return Center(child: Text("Couldn't load this artist", style: mutedText(context, size: 14)));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (!snap.hasData) return const LoadingSkeleton(padding: EdgeInsets.fromLTRB(32, 32, 32, 0));
           final d = snap.data!;
           final app = widget.app;
           return ListenableBuilder(
@@ -101,13 +102,19 @@ class _ArtistScreenState extends State<ArtistScreen> {
             builder: (context, _) => Stack(children: [
               CustomScrollView(controller: _scroll, slivers: [
                 SliverToBoxAdapter(child: _header(context, d)),
-                SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 32), sliver: SliverToBoxAdapter(child: _albumBar())),
-                ..._albumGroups(context, d.albums),
-                ..._topSongs(context, d),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(32, 32, 32, 32),
-                  sliver: SliverToBoxAdapter(child: _more(context, d)),
-                ),
+                // Settings > Album artist page configuration (1.2): sections and their order.
+                for (final id in shownItems(app, 'artistItems', artistItemLabels.keys))
+                  ...switch (id) {
+                    'recentAlbums' => [
+                        SliverPadding(padding: const EdgeInsets.symmetric(horizontal: 32), sliver: SliverToBoxAdapter(child: _albumBar())),
+                        ..._albumGroups(context, d.albums),
+                      ],
+                    'topSongs' => _topSongs(context, d),
+                    'favoriteSongs' => _favoriteSongs(context, d),
+                    'similarArtists' => [SliverPadding(padding: const EdgeInsets.fromLTRB(32, 32, 32, 0), sliver: SliverToBoxAdapter(child: _similar(context, d)))],
+                    _ => [SliverPadding(padding: const EdgeInsets.fromLTRB(32, 32, 32, 0), sliver: SliverToBoxAdapter(child: _bio(context, d)))],
+                  },
+                const SliverToBoxAdapter(child: SizedBox(height: 32)),
               ]),
               if (_sticky)
                 Positioned(
@@ -124,12 +131,12 @@ class _ArtistScreenState extends State<ArtistScreen> {
                         shape: const CircleBorder(),
                         child: InkWell(
                           customBorder: const CircleBorder(),
-                          onTap: d.songs.isEmpty ? null : () => app.engine!.setQueue(d.songs, 0),
+                          onTap: d.songs.isEmpty ? null : () => playDefault(app, d.songs),
                           child: const SizedBox.square(dimension: 48, child: Icon(RemixIcons.play_fill, color: Colors.black, size: 22)),
                         ),
                       ),
                       const SizedBox(width: 16),
-                      Expanded(child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'InterDisplay', fontSize: 36, fontWeight: FontWeight.w700))),
+                      Expanded(child: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: displayFont, fontSize: 36, fontWeight: FontWeight.w700))),
                     ]),
                   ),
                 ),
@@ -148,7 +155,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
       ('qobuz', 'Qobuz', 'https://www.qobuz.com/us-en/search/artists/$name'),
       ('spotify', 'Spotify', 'https://open.spotify.com/search/$name/artists'),
     ];
-    const dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
+    final dot = Text('  •  ', style: TextStyle(fontSize: 14, color: SatsumaColors.muted));
     Widget link(String label, VoidCallback onTap, {IconData? icon}) => InkWell(
           borderRadius: BorderRadius.circular(4),
           onTap: onTap,
@@ -161,7 +168,11 @@ class _ArtistScreenState extends State<ArtistScreen> {
           ),
         );
     return Stack(children: [
-      Positioned.fill(child: CustomPaint(painter: FadePainter(Color.lerp(_tint ?? const Color(0xFF7A7A7A), Colors.black, 0.34)!))),
+      Positioned.fill(
+        child: app.get<bool>('artistBackground')
+            ? HeaderBackground(image: d.info.image ?? app.subsonic?.coverUrl('ar-${widget.id}', size: 600), blur: app.get<int>('artistBackgroundBlur'))
+            : CustomPaint(painter: FadePainter(Color.lerp(_tint ?? const Color(0xFF7A7A7A), Colors.black, 0.34)!)),
+      ),
       Padding(
         padding: const EdgeInsets.fromLTRB(32, 83, 32, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -201,7 +212,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                     },
                   ),
                   const SizedBox(width: 28),
-                  IconButton(
+                  if (showFavorites) IconButton(
                     tooltip: _starred ? 'Remove from favorites' : 'Add to favorites',
                     iconSize: 16,
                     icon: Icon(_starred ? RemixIcons.heart_fill : LucideIcons.heart, color: _starred ? SatsumaColors.primary : null),
@@ -236,7 +247,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
             const SizedBox(height: 32),
             const Text('EXTERNAL LINKS', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
-            ExternalLinks(links),
+            ExternalLinks(app, links),
           ],
         ]),
       ),
@@ -247,7 +258,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final app = widget.app;
     final choice = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      position: menuAt(context, at),
       items: const [
         PopupMenuItem(value: 'shuffle', height: 36, child: Text('Shuffle')),
         PopupMenuItem(value: 'playlist', height: 36, child: Text('Add to playlist')),
@@ -290,10 +301,21 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final q = _albumQuery.toLowerCase();
     var list = sortAlbums([for (final a in all) if (q.isEmpty || a.name.toLowerCase().contains(q)) a], _albumSort, 0);
     if (!_albumAsc) list = list.reversed.toList();
-    final groups = <String, List<Album>>{};
+    final byType = <String, List<Album>>{};
     for (final a in list) {
-      groups.putIfAbsent(a.releaseType, () => []).add(a);
+      byType.putIfAbsent(a.releaseType, () => []).add(a);
     }
+    // Settings > Artist release type configuration: the order, and the hidden types. A type the
+    // list doesn't name (a tag of its own) comes after the others.
+    final order = itemOrder(widget.app, 'artistReleaseTypes', releaseTypeLabels.keys);
+    final hidden = {for (final (id, on) in order) if (!on) id};
+    int rank(String t) {
+      final i = order.indexWhere((o) => o.$1 == t.toLowerCase());
+      return i < 0 ? order.length : i;
+    }
+    final groups = {
+      for (final t in byType.keys.where((t) => !hidden.contains(t.toLowerCase())).toList()..sort((a, b) => rank(a).compareTo(rank(b)))) t: byType[t]!,
+    };
     return [
       for (final MapEntry(key: type, value: albums) in groups.entries) ...[
         SliverPadding(
@@ -377,7 +399,23 @@ class _ArtistScreenState extends State<ArtistScreen> {
     ];
   }
 
-  Widget _more(BuildContext context, _ArtistData d) {
+  /// Your favorite songs by this artist (1.2's Favorite songs section).
+  List<Widget> _favoriteSongs(BuildContext context, _ArtistData d) {
+    final app = widget.app;
+    final songs = [for (final s in d.songs) if (s.starred) s];
+    if (songs.isEmpty) return const [];
+    final columns = songColumns('artist-top');
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(32, 24, 32, 8),
+        sliver: SliverToBoxAdapter(child: _SectionTitle(title: 'Favorite songs', count: songs.length, onPlay: (how) => playSongs(app, songs, how))),
+      ),
+      songTableHeader(columns: columns, hPad: 32),
+      SliverList.builder(itemCount: songs.length, itemBuilder: (context, i) => TrackRow(app: app, songs: songs, index: i, columns: columns, hPad: 32)),
+    ];
+  }
+
+  Widget _similar(BuildContext context, _ArtistData d) {
     final app = widget.app;
     final nav = NavScope.of(context);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -392,8 +430,12 @@ class _ArtistScreenState extends State<ArtistScreen> {
             onTap: () => nav.open(artistEntry(app, d.info.similar[i].id, d.info.similar[i].name)),
           ),
         ),
-        const SizedBox(height: 32),
       ],
+    ]);
+  }
+
+  Widget _bio(BuildContext context, _ArtistData d) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (d.info.bio.isNotEmpty) ...[
         Text('About ${widget.name}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
@@ -402,6 +444,36 @@ class _ArtistScreenState extends State<ArtistScreen> {
     ]);
   }
 }
+
+/// The artist page sections, in their default order, for Settings > Album artist page configuration.
+const artistItemLabels = {
+  'recentAlbums': 'Albums',
+  'topSongs': 'Top songs',
+  'favoriteSongs': 'Favorite songs',
+  'similarArtists': 'Similar artists',
+  'biography': 'Biography',
+};
+
+/// The release type groups, in their default order (Settings > Artist release type configuration).
+const releaseTypeLabels = {
+  'album': 'Album',
+  'ep': 'EP',
+  'single': 'Single',
+  'compilation': 'Compilation',
+  'live': 'Live',
+  'soundtrack': 'Soundtrack',
+  'remix': 'Remix',
+  'mixtape/street': 'Mixtape/Street',
+  'dj-mix': 'DJ-mix',
+  'demo': 'Demo',
+  'spokenword': 'Spoken word',
+  'audiobook': 'Audiobook',
+  'audio drama': 'Audio drama',
+  'interview': 'Interview',
+  'broadcast': 'Broadcast',
+  'field recording': 'Field recording',
+  'other': 'Other',
+};
 
 /// 1.2's section title: name, count badge, a rule, and play / add next / add last.
 class _SectionTitle extends StatelessWidget {
@@ -416,10 +488,10 @@ class _SectionTitle extends StatelessWidget {
         Container(
           margin: const EdgeInsets.only(left: 12, right: 12),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-          decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(5), border: Border.all(color: const Color(0xFF3A3A3A))),
+          decoration: BoxDecoration(color: SatsumaColors.surface, borderRadius: BorderRadius.circular(5), border: Border.all(color: SatsumaColors.track)),
           child: Text('$count', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, height: 1.6)),
         ),
-        const Expanded(child: Divider(height: 2, thickness: 2, color: Color(0x1AFFFFFF))),
+        Expanded(child: Divider(height: 2, thickness: 2, color: SatsumaColors.border)),
         const SizedBox(width: 16),
         for (final (how, icon, tip) in const [('now', RemixIcons.play_line, 'Play'), ('next', LucideIcons.cornerUpRight, 'Add next'), ('last', LucideIcons.chevronLast, 'Add last')])
           ToolIcon(icon: icon, size: 14, tooltip: tip, onTap: onPlay == null ? null : () => onPlay!(how)),
@@ -434,15 +506,15 @@ class _RoundSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextField(
         onChanged: onChanged,
-        style: const TextStyle(fontSize: 13, color: Color(0xFFC9C9C9)),
-        decoration: const InputDecoration(
+        style: TextStyle(fontSize: 13, color: SatsumaColors.foreground),
+        decoration: InputDecoration(
           hintText: 'Search',
           filled: false,
           prefixIcon: Icon(LucideIcons.search, size: 14, color: SatsumaColors.muted),
           prefixIconConstraints: BoxConstraints(minWidth: 34, minHeight: 36),
           contentPadding: EdgeInsets.symmetric(vertical: 11),
-          enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF242424)), borderRadius: BorderRadius.all(Radius.circular(16))),
-          focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFF3A3A3A)), borderRadius: BorderRadius.all(Radius.circular(16))),
+          enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: SatsumaColors.raised), borderRadius: BorderRadius.all(Radius.circular(16))),
+          focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: SatsumaColors.track), borderRadius: BorderRadius.all(Radius.circular(16))),
         ),
       );
 }

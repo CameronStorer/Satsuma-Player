@@ -1,5 +1,13 @@
 // Library items as the Subsonic API returns them, kept to the fields the app uses.
 
+/// Cover art ids of songs and albums tagged explicit (OpenSubsonic explicitStatus), for 1.2's
+/// "Blur explicit images".
+final explicitCovers = <String>{};
+
+void _explicit(Map<String, dynamic> j) {
+  if (j['explicitStatus'] == 'explicit' && j['coverArt'] is String) explicitCovers.add(j['coverArt'] as String);
+}
+
 class Song {
   Song({
     required this.id,
@@ -17,7 +25,21 @@ class Song {
     this.track,
     this.size = 0,
     this.playCount = 0,
+    this.created = '',
+    this.bitRate = 0,
+    this.suffix = '',
+    this.url,
   });
+
+  /// An internet radio station plays this stream instead of a library file (never scrobbled).
+  final String? url;
+
+  /// kbps and file type ("flac"), for the phone player's quality line.
+  final int bitRate;
+  final String suffix;
+
+  /// When it was added to the library (ISO time, sorts as text).
+  final String created;
 
   final int? year;
   final int? track;
@@ -40,7 +62,12 @@ class Song {
   final int duration;
   final String? genre;
 
-  factory Song.fromJson(Map<String, dynamic> j) => Song(
+  factory Song.fromJson(Map<String, dynamic> j) {
+    _explicit(j);
+    return Song._fromJson(j);
+  }
+
+  factory Song._fromJson(Map<String, dynamic> j) => Song(
         id: '${j['id']}',
         title: (j['title'] ?? j['name'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
@@ -56,6 +83,9 @@ class Song {
         track: (j['track'] as num?)?.toInt(),
         size: (j['size'] as num?)?.toInt() ?? 0,
         playCount: (j['playCount'] as num?)?.toInt() ?? 0,
+        created: (j['created'] ?? '') as String,
+        bitRate: (j['bitRate'] as num?)?.toInt() ?? 0,
+        suffix: (j['suffix'] ?? '') as String,
       );
 
   /// The shape the Satsuma server hub stores (server/yt-download/hub.py SONG_FIELDS).
@@ -116,7 +146,12 @@ class Album {
   final int duration;
   bool starred;
 
-  factory Album.fromJson(Map<String, dynamic> j) => Album(
+  factory Album.fromJson(Map<String, dynamic> j) {
+    _explicit(j);
+    return Album._fromJson(j);
+  }
+
+  factory Album._fromJson(Map<String, dynamic> j) => Album(
         id: '${j['id']}',
         name: (j['name'] ?? j['title'] ?? '') as String,
         artist: (j['artist'] ?? '') as String,
@@ -238,4 +273,23 @@ class Playlist {
         duration: (j['duration'] as num?)?.toInt() ?? 0,
         owner: (j['owner'] ?? '') as String,
       );
+}
+
+/// An internet radio station saved on the server (getInternetRadioStations).
+class RadioStation {
+  RadioStation({required this.id, required this.name, required this.streamUrl, this.homePageUrl});
+  final String id;
+  final String name;
+  final String streamUrl;
+  final String? homePageUrl;
+
+  factory RadioStation.fromJson(Map<String, dynamic> j) => RadioStation(
+        id: '${j['id']}',
+        name: (j['name'] ?? '') as String,
+        streamUrl: (j['streamUrl'] ?? '') as String,
+        homePageUrl: j['homePageUrl'] as String?,
+      );
+
+  /// The station as a queue item.
+  Song get song => Song(id: 'radio:$id', title: name, artist: 'Internet radio', url: streamUrl);
 }
