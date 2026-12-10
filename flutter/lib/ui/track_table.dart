@@ -697,9 +697,9 @@ class _TrackRowState extends State<TrackRow> {
           height: widget.cover ? 66 : 40,
           margin: EdgeInsets.symmetric(horizontal: widget.hPad),
           color: widget.transparent
-              ? (selected || _hover ? const Color(0x14FFFFFF) : Colors.transparent)
+              ? (selected || _hover ? SatsumaColors.foreground.withValues(alpha: 0.08) : Colors.transparent)
               : selected
-                  ? const Color(0xFF1F1F1F)
+                  ? Color.alphaBlend(SatsumaColors.foreground.withValues(alpha: 0.08), SatsumaColors.background)
                   : _hover || playingThis
                       ? SatsumaColors.hover
                       : SatsumaColors.background,

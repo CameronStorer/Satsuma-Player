@@ -379,7 +379,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: const Color(0x800C0C0C),
+                                    color: SatsumaColors.background.withValues(alpha: 0.5),
                                     borderRadius: BorderRadius.circular(5),
                                     border: Border.all(color: SatsumaColors.border),
                                   ),
