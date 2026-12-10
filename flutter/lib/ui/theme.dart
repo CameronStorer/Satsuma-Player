@@ -60,6 +60,8 @@ ThemeData satsumaTheme() {
   final base = ThemeData(colorScheme: scheme, brightness: SatsumaColors.dark ? Brightness.dark : Brightness.light, fontFamily: appFont, useMaterial3: true);
   return base.copyWith(
     scaffoldBackgroundColor: SatsumaColors.background,
+    // Keyboard focus (Tab) needs to be visible: the default 12 % overlay vanishes on these dark surfaces.
+    focusColor: SatsumaColors.primary.withValues(alpha: 0.3),
     canvasColor: SatsumaColors.background,
     dividerColor: SatsumaColors.divider,
     dividerTheme: DividerThemeData(color: SatsumaColors.divider, space: 1, thickness: 1),

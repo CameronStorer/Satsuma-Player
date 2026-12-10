@@ -292,7 +292,7 @@ class BarSlider extends StatelessWidget {
 
   @override
   // No LayoutBuilder: the slider also sits in popover menus, which measure intrinsic sizes.
-  Widget build(BuildContext context) => Builder(builder: (context) {
+  Widget build(BuildContext context) => sliderSemantics(value, onChanged, Builder(builder: (context) {
         void at(Offset p) => onChanged?.call((p.dx / context.size!.width).clamp(0.0, 1.0));
         return MouseRegion(
           cursor: onChanged == null ? MouseCursor.defer : SystemMouseCursors.click,
@@ -316,8 +316,20 @@ class BarSlider extends StatelessWidget {
             ),
           ),
         );
-      });
+      }));
 }
+
+/// Screen readers and keyboard-less assistive tech: a 0-100 % slider, 5 % per step.
+Widget sliderSemantics(double value, ValueChanged<double>? onChanged, Widget child) => Semantics(
+      slider: true,
+      enabled: onChanged != null,
+      value: '${(value.clamp(0.0, 1.0) * 100).round()}%',
+      increasedValue: '${((value + 0.05).clamp(0.0, 1.0) * 100).round()}%',
+      decreasedValue: '${((value - 0.05).clamp(0.0, 1.0) * 100).round()}%',
+      onIncrease: onChanged == null ? null : () => onChanged((value + 0.05).clamp(0.0, 1.0)),
+      onDecrease: onChanged == null ? null : () => onChanged((value - 0.05).clamp(0.0, 1.0)),
+      child: child,
+    );
 
 /// 1.2's waveform seek bar (Playerbar slider: Waveform). The Satsuma server makes the peaks;
 /// until they arrive, or without a server, it is the plain bar.
@@ -362,7 +374,7 @@ class _WaveformBarState extends State<WaveformBar> {
   Widget build(BuildContext context) {
     final peaks = _peaks[widget.songId];
     if (peaks == null || peaks.isEmpty) return BarSlider(value: widget.value, onChanged: widget.onChanged);
-    return Builder(builder: (context) {
+    return sliderSemantics(widget.value, widget.onChanged, Builder(builder: (context) {
       void at(Offset p) => widget.onChanged?.call((p.dx / context.size!.width).clamp(0.0, 1.0));
       return MouseRegion(
         cursor: widget.onChanged == null ? MouseCursor.defer : SystemMouseCursors.click,
@@ -376,7 +388,7 @@ class _WaveformBarState extends State<WaveformBar> {
           ),
         ),
       );
-    });
+    }));
   }
 }
 
