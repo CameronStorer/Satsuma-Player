@@ -419,6 +419,46 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // This device's own last queue, song, position and volume, kept locally so a restart picks
+  // up where it stopped even without the Satsuma server or live sync.
+  Timer? _sessionTimer, _sessionTick;
+  void _sessionChanged() {
+    _sessionTimer?.cancel();
+    _sessionTimer = Timer(const Duration(seconds: 2), _saveSession);
+  }
+
+  Future<void> _saveSession() async {
+    _sessionTimer?.cancel();
+    final e = engine;
+    if (e == null) return;
+    if (_prefs.getDouble('volume') != e.volume) await _prefs.setDouble('volume', e.volume);
+    final local = [for (final s in e.queue) if (s.url == null) s]; // not radio streams
+    if (local.isEmpty || e.current == null) return;
+    final at = local.indexOf(e.current!);
+    if (at < 0) return;
+    final from = max(0, at - 100);
+    final part = local.sublist(from, min(local.length, at + 400));
+    await _prefs.setString('lastSession', jsonEncode({
+      'queue': [for (final s in part) s.toJson()],
+      'index': at - from,
+      'position': e.position.inMilliseconds,
+    }));
+  }
+
+  Future<void> _restoreSession() async {
+    final raw = _prefs.getString('lastSession');
+    final e = engine;
+    if (raw == null || e == null || e.queue.isNotEmpty) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final songs = [for (final s in j['queue'] as List) Song.fromJson(s as Map<String, dynamic>)];
+      if (songs.isEmpty) return;
+      await e.setQueue(songs, (j['index'] as int).clamp(0, songs.length - 1), at: Duration(milliseconds: j['position'] as int? ?? 0), play: false);
+    } catch (_) {
+      // An old or broken save: start empty.
+    }
+  }
+
   /// Saves a rating or favorite on the server: tries again once, then says so when it fails,
   /// so a change is never lost without a word. True when saved.
   Future<bool> _save(Future<void> Function() call, String what) async {
@@ -465,6 +505,7 @@ class AppState extends ChangeNotifier {
 
   /// Before the app exits: tell the other devices where playback stopped, then stop the player.
   Future<void> shutdown() async {
+    await _saveSession();
     try {
       await sync?.report(force: true).timeout(const Duration(seconds: 2));
     } catch (_) {}
@@ -600,6 +641,12 @@ class AppState extends ChangeNotifier {
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     _sampleRate = null;
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
+    engine!.setVolume(_prefs.getDouble('volume') ?? 100);
+    _restoreSession();
+    engine!.addListener(_sessionChanged);
+    _sessionTick ??= Timer.periodic(const Duration(seconds: 15), (_) {
+      if (engine?.playing ?? false) _saveSession(); // the position, in case the app is killed
+    });
     sleepTimer = SleepTimer(engine!);
     discord?.dispose();
     discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;
