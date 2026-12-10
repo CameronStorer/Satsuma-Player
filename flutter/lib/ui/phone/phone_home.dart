@@ -11,6 +11,7 @@ import '../screens.dart' show albumEntry, loadPlaylists, playlistEntry;
 import '../shell.dart' show section;
 import '../widgets.dart';
 import 'phone_pages.dart' show GenreTile;
+import 'phone_player.dart' show showPhoneDevices;
 import 'phone_search.dart';
 import 'phone_shell.dart';
 import 'phone_theme.dart';
@@ -166,8 +167,9 @@ class _Header extends StatelessWidget {
           ]),
         ),
         IconButton(icon: const Icon(Icons.search), tooltip: 'Search', onPressed: () => nav.open(NavEntry('home', (_) => PhoneSearch(app: app), ownBar: true))),
-        IconButton(icon: const Icon(Icons.radio), tooltip: 'Radio', onPressed: () => nav.open(section(app, 'radio'))),
+        IconButton(icon: const Icon(Icons.cast), tooltip: 'Your devices', onPressed: () => showPhoneDevices(context, app)),
         IconButton(icon: const Icon(Icons.settings), tooltip: 'Settings', onPressed: () => nav.open(section(app, 'settings'))),
+        IconButton(icon: const Icon(Icons.radio), tooltip: 'Radio', onPressed: () => nav.open(section(app, 'radio'))),
       ]),
     );
   }

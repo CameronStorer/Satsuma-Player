@@ -247,11 +247,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
         IconButton(
           icon: Icon(Icons.devices_other, color: app.engine?.cast != null ? scheme.primary : null),
           tooltip: 'Your devices',
-          onPressed: () => showModalBottomSheet<void>(
-            context: context,
-            showDragHandle: true,
-            builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: Center(child: DevicesList(app: app)))),
-          ),
+          onPressed: () => showPhoneDevices(context, app),
         ),
         IconButton(
           icon: Icon(Icons.headphones_outlined, color: app.autoDj ? scheme.primary : null),
@@ -358,4 +354,11 @@ Future<void> showPhoneQueue(BuildContext context, AppState app) => showModalBott
           },
         ),
       ),
+    );
+
+/// Your devices and cast targets, as a bottom sheet (player and Home's cast button).
+Future<void> showPhoneDevices(BuildContext context, AppState app) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: Center(child: DevicesList(app: app)))),
     );
