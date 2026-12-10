@@ -461,8 +461,11 @@ class FadePainter extends CustomPainter {
 
 /// 1.2's album/artist background image: the art blurred at 70% under a fade into the page.
 class HeaderBackground extends StatelessWidget {
-  const HeaderBackground({super.key, required this.image, required this.blur});
+  const HeaderBackground({super.key, required this.image, required this.blur, this.fallback});
   final String? image;
+
+  /// Shown when [image] fails to load (an artist with no image of its own).
+  final String? fallback;
 
   /// In rem (16 px), like 1.2's setting.
   final int blur;
@@ -479,7 +482,7 @@ class HeaderBackground extends StatelessWidget {
               opacity: 0.7,
               child: ImageFiltered(
                 imageFilter: ImageFilter.blur(sigmaX: blur * 16.0, sigmaY: blur * 16.0, tileMode: TileMode.decal),
-                child: Image.network(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                child: Image.network(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback == null ? const SizedBox() : Image.network(fallback!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
               ),
             ),
           ),
