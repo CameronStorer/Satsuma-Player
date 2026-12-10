@@ -6,6 +6,7 @@ import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/cast.dart';
+import '../core/chromecast.dart';
 import '../core/models.dart';
 import 'theme.dart';
 
@@ -22,14 +23,16 @@ class DevicesList extends StatefulWidget {
 class _DevicesListState extends State<DevicesList> {
   List<HubDevice>? _devices;
   List<UpnpRenderer>? _renderers;
+  List<ChromecastDevice>? _chromecasts;
   bool _searching = false;
 
   Future<void> _search() async {
     setState(() => _searching = true);
-    final found = await UpnpRenderer.discover();
+    final (found, casts) = await (UpnpRenderer.discover(), ChromecastDevice.discover()).wait;
     if (!mounted) return;
     setState(() {
       _renderers = found;
+      _chromecasts = casts;
       _searching = false;
     });
   }
@@ -133,14 +136,14 @@ class _DevicesListState extends State<DevicesList> {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text('Speakers and TVs (DLNA)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SatsumaColors.foreground)),
+              child: Text('Speakers and TVs', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SatsumaColors.foreground)),
             ),
           ),
           _searching
               ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)))
               : _icon(LucideIcons.refreshCw, 'Search again', _search),
         ]),
-        if (_renderers != null && _renderers!.isEmpty && !_searching)
+        if (_renderers != null && _renderers!.isEmpty && (_chromecasts ?? const []).isEmpty && !_searching)
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Text('None found on this network', style: TextStyle(fontSize: 12, color: SatsumaColors.muted)),
@@ -154,8 +157,21 @@ class _DevicesListState extends State<DevicesList> {
             child: _row(
               icon: LucideIcons.cast,
               title: r.name,
-              subtitle: app.engine?.cast?.name == r.name ? 'Playing here now' : r.location.host,
+              subtitle: app.engine?.cast?.name == r.name ? 'Playing here now' : 'DLNA • ${r.location.host}',
               active: app.engine?.cast?.name == r.name,
+            ),
+          ),
+        for (final c in _chromecasts ?? const <ChromecastDevice>[])
+          InkWell(
+            onTap: () async {
+              await app.engine?.startCast(ChromecastOutput(c));
+              if (mounted) setState(() {});
+            },
+            child: _row(
+              icon: LucideIcons.cast,
+              title: c.name,
+              subtitle: app.engine?.cast?.name == c.name ? 'Playing here now' : 'Chromecast • ${c.host}',
+              active: app.engine?.cast?.name == c.name,
             ),
           ),
       ]),
