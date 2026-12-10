@@ -207,7 +207,7 @@ class _PhonePlayerState extends State<PhonePlayer> {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        IconButton(iconSize: 26, icon: const Icon(Icons.shuffle), onPressed: engine.shuffleUpcoming),
+        IconButton(iconSize: 26, isSelected: engine.shuffle, icon: const Icon(Icons.shuffle), onPressed: engine.toggleShuffle),
         IconButton(iconSize: 40, icon: const Icon(Icons.skip_previous), onPressed: engine.previous),
         SizedBox.square(
           dimension: 72,

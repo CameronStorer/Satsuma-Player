@@ -90,7 +90,7 @@ class PlayerBar extends StatelessWidget {
                 const SizedBox(height: 4),
                 Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                   BarButton(icon: RemixIcons.stop_fill, size: bs - 2, tooltip: 'Stop', onTap: engine.stop),
-                  BarButton(size: bs, icon: LucideIcons.shuffle, tooltip: 'Shuffle what\'s next', onTap: engine.shuffleUpcoming),
+                  BarButton(size: bs, icon: LucideIcons.shuffle, tooltip: engine.shuffle ? 'Shuffle: on' : 'Shuffle: off', active: engine.shuffle, onTap: engine.toggleShuffle),
                   BarButton(size: bs, icon: RemixIcons.skip_back_fill, tooltip: 'Previous', onTap: engine.previous),
                   if (skips)
                     BarButton(

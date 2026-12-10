@@ -117,6 +117,7 @@ const _playItems = [('now', RemixIcons.play_fill, 'Play'), ('next', LucideIcons.
 
 /// The plain card menu: 'now', 'next' or 'last' (or null).
 Future<String?> showPlayMenu(BuildContext context, Offset at) => showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
       context: context,
       position: menuAt(context, at),
       items: [for (final (v, i, l) in _playItems) _menuItem(v, i, l)],
@@ -141,6 +142,7 @@ Future<void> showAlbumMenu(BuildContext context, AppState app, Album album, Offs
           ],
         )
       : await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
     context: context,
     position: menuAt(context, at),
     items: [
@@ -339,6 +341,7 @@ class PlayPills extends StatelessWidget {
     final none = songs.isEmpty;
     return Wrap(spacing: 12, runSpacing: 8, children: [
       PillButton(icon: RemixIcons.play_fill, tooltip: 'Play', onPressed: none ? null : () => engine.setQueue(songs, 0)),
+      PillButton(icon: LucideIcons.shuffle, tooltip: 'Shuffle', onPressed: none ? null : () => engine.playShuffled(songs)),
       PillButton(icon: LucideIcons.cornerUpRight, tooltip: 'Add next', onPressed: none ? null : () => engine.addNext(songs)),
       PillButton(icon: LucideIcons.chevronLast, tooltip: 'Add last', onPressed: none ? null : () => engine.append(songs)),
     ]);
@@ -376,6 +379,7 @@ Future<void> showSongMenu(BuildContext context, AppState app, Song s, Offset at,
           ],
         )
       : await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
     context: context,
     position: menuAt(context, at),
     items: [
@@ -816,6 +820,7 @@ Future<void> showPlaylistMenu(BuildContext context, AppState app, Playlist p, Of
           ],
         )
       : await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
     context: context,
     position: menuAt(context, at),
     items: [

@@ -433,6 +433,7 @@ class AppState extends ChangeNotifier {
     final e = engine;
     if (e == null) return;
     if (_prefs.getDouble('volume') != e.volume) await _prefs.setDouble('volume', e.volume);
+    if (_prefs.getBool('shuffle') != e.shuffle) await _prefs.setBool('shuffle', e.shuffle);
     final local = [for (final s in e.queue) if (s.url == null) s]; // not radio streams
     if (local.isEmpty || e.current == null) return;
     final at = local.indexOf(e.current!);
@@ -643,6 +644,7 @@ class AppState extends ChangeNotifier {
     _sampleRate = null;
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     engine!.setVolume(_prefs.getDouble('volume') ?? 100);
+    engine!.shuffle = _prefs.getBool('shuffle') ?? false;
     _restoreSession();
     engine!.addListener(_sessionChanged);
     _sessionTick ??= Timer.periodic(const Duration(seconds: 15), (_) {

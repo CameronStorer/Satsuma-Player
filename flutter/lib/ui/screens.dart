@@ -415,6 +415,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final o = app.offline;
     final saved = o != null && songs.isNotEmpty && songs.every((s) => o.has(s.id));
     final choice = await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
       context: context,
       position: menuAt(context, at),
       items: [

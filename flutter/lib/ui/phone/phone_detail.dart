@@ -53,7 +53,7 @@ class _PlayShuffle extends StatelessWidget {
             child: FilledButton.tonalIcon(
               icon: const Icon(Icons.shuffle),
               label: const Text('Shuffle'),
-              onPressed: songs.isEmpty ? null : () => app.engine!.setQueue([...songs]..shuffle(Random()), 0),
+              onPressed: songs.isEmpty ? null : () => app.engine!.playShuffled(songs),
             ),
           ),
           ?heart,

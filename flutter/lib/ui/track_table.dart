@@ -305,7 +305,8 @@ class _TrackTableState extends State<TrackTable> {
       padding: EdgeInsets.fromLTRB(8, _collapsed ? 12 : 17, 8, 4),
       child: SizedBox(
         height: 34,
-        child: Row(children: [
+        // Narrow page (queue open on a small window): the toolbar scrolls instead of overflowing.
+        child: LayoutBuilder(builder: (context, box) => _fit(box.maxWidth, [
           ToolTextButton(label: 'Tracks', icon: LucideIcons.arrowLeftRight, onTap: null),
           divider,
           _sortMenu(editing),
@@ -337,7 +338,7 @@ class _TrackTableState extends State<TrackTable> {
                 },
               ),
             ),
-          const Spacer(),
+        ], [
           if (editing) ...[
             ToolTextButton(label: 'SAVE', color: SatsumaColors.primary, onTap: _save),
             const SizedBox(width: 6),
@@ -353,10 +354,14 @@ class _TrackTableState extends State<TrackTable> {
           ToolIcon(icon: _grid ? LucideIcons.layoutGrid : LucideIcons.table, tooltip: _grid ? 'Grid' : 'Table', onTap: editing ? null : () => setState(() => _gridOn = !_gridOn)),
           const SizedBox(width: 10),
           _columnsMenu(),
-        ]),
+        ])),
       ),
     );
   }
+
+  static Widget _fit(double width, List<Widget> left, List<Widget> right) => width >= 620
+      ? Row(children: [...left, const Spacer(), ...right])
+      : SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [...left, const SizedBox(width: 16), ...right]));
 }
 
 class PageSearch extends StatefulWidget {

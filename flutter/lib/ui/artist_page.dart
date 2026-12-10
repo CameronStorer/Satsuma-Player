@@ -257,6 +257,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
   Future<void> _menu(BuildContext context, List<Song> songs, Offset at) async {
     final app = widget.app;
     final choice = await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
       context: context,
       position: menuAt(context, at),
       items: const [

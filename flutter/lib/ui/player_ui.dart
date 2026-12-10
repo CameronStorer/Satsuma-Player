@@ -83,7 +83,7 @@ class NowPlayingPage extends StatelessWidget {
               ]),
             ),
             Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton(tooltip: 'Shuffle what\'s next', icon: const Icon(Icons.shuffle), onPressed: engine.shuffleUpcoming),
+              IconButton(tooltip: engine.shuffle ? 'Shuffle: on' : 'Shuffle: off', isSelected: engine.shuffle, icon: const Icon(Icons.shuffle), onPressed: engine.toggleShuffle),
               IconButton(iconSize: 36, icon: const Icon(Icons.skip_previous), onPressed: engine.previous),
               IconButton.filled(iconSize: 48, icon: Icon(engine.playing ? Icons.pause : Icons.play_arrow), onPressed: engine.toggle),
               IconButton(iconSize: 36, icon: const Icon(Icons.skip_next), onPressed: engine.next),
