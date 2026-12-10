@@ -157,7 +157,7 @@ class _PhoneAlbumPageState extends State<PhoneAlbumPage> {
             return ListView.builder(
               itemCount: songs.length + 1,
               itemBuilder: (context, i) {
-                if (i > 0) return _numbered(context, app, songs, i - 1, () => setState(() {}));
+                if (i > 0) return (app.get<bool>('showTrackNumber') ? _numbered : _withCover)(context, app, songs, i - 1, () => setState(() {}));
                 return Column(children: [
                   LayoutBuilder(builder: (context, box) => Padding(padding: const EdgeInsets.fromLTRB(64, 8, 64, 8), child: Cover(app, a.coverArt, size: box.maxWidth - 128, radius: 8))),
                   _titles(

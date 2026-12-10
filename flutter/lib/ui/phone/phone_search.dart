@@ -28,6 +28,9 @@ class _PhoneSearchState extends State<PhoneSearch> {
 
   List<String> get _recent => widget.app.prefs.getStringList('recentSearches') ?? const [];
 
+  /// As shown: newest first, or A-Z with "Sort recent searches chronologically" off.
+  List<String> get _shownRecent => widget.app.get<bool>('recentChronological') ? _recent : ([..._recent]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase())));
+
   void _remember(String q) {
     final list = [q, ..._recent.where((r) => r != q)].take(10).toList();
     widget.app.prefs.setStringList('recentSearches', list);
@@ -82,7 +85,7 @@ class _PhoneSearchState extends State<PhoneSearch> {
       Expanded(
         child: _results == null
             ? ListView(children: [
-                for (final r in _recent)
+                for (final r in _shownRecent)
                   ListTile(
                     leading: const Icon(Icons.history),
                     title: Text(r),

@@ -692,6 +692,18 @@ class _SettingsPageState extends State<SettingsPage> {
               (title: 'Accent color', description: 'The color of buttons, sliders and highlights', control: SizedBox(width: 170, child: _accentPicker('phoneAccent'))),
             (title: 'Pure black', description: 'AMOLED dark theme: black backgrounds', control: _switch('phoneAmoled')),
             (title: 'Rounded corners', description: 'Round the corners of covers and cards', control: _switch('phoneRounded')),
+            (
+              title: 'Font',
+              description: 'The font for the whole app',
+              control: SizedBox(
+                width: 130,
+                child: _select<String>(app.get<String>('phoneFont'), const {'Inter': 'Inter', 'Poppins': 'Poppins', 'system': 'System'}, (v) => app.set('phoneFont', v)),
+              ),
+            ),
+            (title: 'Text size', description: 'Makes text bigger or smaller, on top of your phone\'s own text size', control: _number('phoneTextScale', min: 80, max: 150, unit: '%')),
+            (title: 'Show song star rating', description: 'Show the stars you gave a song in song lists', control: _switch('showSongRating')),
+            (title: 'Show track number', description: 'Album pages show track numbers instead of covers', control: _switch('showTrackNumber')),
+            (title: 'Sort recent searches chronologically', description: 'Newest first; off sorts them A to Z', control: _switch('recentChronological')),
             (title: 'Always on display', description: 'Keep the screen on while Satsuma Player is open', control: _switch('alwaysOnDisplay')),
             (title: 'Show audio quality', description: 'The bitrate and audio format are shown for each song', control: _switch('showQuality')),
             (title: 'Show album year', description: 'Shows the year of each album on artist pages', control: _switch('showAlbumYear')),

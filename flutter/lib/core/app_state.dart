@@ -142,7 +142,12 @@ class AppState extends ChangeNotifier {
     'phoneAmoled': true,
     'phoneThemeMode': 'dark', // 1.2 Android Theme: dark, light or system
     'phoneAccent': 0xFFFF8C00, // used when wallpaper colors are off
-    'phoneRounded': true, // 1.2 Android Rounded corners (covers and cards)
+    'phoneRounded': true,
+    'phoneFont': 'Inter', // Inter, Poppins or 'system' (the phone's own font)
+    'phoneTextScale': 100, // percent
+    'showSongRating': false, // 1.2 Android: stars in song lists
+    'showTrackNumber': true, // 1.2 Android: track numbers on album pages
+    'recentChronological': true, // 1.2 Android: recent searches newest first (off: A-Z) // 1.2 Android Rounded corners (covers and cards)
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
     'phonePlaylistGrid': true,
     'phoneTracksGrid': false,

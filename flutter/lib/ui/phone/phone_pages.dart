@@ -317,6 +317,7 @@ String songLine(AppState app, Song s) => [
       fmtLength(s.duration),
       if (app.get<bool>('showQuality') && (s.bitRate > 0 || s.suffix.isNotEmpty))
         [if (s.bitRate > 0) '${s.bitRate} kbps', if (s.suffix.isNotEmpty) s.suffix.toUpperCase()].join(' '),
+      if (app.get<bool>('showSongRating') && s.rating > 0) '★' * s.rating,
     ].join(' • ');
 
 class PhoneRow extends StatelessWidget {
