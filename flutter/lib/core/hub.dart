@@ -240,6 +240,8 @@ class Hub {
     final res = await _http
         .post(Uri.parse('$base/library/delete'), headers: {..._headers, 'X-ND-Authorization': jwt}, body: jsonEncode({'ids': ids}))
         .timeout(const Duration(seconds: 60));
+    // An older Satsuma server has no delete route and answers "not found".
+    if (res.statusCode == 404) throw Exception('Your Satsuma server is too old to delete songs. Update it (see its README), then try again.');
     if (res.statusCode != 200) throw Exception(_why(res));
     final j = jsonDecode(utf8.decode(res.bodyBytes)) as Map;
     return [for (final id in j['deleted'] as List) '$id'];

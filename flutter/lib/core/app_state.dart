@@ -99,6 +99,7 @@ class AppState extends ChangeNotifier {
   /// Settings that stay on this device.
   static const local = <String, Object>{
     'closeToTray': false,
+    'queueLyricsSplit': 40, // % of the queue sidebar for lyrics; 0 = folded
     'homeCarousel': true,
     'sidebarPlaylistMode': 'expanded', // or compact (name only)
     'sidebarPlaylistSorting': false,

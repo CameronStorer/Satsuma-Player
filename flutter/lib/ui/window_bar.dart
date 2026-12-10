@@ -113,6 +113,7 @@ class _ButtonState extends State<_Button> {
 
   @override
   Widget build(BuildContext context) => MouseRegion(
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
