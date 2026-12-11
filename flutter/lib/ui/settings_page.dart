@@ -712,6 +712,17 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         (
+          'Headphones',
+          'mobile',
+          [
+            (
+              title: 'Play when Bluetooth connects',
+              description: 'Start playing when Bluetooth headphones, a speaker or a car connect. Unplugging or disconnecting headphones always pauses.',
+              control: _switch('bluetoothAutoPlay'),
+            ),
+          ],
+        ),
+        (
           'Mobile data',
           'mobile',
           [
@@ -844,6 +855,7 @@ class _SettingsPageState extends State<SettingsPage> {
     'About': 'About',
     'Server extras': 'Battery and data',
     'Lyrics': 'Players',
+    'Headphones': 'Players',
     'Playlists': 'Playlist',
     'Offline': 'Data',
     'Backup': 'Data',

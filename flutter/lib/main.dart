@@ -35,6 +35,10 @@ String? _bundledMpv() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Headphone media buttons arrive as key presses, which would switch Flutter to keyboard focus
+  // rings and leave a grey highlight on the last tapped button (the play button). Phones never
+  // show those.
+  if (phoneUi) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
   if (isDesktop && !phoneUi) SmoothWheel.install();
   MediaKit.ensureInitialized(libmpv: _bundledMpv());
   final app = await AppState.load();

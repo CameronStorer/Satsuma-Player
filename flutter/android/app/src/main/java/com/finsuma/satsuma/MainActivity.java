@@ -16,6 +16,16 @@ public class MainActivity extends AudioServiceActivity {
     private WifiManager.MulticastLock lock;
 
     @Override
+    protected void onCreate(android.os.Bundle saved) {
+        super.onCreate(saved);
+        // Android 12+ only tells apps about Bluetooth connections with this permission.
+        if (android.os.Build.VERSION.SDK_INT >= 31 && BluetoothAutoPlay.enabled(this)
+                && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[] {android.Manifest.permission.BLUETOOTH_CONNECT}, 7);
+        }
+    }
+
+    @Override
     public void configureFlutterEngine(@NonNull FlutterEngine engine) {
         super.configureFlutterEngine(engine);
         new MethodChannel(engine.getDartExecutor().getBinaryMessenger(), "satsuma/multicast").setMethodCallHandler((call, result) -> {

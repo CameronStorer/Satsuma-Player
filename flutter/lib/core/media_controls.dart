@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:audio_session/audio_session.dart';
 
 import 'models.dart';
 import 'player.dart';
@@ -7,24 +11,86 @@ import 'player.dart';
 /// On Android this also keeps playback running in the background as a foreground service, and
 /// lets Android Auto browse playlists, new albums and offline songs.
 class MediaControls extends BaseAudioHandler with SeekHandler {
+  MediaControls() {
+    if (Platform.isAndroid) _audioSession();
+  }
+
   PlayerEngine? _engine;
   String? _lastSong;
   String? _lastState;
+  AudioSession? _session;
+
+  // What the notification was last told, so position jumps (seeks, buffering) can be sent.
+  Duration _sentPos = Duration.zero;
+  DateTime _sentAt = DateTime.now();
+
+  /// A Play press (Bluetooth headphones connecting, the notification) that came before the app
+  /// had a queue: it plays once the last session is loaded, if that's within a minute.
+  DateTime? _playWhenReady;
 
   /// Follows the current session's engine (it changes on login or a new server address).
   void bind(PlayerEngine? engine) {
+    if (engine == _engine) return;
     _engine?.removeListener(_publish);
+    _engine?.progress.removeListener(_checkPosition);
     _engine = engine;
     _lastSong = _lastState = null;
     engine?.addListener(_publish);
+    engine?.progress.addListener(_checkPosition);
     if (engine != null) _publish();
   }
 
   PlayerEngine get engine => _engine!;
 
+  /// Android audio focus and the headphone events: pause when headphones are unplugged or a
+  /// Bluetooth device disconnects ("becoming noisy"), pause for calls and other players, and
+  /// resume after a short interruption that paused us.
+  Future<void> _audioSession() async {
+    try {
+      final session = _session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      session.becomingNoisyEventStream.listen((_) => _engine?.pause());
+      var resume = false;
+      session.interruptionEventStream.listen((e) {
+        final engine = _engine;
+        if (engine == null) return;
+        if (e.begin) {
+          if (e.type == AudioInterruptionType.duck) return; // a short sound over the music: keep going
+          resume = engine.playing && e.type == AudioInterruptionType.pause;
+          engine.pause();
+        } else {
+          if (resume && e.type == AudioInterruptionType.pause) engine.play();
+          resume = false;
+        }
+      });
+    } catch (_) {
+      // Playback still works, only without these events.
+    }
+  }
+
+  /// Sends the position again when it jumped (a seek in the app, a stall) so the notification's
+  /// own clock doesn't drift from the app's.
+  void _checkPosition() {
+    final e = _engine;
+    if (e == null) return;
+    final expected = e.playing ? _sentPos + DateTime.now().difference(_sentAt) : _sentPos;
+    if ((e.position - expected).abs() > const Duration(seconds: 2)) {
+      _lastState = null;
+      _publish();
+    }
+  }
+
   void _publish() {
     if (_engine == null) return;
     final song = engine.current;
+    final pending = _playWhenReady;
+    if (pending != null && song != null) {
+      _playWhenReady = null;
+      if (DateTime.now().difference(pending) < const Duration(minutes: 1) && !engine.playing) {
+        engine.play();
+        return; // play() notifies again
+      }
+    }
     // Position updates arrive many times a second; the OS extrapolates, so skip those.
     final state = '${song?.id}|${engine.playing}|${engine.index}';
     if (state == _lastState) return;
@@ -42,6 +108,9 @@ class MediaControls extends BaseAudioHandler with SeekHandler {
               artUri: song.coverArt == null ? null : Uri.parse(engine.subsonic.coverUrl(song.coverArt, size: 600)!),
             ));
     }
+    if (engine.playing) _session?.setActive(true);
+    _sentPos = engine.position;
+    _sentAt = DateTime.now();
     playbackState.add(PlaybackState(
       controls: [MediaControl.skipToPrevious, engine.playing ? MediaControl.pause : MediaControl.play, MediaControl.skipToNext],
       systemActions: const {MediaAction.seek},
@@ -54,7 +123,14 @@ class MediaControls extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> play() async => _engine?.play();
+  Future<void> play() async {
+    final e = _engine;
+    if (e == null || e.current == null) {
+      _playWhenReady = DateTime.now();
+      return;
+    }
+    await e.play();
+  }
   @override
   Future<void> pause() async => _engine?.pause();
   @override
