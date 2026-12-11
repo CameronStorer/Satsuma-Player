@@ -707,6 +707,7 @@ class _SettingsPageState extends State<SettingsPage> {
             (title: 'Always on display', description: 'Keep the screen on while Satsuma Player is open', control: _switch('alwaysOnDisplay')),
             (title: 'Show audio quality', description: 'The bitrate and audio format are shown for each song', control: _switch('showQuality')),
             (title: 'Show album year', description: 'Shows the year of each album on artist pages', control: _switch('showAlbumYear')),
+            (title: 'Devices button in the player', description: 'Show the devices and casting button under the player controls (Home always has one)', control: _switch('phonePlayerDevices')),
             (title: 'Grid columns', description: 'Columns in the playlist, track and album grids (pinch a grid to change it there)', control: _number('phoneSpan', min: 1, max: 6)),
           ],
         ),

@@ -244,16 +244,13 @@ class _PhonePlayerState extends State<PhonePlayer> {
           if (timer.active && timer.mode == 'timed') Text(fmtTime(timer.remaining), style: const TextStyle(fontSize: 9)),
         ]),
         IconButton(icon: const Icon(Icons.queue_music), tooltip: 'Queue', onPressed: () => showPhoneQueue(context, app)),
-        IconButton(
-          icon: Icon(Icons.devices_other, color: app.engine?.cast != null ? scheme.primary : null),
-          tooltip: 'Your devices',
-          onPressed: () => showPhoneDevices(context, app),
-        ),
-        IconButton(
-          icon: Icon(Icons.headphones_outlined, color: app.autoDj ? scheme.primary : null),
-          tooltip: 'Auto DJ',
-          onPressed: () => app.set('autoDj', !app.autoDj),
-        ),
+        if (app.get<bool>('phonePlayerDevices') || app.engine?.cast != null)
+          IconButton(
+            icon: Icon(Icons.devices_other, color: app.engine?.cast != null ? scheme.primary : null),
+            tooltip: 'Your devices',
+            onPressed: () => showPhoneDevices(context, app),
+          ),
+        AutoDjButton(app: app),
         IconButton(
           icon: const Icon(Icons.lyrics_outlined),
           tooltip: 'Lyrics',
@@ -362,3 +359,38 @@ Future<void> showPhoneDevices(BuildContext context, AppState app) => showModalBo
       showDragHandle: true,
       builder: (context) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(8, 0, 8, 16), child: Center(child: DevicesList(app: app)))),
     );
+
+/// Auto DJ on/off, plainly: a filled, tinted button while on, a bare outline while off, and a
+/// short note each time it changes.
+class AutoDjButton extends StatelessWidget {
+  const AutoDjButton({super.key, required this.app, this.size});
+  final AppState app;
+  final double? size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final on = app.autoDj;
+    final button = IconButton(
+      iconSize: size,
+      padding: size != null ? EdgeInsets.zero : null,
+      color: on ? null : PhoneText.title,
+      isSelected: on,
+      tooltip: on ? 'Auto DJ is on' : 'Auto DJ is off',
+      style: on ? IconButton.styleFrom(backgroundColor: scheme.primaryContainer, foregroundColor: scheme.onPrimaryContainer) : null,
+      icon: const Icon(Icons.headphones_outlined),
+      selectedIcon: const Icon(Icons.headphones),
+      onPressed: () {
+        app.set('autoDj', !on);
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(on ? 'Auto DJ off' : 'Auto DJ on: similar songs keep playing after the queue'),
+            duration: const Duration(seconds: 2),
+          ));
+      },
+    );
+    // The mini player's compact size: a 36 dp tinted circle in a 44 dp slot.
+    return size == null ? button : SizedBox.square(dimension: 44, child: Center(child: SizedBox.square(dimension: 36, child: button)));
+  }
+}

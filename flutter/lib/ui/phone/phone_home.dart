@@ -45,12 +45,14 @@ class _PhoneHomeState extends State<PhoneHome> {
     _load();
   }
 
-  Future<void> _load() {
+  /// Coming back to Home refreshes the rows quietly but keeps the Discovery picks; only pulling
+  /// down ([pulled]) deals new ones.
+  Future<void> _load({bool pulled = false}) {
     final app = widget.app;
     final s = app.subsonic!;
     final hub = app.hub!;
     return Future.wait([
-      _fetch('discovery', () => s.random(size: 20)),
+      if (pulled || _get<List<Song>>('discovery') == null) _fetch('discovery', () => s.random(size: 20)),
       _fetch('mixes', () => hub.mixes()),
       _fetch('playlists', () => loadPlaylists(app)),
       _fetch('genres', () => cachedLoad(app, 'genreList', () => s.genreList())),
@@ -82,7 +84,7 @@ class _PhoneHomeState extends State<PhoneHome> {
     final app = widget.app;
     final nav = NavScope.of(context);
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: () => _load(pulled: true),
       child: ListView(controller: _scroll, padding: const EdgeInsets.only(bottom: 16), children: [
         _Header(app: app),
         Builder(

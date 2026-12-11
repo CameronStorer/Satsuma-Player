@@ -106,7 +106,7 @@ class PhoneMiniPlayer extends StatelessWidget {
                     ),
                   ),
                   button(Icons.casino, () => showPlayRandom(context, app), size: 22),
-                  button(Icons.headphones_outlined, () => app.set('autoDj', !app.autoDj), size: 22, color: app.autoDj ? scheme.primary : null),
+                  AutoDjButton(app: app, size: 22),
                   button(Icons.skip_previous, engine.previous, size: 28),
                   button(engine.playing ? Icons.pause : Icons.play_arrow, engine.toggle, size: 30),
                   button(Icons.skip_next, engine.next, size: 28),
