@@ -423,7 +423,20 @@ class AppState extends ChangeNotifier {
   // This device's own last queue, song, position and volume, kept locally so a restart picks
   // up where it stopped even without the Satsuma server or live sync.
   Timer? _sessionTimer, _sessionTick;
+  // Songs from the Satsuma server (mixes, On repeat, other devices) carry no rating or favorite:
+  // read the playing song's from the music server, so the player shows what is saved there.
+  String? _checkedStats;
+  void _refreshStats() {
+    final s = engine?.current;
+    if (s == null || s.id == _checkedStats || s.url != null) return;
+    _checkedStats = s.id;
+    subsonic?.song(s.id).then((fresh) {
+      if (fresh != null && (fresh.rating != s.rating || fresh.starred != s.starred)) _patch(s.id, rating: fresh.rating, starred: fresh.starred);
+    }, onError: (_) {});
+  }
+
   void _sessionChanged() {
+    _refreshStats();
     _sessionTimer?.cancel();
     _sessionTimer = Timer(const Duration(seconds: 2), _saveSession);
   }

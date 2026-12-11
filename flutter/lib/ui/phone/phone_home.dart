@@ -26,10 +26,18 @@ class PhoneHome extends StatefulWidget {
 }
 
 class _PhoneHomeState extends State<PhoneHome> {
-  late Future<List<Song>> _discovery;
-  late Future<List<Mix>> _mixes;
-  late Future<List<Album>> _added, _frequent, _recent;
-  late Future<List<Song>> _onRepeat;
+  // The rows last loaded, kept while the app runs (per account): coming back to Home shows them
+  // at once, without pop-in or jumps, while fresh ones load and replace them in place.
+  static final _cache = <String, Object>{};
+  static double _offset = 0; // where Home was scrolled to, for coming back to the same place
+  late final ScrollController _scroll = ScrollController(initialScrollOffset: _offset)..addListener(() => _offset = _scroll.offset);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+  String get _account => '${widget.app.subsonic?.server}|${widget.app.subsonic?.user}|';
 
   @override
   void initState() {
@@ -37,28 +45,44 @@ class _PhoneHomeState extends State<PhoneHome> {
     _load();
   }
 
-  void _load() {
-    final s = widget.app.subsonic!;
-    final hub = widget.app.hub!;
-    _discovery = s.random(size: 20);
-    _mixes = hub.mixes().catchError((_) => <Mix>[]);
-    _added = s.albums('newest', size: 20);
-    _frequent = s.albums('frequent', size: 20);
-    _recent = s.albums('recent', size: 20);
-    _onRepeat = hub.home().then((h) => h?.onRepeat ?? <Song>[]).catchError((_) => <Song>[]);
+  Future<void> _load() {
+    final app = widget.app;
+    final s = app.subsonic!;
+    final hub = app.hub!;
+    return Future.wait([
+      _fetch('discovery', () => s.random(size: 20)),
+      _fetch('mixes', () => hub.mixes()),
+      _fetch('playlists', () => loadPlaylists(app)),
+      _fetch('genres', () => cachedLoad(app, 'genreList', () => s.genreList())),
+      _fetch('added', () => s.albums('newest', size: 20)),
+      _fetch('frequent', () => s.albums('frequent', size: 20)),
+      _fetch('recent', () => s.albums('recent', size: 20)),
+      _fetch('onRepeat', () => hub.home().then((h) => h?.onRepeat ?? <Song>[])),
+    ]);
   }
+
+  Future<void> _fetch(String key, Future<Object> Function() load) async {
+    try {
+      final v = await load();
+      _cache[_account + key] = v;
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Keep what was shown before.
+    }
+  }
+
+  T? _get<T>(String key) => _cache[_account + key] as T?;
 
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
     final nav = NavScope.of(context);
     return RefreshIndicator(
-      onRefresh: () async => setState(_load),
-      child: ListView(padding: const EdgeInsets.only(bottom: 16), children: [
+      onRefresh: _load,
+      child: ListView(controller: _scroll, padding: const EdgeInsets.only(bottom: 16), children: [
         _Header(app: app),
-        FutureBuilder<List<Mix>>(
-          future: _mixes,
-          builder: (context, snap) => (snap.data ?? const []).isEmpty
+        Builder(
+          builder: (context) => (_get<List<Mix>>('mixes') ?? const []).isEmpty
               ? const SizedBox.shrink()
               : Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -67,7 +91,7 @@ class _PhoneHomeState extends State<PhoneHome> {
                     child: FilledButton.tonalIcon(
                       icon: const Icon(Icons.casino),
                       label: const Text("Today's mixes", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-                      onPressed: () => _showMixes(context, app, snap.data!),
+                      onPressed: () => _showMixes(context, app, _get<List<Mix>>('mixes')!),
                     ),
                   ),
                 ),
@@ -79,7 +103,7 @@ class _PhoneHomeState extends State<PhoneHome> {
             final songs = await app.subsonic!.random(size: 50);
             await app.engine!.setQueue(songs..shuffle(Random()), 0);
           },
-          future: _discovery,
+          data: _get('discovery'),
           height: 140,
           item: (context, songs, i) => _DiscoverCard(app: app, song: songs[i], onTap: () => app.engine!.setQueue(songs, i)),
         ),
@@ -87,7 +111,7 @@ class _PhoneHomeState extends State<PhoneHome> {
           title: 'Playlists',
           action: 'See all',
           onAction: () => nav.root(PhoneShell.tab(app, 'playlists')),
-          future: loadPlaylists(app),
+          data: _get('playlists'),
           height: 130 + 50,
           item: (context, list, i) => _Square(
             image: PlaylistCover(app, list[i], size: 130, radius: 6),
@@ -96,10 +120,9 @@ class _PhoneHomeState extends State<PhoneHome> {
             onTap: () => nav.open(playlistEntry(app, list[i])),
           ),
         ),
-        FutureBuilder<List<({String name, int songs, int albums})>>(
-          future: cachedLoad(app, 'genreList', () => app.subsonic!.genreList()),
-          builder: (context, snap) {
-            final genres = [...?snap.data]..sort((a, b) => b.songs.compareTo(a.songs));
+        Builder(
+          builder: (context) {
+            final genres = [...?_get<List<({String name, int songs, int albums})>>('genres')]..sort((a, b) => b.songs.compareTo(a.songs));
             if (genres.isEmpty) return const SizedBox.shrink();
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _Title(title: 'Genres', action: 'See all', onAction: () {
@@ -119,10 +142,10 @@ class _PhoneHomeState extends State<PhoneHome> {
             ]);
           },
         ),
-        for (final (title, future) in [('Recently added', _added), ('Most played', _frequent), ('Recently played', _recent)])
+        for (final (title, key) in [('Recently added', 'added'), ('Most played', 'frequent'), ('Recently played', 'recent')])
           _Row<Album>(
             title: title,
-            future: future,
+            data: _get(key),
             height: 130 + 50,
             item: (context, list, i) => _Square(
               image: Cover(app, list[i].coverArt, size: 130, radius: 6),
@@ -133,7 +156,7 @@ class _PhoneHomeState extends State<PhoneHome> {
           ),
         _Row<Song>(
           title: 'On repeat',
-          future: _onRepeat,
+          data: _get('onRepeat'),
           height: 130 + 50,
           item: (context, list, i) => _Square(
             image: Cover(app, list[i].coverArt, size: 130, radius: 6),
@@ -216,35 +239,36 @@ class _Title extends StatelessWidget {
 
 /// A titled horizontal row; hidden while empty.
 class _Row<T> extends StatelessWidget {
-  const _Row({super.key, required this.title, this.action, this.onAction, required this.future, required this.height, required this.item});
+  const _Row({super.key, required this.title, this.action, this.onAction, required this.data, required this.height, required this.item});
   final String title;
   final String? action;
   final VoidCallback? onAction;
-  final Future<List<T>> future;
+
+  /// Null while loading the first time: the row keeps its room so nothing below jumps.
+  final List<T>? data;
   final double height;
   final Widget Function(BuildContext context, List<T> list, int i) item;
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<T>>(
-        future: future,
-        builder: (context, snap) {
-          final list = snap.data ?? const [];
-          if (list.isEmpty) return const SizedBox.shrink();
-          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _Title(title: title, action: action, onAction: onAction),
-            SizedBox(
-              height: height,
-              child: ListView.separated(
+  Widget build(BuildContext context) {
+    final list = data;
+    if (list != null && list.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Title(title: title, action: action, onAction: onAction),
+      SizedBox(
+        height: height,
+        child: list == null
+            ? null
+            : ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: list.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, i) => item(context, list, i),
               ),
-            ),
-          ]);
-        },
-      );
+      ),
+    ]);
+  }
 }
 
 class _Square extends StatelessWidget {

@@ -10,6 +10,7 @@ import '../nav.dart';
 import '../screens.dart' show albumEntry, createPlaylistDialog, loadPlaylists, playlistEntry;
 import '../track_table.dart' show sortSongs;
 import '../widgets.dart';
+import 'fast_scroller.dart';
 import 'phone_shell.dart';
 import 'phone_theme.dart';
 
@@ -120,6 +121,23 @@ class PhoneTracks extends StatefulWidget {
 class _PhoneTracksState extends State<PhoneTracks> {
   String _sort = 'title';
   bool _desc = false;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The fast scrollbar's bubble for a song, by the sort in use.
+  String _label(Song s) => switch (_sort) {
+        'title' => FastScroller.letter(s.title),
+        'artist' => FastScroller.letter(s.artist),
+        'album' => FastScroller.letter(s.album),
+        'year' => s.year == null ? '' : '${s.year}',
+        'rating' => s.rating == 0 ? '' : '${s.rating}★',
+        _ => '',
+      };
 
   static const _sorts = [
     ('title', 'Name'),
@@ -188,15 +206,21 @@ class _PhoneTracksState extends State<PhoneTracks> {
                   ),
                 );
               }
-              return ListView.builder(
+              return FastScroller(
+                controller: _scroll,
                 itemCount: list.length,
-                itemExtent: 60,
-                itemBuilder: (context, i) => PhoneRow(
-                  image: Cover(app, list[i].coverArt, size: 52, radius: 4),
-                  title: list[i].title,
-                  subtitle: songLine(app, list[i]),
-                  onTap: () => play(i),
-                  onMenu: (at) => menu(list[i], at),
+                label: (i) => _label(list[i]),
+                child: ListView.builder(
+                  controller: _scroll,
+                  itemCount: list.length,
+                  itemExtent: 60,
+                  itemBuilder: (context, i) => PhoneRow(
+                    image: Cover(app, list[i].coverArt, size: 52, radius: 4),
+                    title: list[i].title,
+                    subtitle: songLine(app, list[i]),
+                    onTap: () => play(i),
+                    onMenu: (at) => menu(list[i], at),
+                  ),
                 ),
               );
             },
