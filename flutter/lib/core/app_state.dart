@@ -59,6 +59,7 @@ class AppState extends ChangeNotifier {
   HomeWidgetSync? homeWidget;
   bool _awake = false;
   String _supportDir = '';
+  String get supportDir => _supportDir;
   DeviceSync? sync;
   void Function(String message)? onMessage;
 

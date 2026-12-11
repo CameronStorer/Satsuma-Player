@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../browse_pages.dart' show GenreScreen;
-import '../library_pages.dart' show cachedLoad, loadAllAlbums, loadAllSongs;
+import '../library_pages.dart' show cachedLoad, libraryRefreshed, loadAllAlbums, loadAllSongs;
 import '../nav.dart';
 import '../screens.dart' show albumEntry, createPlaylistDialog, loadPlaylists, playlistEntry;
 import '../track_table.dart' show sortSongs;
@@ -153,9 +153,9 @@ class _PhoneTracksState extends State<PhoneTracks> {
   Widget build(BuildContext context) {
     final app = widget.app;
     final grid = app.get<bool>('phoneTracksGrid');
-    return ValueListenableBuilder(
-      valueListenable: app.library,
-      builder: (context, _, _) => FutureBuilder<List<Song>>(
+    return ListenableBuilder(
+      listenable: Listenable.merge([app.library, libraryRefreshed]),
+      builder: (context, _) => FutureBuilder<List<Song>>(
         future: cachedLoad(app, 'tracks', () => loadAllSongs(app)),
         builder: (context, snap) {
           var all = sortSongs(snap.data ?? const [], _sort);
@@ -293,9 +293,9 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
         ),
       );
     }
-    return ValueListenableBuilder(
-      valueListenable: app.library,
-      builder: (context, _, _) => FutureBuilder<List<Album>>(
+    return ListenableBuilder(
+      listenable: Listenable.merge([app.library, libraryRefreshed]),
+      builder: (context, _) => FutureBuilder<List<Album>>(
         future: cachedLoad(app, 'albums', () => loadAllAlbums(app)),
         builder: (context, snap) => PhoneTabPage(
           title: 'Albums',

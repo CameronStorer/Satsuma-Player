@@ -55,6 +55,10 @@ class _PhoneHomeState extends State<PhoneHome> {
       _fetch('playlists', () => loadPlaylists(app)),
       _fetch('genres', () => cachedLoad(app, 'genreList', () => s.genreList())),
       _fetch('added', () => s.albums('newest', size: 20)),
+      _fetch('releases', () {
+        final year = '${DateTime.now().year}';
+        return s.albums('byYear', size: 20, extra: {'fromYear': year, 'toYear': year});
+      }),
       _fetch('frequent', () => s.albums('frequent', size: 20)),
       _fetch('recent', () => s.albums('recent', size: 20)),
       _fetch('onRepeat', () => hub.home().then((h) => h?.onRepeat ?? <Song>[])),
@@ -142,6 +146,17 @@ class _PhoneHomeState extends State<PhoneHome> {
             ]);
           },
         ),
+        _ListCarousel<Album>(
+          title: 'New releases',
+          data: _get('releases'),
+          row: (context, list, i) => _ListRow(
+            image: Cover(app, list[i].coverArt, size: 52, radius: 4),
+            title: list[i].name,
+            subtitle: list[i].artist,
+            onTap: () => nav.open(albumEntry(app, list[i])),
+            onMore: (at) => showAlbumMenu(context, app, list[i], at),
+          ),
+        ),
         for (final (title, key) in [('Recently added', 'added'), ('Most played', 'frequent'), ('Recently played', 'recent')])
           _Row<Album>(
             title: title,
@@ -154,15 +169,15 @@ class _PhoneHomeState extends State<PhoneHome> {
               onTap: () => nav.open(albumEntry(app, list[i])),
             ),
           ),
-        _Row<Song>(
+        _ListCarousel<Song>(
           title: 'On repeat',
           data: _get('onRepeat'),
-          height: 130 + 50,
-          item: (context, list, i) => _Square(
-            image: Cover(app, list[i].coverArt, size: 130, radius: 6),
+          row: (context, list, i) => _ListRow(
+            image: Cover(app, list[i].coverArt, size: 52, radius: 4),
             title: list[i].title,
             subtitle: list[i].artist,
             onTap: () => app.engine!.setQueue(list, i),
+            onMore: (at) => showSongMenu(context, app, list[i], at),
           ),
         ),
       ]),
@@ -269,6 +284,112 @@ class _Row<T> extends StatelessWidget {
       ),
     ]);
   }
+}
+
+/// The old app's list carousels (New releases, On repeat): pages of up to five rows that snap
+/// sideways, with dots under them (a horizontal GridLayoutManager + PagerSnapHelper there).
+class _ListCarousel<T> extends StatefulWidget {
+  const _ListCarousel({super.key, required this.title, required this.data, required this.row});
+  final String title;
+  final List<T>? data;
+  final Widget Function(BuildContext context, List<T> list, int i) row;
+
+  @override
+  State<_ListCarousel<T>> createState() => _ListCarouselState<T>();
+}
+
+class _ListCarouselState<T> extends State<_ListCarousel<T>> {
+  static const _perPage = 5, _rowHeight = 56.0;
+  final _page = ValueNotifier(0);
+
+  @override
+  void dispose() {
+    _page.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.data;
+    if (list != null && list.isEmpty) return const SizedBox.shrink();
+    final pages = list == null ? 1 : (list.length / _perPage).ceil();
+    final rows = list == null ? _perPage : min(_perPage, list.length);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _Title(title: widget.title),
+      SizedBox(
+        height: rows * _rowHeight,
+        child: list == null
+            ? null
+            : PageView.builder(
+                itemCount: pages,
+                onPageChanged: (p) => _page.value = p,
+                itemBuilder: (context, p) => Column(children: [
+                  for (var i = p * _perPage; i < min(list.length, (p + 1) * _perPage); i++)
+                    SizedBox(height: _rowHeight, child: widget.row(context, list, i)),
+                ]),
+              ),
+      ),
+      if (pages > 1)
+        ValueListenableBuilder(
+          valueListenable: _page,
+          builder: (context, page, _) => Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var p = 0; p < pages; p++)
+                Container(
+                  width: 6,
+                  height: 6,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: PhoneText.title.withValues(alpha: p == page ? 1 : 0.3)),
+                ),
+            ]),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// item_horizontal_album.xml / item_horizontal_track.xml: 52dp cover, title and artist, more.
+class _ListRow extends StatelessWidget {
+  const _ListRow({required this.image, required this.title, required this.subtitle, required this.onTap, required this.onMore});
+  final Widget image;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  final void Function(Offset at) onMore;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        onLongPress: () {
+          final box = context.findRenderObject() as RenderBox;
+          onMore(box.localToGlobal(box.size.center(Offset.zero)));
+        },
+        child: Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Row(children: [
+            image,
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelMedium),
+                  Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelSmall),
+                ]),
+              ),
+            ),
+            Builder(
+              builder: (context) => IconButton(
+                icon: Icon(Icons.more_vert, color: PhoneText.subtitle, size: 20),
+                onPressed: () {
+                  final box = context.findRenderObject() as RenderBox;
+                  onMore(box.localToGlobal(box.size.center(Offset.zero)));
+                },
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _Square extends StatelessWidget {
