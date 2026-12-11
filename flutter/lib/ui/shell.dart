@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -329,6 +330,66 @@ class _QueuePanelState extends State<QueuePanel> {
     if (_scroll.hasClients) _scroll.animateTo(at.clamp(0, _scroll.position.maxScrollExtent), duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
   }
 
+  /// The queue with lyrics under it, split by a bar you can drag (1.2's sidebar lyrics). Dragging
+  /// the lyrics to the bottom folds them into a strip; click or drag it up to open them again.
+  double? _dragSplit;
+  bool _stripDrag = false;
+  Widget _withLyrics(Widget queue) => LayoutBuilder(builder: (context, box) {
+        final total = box.maxHeight;
+        final saved = app.get<int>('queueLyricsSplit') / 100;
+        final split = _dragSplit ?? saved;
+        final folded = split < 0.1;
+        const strip = 30.0;
+        final double lyricsH = folded ? strip : (total * split).clamp(90.0, max(90.0, total - 90));
+        void open() => app.set('queueLyricsSplit', 40);
+        void dragging(DragUpdateDetails d) => setState(() => _dragSplit = ((_dragSplit ?? (folded ? strip / total : split)) - d.delta.dy / total).clamp(0.0, 0.85));
+        void dropped(DragEndDetails _) {
+          final v = _dragSplit ?? split;
+          setState(() => _dragSplit = null);
+          app.set('queueLyricsSplit', v < 0.1 ? 0 : (v * 100).round());
+        }
+        return Column(children: [
+          Expanded(child: queue),
+          MouseRegion(
+            cursor: SystemMouseCursors.resizeRow,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: dragging,
+              onVerticalDragEnd: dropped,
+              child: SizedBox(height: 7, child: Center(child: Divider(height: 1, color: SatsumaColors.divider))),
+            ),
+          ),
+          SizedBox(
+            height: lyricsH,
+            // The same detector stays while dragging up from the folded strip, or the drag would
+            // end the moment the lyrics replace the strip.
+            child: GestureDetector(
+              onVerticalDragStart: folded ? (_) => _stripDrag = true : null,
+              onVerticalDragUpdate: folded || _stripDrag ? dragging : null,
+              onVerticalDragEnd: folded || _stripDrag
+                  ? (d) {
+                      _stripDrag = false;
+                      dropped(d);
+                    }
+                  : null,
+              child: folded && _dragSplit == null
+                  ? InkWell(
+                      onTap: open,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Row(children: [
+                          Text('Lyrics', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: SatsumaColors.muted)),
+                          const Spacer(),
+                          Icon(LucideIcons.chevronUp, size: 16, color: SatsumaColors.muted),
+                        ]),
+                      ),
+                    )
+                  : LyricsView(app: app),
+            ),
+          ),
+        ]);
+      });
+
   Future<void> _save() async {
     final e = app.engine!;
     await app.subsonic!.savePlayQueue([for (final s in e.queue) if (s.url == null) s.id], e.current?.url == null ? e.current?.id : null, e.position);
@@ -468,11 +529,7 @@ class _QueuePanelState extends State<QueuePanel> {
               SizedBox(width: engine.queue.isEmpty ? 0 : 40),
             ]),
           ),
-          Expanded(flex: 3, child: queue),
-          if (app.get<bool>('sidebarLyrics')) ...[
-            Divider(height: 1, color: SatsumaColors.divider),
-            Expanded(flex: 2, child: LyricsView(app: app)),
-          ],
+          Expanded(child: app.get<bool>('sidebarLyrics') ? _withLyrics(queue) : queue),
         ]),
       ),
     );

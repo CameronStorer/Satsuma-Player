@@ -170,7 +170,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
     return Stack(children: [
       Positioned.fill(
         child: app.get<bool>('artistBackground')
-            ? HeaderBackground(image: d.info.image ?? app.subsonic?.coverUrl('ar-${widget.id}', size: 600), blur: app.get<int>('artistBackgroundBlur'))
+            ? HeaderBackground(image: d.info.image ?? app.subsonic?.coverUrl('ar-${widget.id}', size: 600), blur: app.get<int>('artistBackgroundBlur'), fallback: app.subsonic?.coverUrl(d.albums.firstOrNull?.coverArt, size: 600))
             : CustomPaint(painter: FadePainter(Color.lerp(_tint ?? const Color(0xFF7A7A7A), Colors.black, 0.34)!)),
       ),
       Padding(
@@ -257,6 +257,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
   Future<void> _menu(BuildContext context, List<Song> songs, Offset at) async {
     final app = widget.app;
     final choice = await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
       context: context,
       position: menuAt(context, at),
       items: const [

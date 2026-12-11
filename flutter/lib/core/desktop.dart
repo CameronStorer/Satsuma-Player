@@ -1,5 +1,6 @@
+import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show Size;
+import 'dart:ui' show Rect, Size;
 
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
@@ -27,8 +28,13 @@ class DesktopIntegration {
     // the player bar all fit.
     // (Not on the phone-layout test rig, SATSUMA_PHONE=1, which runs at phone size.)
     if (Platform.environment['SATSUMA_PHONE'] != '1') _window?.minimumSize = const Size(760, 520).toNative();
+    _restoreBounds();
     // Closing the window hides it to the tray when that setting is on.
     _window?.addListener((event) {
+      if (event is WindowMovedEvent || event is WindowResizedEvent || event is WindowMaximizedEvent || event is WindowRestoredEvent) {
+        _boundsTimer?.cancel();
+        _boundsTimer = Timer(const Duration(milliseconds: 500), _saveBounds);
+      }
       if (event is! WindowCloseRequestedEvent || _exiting) return;
       event.request.cancel();
       if (!_quitting && _tray != null && app.get<bool>('closeToTray')) {
@@ -84,6 +90,30 @@ class DesktopIntegration {
   }
 
   Window? get _window => WindowManager.instance.getCurrent();
+
+  // Where the window was and how big, so it opens the same way next time (1.2 did).
+  Timer? _boundsTimer;
+  void _restoreBounds() {
+    final w = _window;
+    final saved = app.prefs.getString('windowBounds')?.split(',').map(double.tryParse).toList();
+    if (w == null || Platform.environment['SATSUMA_PHONE'] == '1') return;
+    if (saved != null && saved.length == 4 && !saved.contains(null) && saved[2]! >= 400 && saved[3]! >= 300 && saved[0]! > -200 && saved[1]! > -200) {
+      final r = Rect.fromLTWH(saved[0]!, saved[1]!, saved[2]!, saved[3]!).toNative();
+      w.bounds = r;
+      // Some window systems place a new window after the first frame: put it back once more.
+      Future<void>.delayed(const Duration(milliseconds: 300), () => w.bounds = r);
+    }
+    if (app.prefs.getBool('windowMaximized') ?? false) w.maximize();
+  }
+
+  void _saveBounds() {
+    final w = _window;
+    if (w == null || w.isMinimized || w.isFullScreen) return;
+    app.prefs.setBool('windowMaximized', w.isMaximized);
+    if (w.isMaximized) return; // keep the size it had before, for un-maximizing next time
+    final r = w.bounds.toRect();
+    app.prefs.setString('windowBounds', '${r.left},${r.top},${r.width},${r.height}');
+  }
   bool _quitting = false;
 
   void show() {
@@ -102,6 +132,7 @@ class DesktopIntegration {
   bool _exiting = false;
   Future<void> _exit() async {
     _exiting = true;
+    _saveBounds();
     _window?.hide();
     _tray?.setVisible(false);
     await app.shutdown().timeout(const Duration(seconds: 3), onTimeout: () {});

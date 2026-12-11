@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../core/library_cache.dart';
 import '../core/models.dart';
 import 'nav.dart';
 import 'screens.dart';
@@ -521,42 +522,61 @@ void _patchCached(String id, int? rating, bool? starred) {
   }
 }
 
+/// Bumped when a library list shown from disk is replaced by the server's fresh copy, so pages
+/// showing it pick the new one up.
+final libraryRefreshed = ValueNotifier(0);
+
+const _onDisk = {'tracks', 'albums'};
+
 /// The big library lists (all tracks, all albums) load once per session, so leaving a page and
-/// coming back is instant; the page's refresh button loads them again.
+/// coming back is instant; the page's refresh button loads them again. Tracks and albums are
+/// also saved on disk: after a restart the saved copy shows at once while the server's loads.
 Future<T> cachedLoad<T>(AppState app, String key, Future<T> Function() load, {bool refresh = false}) {
   final k = '${app.subsonic?.server}|${app.subsonic?.user}|${app.library.value}|$key';
   app.onItemSaved ??= _patchCached;
+  final disk = _onDisk.contains(key) ? LibraryCache(app.supportDir) : null;
+  Future<Object?> fetch() => load().then((v) {
+        _loaded[k] = v;
+        if (disk != null) disk.save(k, (v as List).cast<Object>());
+        return v as Object?;
+      });
   if (refresh) _loads.remove(k);
-  final f = _loads.putIfAbsent(
-    k,
-    () => load().then((v) {
-      _loaded[k] = v;
-      return v;
-    }).catchError((Object e) {
+  final f = _loads.putIfAbsent(k, () async {
+    try {
+      final saved = refresh ? null : await disk?.read(k, albums: key == 'albums');
+      if (saved == null) return await fetch();
+      final typed = key == 'albums' ? saved.cast<Album>().toList() : saved.cast<Song>().toList();
+      _loaded[k] = typed;
+      fetch().then((v) {
+        _loads[k] = Future.value(v);
+        libraryRefreshed.value++;
+      }, onError: (_) {});
+      return typed;
+    } catch (e) {
       _loads.remove(k);
-      throw e;
-    }),
-  );
+      rethrow;
+    }
+  });
   return f.then((v) => v as T);
 }
 
-/// Every song in the library (up to 5000), a page at a time.
+/// Every song in the library, a page at a time.
 Future<List<Song>> loadAllSongs(AppState app) async {
   final all = <Song>[];
   while (true) {
     final page = await app.subsonic!.allSongs(offset: all.length);
     all.addAll(page);
-    if (page.length < 500 || all.length >= 5000) return all;
+    if (page.length < 500) return all;
   }
 }
 
-/// Every album in the library (up to 5000), a page at a time.
+/// Every album in the library, a page at a time.
 Future<List<Album>> loadAllAlbums(AppState app) async {
   final all = <Album>[];
   while (true) {
     final page = await app.subsonic!.albums('alphabeticalByName', size: 500, offset: all.length);
     all.addAll(page);
-    if (page.length < 500 || all.length >= 5000) return all;
+    if (page.length < 500) return all;
   }
 }
 
@@ -628,6 +648,23 @@ class _SongListPageState extends State<SongListPage> {
   int _seed = 0;
 
   void _refresh() => setState(() => _songs = _load(refresh: true));
+
+  // The list shown from disk at startup was replaced by the server's.
+  void _fresh() {
+    if (widget.cacheKey != null) setState(() => _songs = _load());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    libraryRefreshed.addListener(_fresh);
+  }
+
+  @override
+  void dispose() {
+    libraryRefreshed.removeListener(_fresh);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<List<Song>>(
@@ -829,7 +866,18 @@ class _AlbumListPageState extends State<AlbumListPage> {
   @override
   void initState() {
     super.initState();
+    libraryRefreshed.addListener(_fresh);
     if (_filters.recent) WidgetsBinding.instance.addPostFrameCallback((_) => _changed());
+  }
+
+  void _fresh() {
+    if (widget.cacheKey != null) setState(() => _albums = _load());
+  }
+
+  @override
+  void dispose() {
+    libraryRefreshed.removeListener(_fresh);
+    super.dispose();
   }
   String _query = '';
   bool _table = false;

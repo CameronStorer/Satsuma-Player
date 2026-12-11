@@ -178,7 +178,7 @@ List<(String, String, VoidCallback)> defaultHotkeys(AppState app, AppNav nav, vo
       ('Zoom out', 'Ctrl+-', () => app.set('zoom', (app.get<int>('zoom') - 5).clamp(50, 300))),
     ],
     ('Volume mute', 'Ctrl+M', e.toggleMute),
-    ('Toggle shuffle', 'Ctrl+S', e.shuffleUpcoming),
+    ('Toggle shuffle', 'Ctrl+S', e.toggleShuffle),
     ('Toggle repeat', 'Ctrl+R', e.cycleRepeat),
     ('Toggle full screen player', 'Ctrl+Shift+P', () => togglePanel('fullscreen')),
     ('Toggle queue', 'Ctrl+Shift+Q', () => togglePanel('queue')),

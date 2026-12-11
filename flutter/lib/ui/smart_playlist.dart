@@ -342,6 +342,6 @@ Future<void> deleteSongsFromServer(BuildContext context, AppState app, List<Song
   }
   app.onMessage?.call(deleted.length == songs.length
       ? 'Deleted ${deleted.length == 1 ? songs.first.title : '${deleted.length} songs'}'
-      : 'Deleted ${deleted.length} of ${songs.length}; the server could not find the other files');
+      : 'Deleted ${deleted.length} of ${songs.length}. The Satsuma server could not find the other files: it needs to see your music folder (set NAVIDROME_MUSIC_FOLDER if its path differs from Navidrome\'s).');
   app.libraryChanged();
 }

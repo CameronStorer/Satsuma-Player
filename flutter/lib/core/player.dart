@@ -152,7 +152,7 @@ class PlayerEngine extends ChangeNotifier {
 
   /// Replaces the queue and starts at [start]. With [play] false it loads paused, for picking
   /// up another device's session.
-  Future<void> setQueue(List<Song> songs, int start, {Duration at = Duration.zero, bool play = true}) async {
+  Future<void> setQueue(List<Song> songs, int start, {Duration at = Duration.zero, bool play = true, bool shuffleOn = false}) async {
     if (songs.isEmpty) return;
     // A play the user started (not a pickup from another device): filters and confirmation.
     if (play) {
@@ -161,6 +161,19 @@ class PlayerEngine extends ChangeNotifier {
       if (songs.isEmpty) return;
       start = max(0, songs.indexOf(first));
       if (queue.isNotEmpty && confirmReplace != null && !await confirmReplace!()) return;
+      if (shuffleOn && !shuffle) {
+        shuffle = true;
+        notifyListeners();
+      }
+    }
+    if (play && shuffle && songs.length > 2) {
+      // Shuffle on: the chosen song first, then the rest in random order.
+      _unshuffled = [for (final x in songs) x.id];
+      final chosen = songs[start.clamp(0, songs.length - 1)];
+      songs = [chosen, ...([...songs]..removeAt(start.clamp(0, songs.length - 1)))..shuffle()];
+      start = 0;
+    } else if (play) {
+      _unshuffled = [for (final x in songs) x.id];
     }
     _upNext = 0;
     _userJump = true;
@@ -212,18 +225,55 @@ class PlayerEngine extends ChangeNotifier {
     }
   }
 
-  /// Shuffles what's left after the current song (the current one keeps playing).
-  Future<void> shuffleUpcoming() async {
-    // Up next songs stay where they are.
-    final first = index + 1 + (upNextQueue ? min<int>(_upNext, _medias.length - index - 1) : 0);
-    final count = _medias.length - first;
-    final order = List.generate(count, (i) => i)..shuffle();
+  // Up next songs stay where they are.
+  int get _firstShufflable => index + 1 + (upNextQueue ? min<int>(_upNext, _medias.length - index - 1) : 0);
+
+  /// Puts the songs after [_firstShufflable] in [order] (positions among them).
+  Future<void> _reorderUpcoming(List<int> order) async {
+    final first = _firstShufflable;
     // Build the new order front to back: take each picked song from where it sits now.
     final picked = [for (final o in order) _medias[first + o]];
     for (var i = 0; i < picked.length; i++) {
       final from = _medias.indexOf(picked[i], first + i);
       if (from >= 0) await move(from, first + i);
     }
+  }
+
+  /// Shuffles what's left after the current song once more (the current one keeps playing).
+  Future<void> shuffleUpcoming() => _reorderUpcoming(List.generate(_medias.length - _firstShufflable, (i) => i)..shuffle());
+
+  /// Shuffle on: what's next plays in a new random order each time it is turned on, and so do
+  /// new queues. Off: back to the order the songs had.
+  bool shuffle = false;
+  List<String> _unshuffled = const [];
+
+  Future<void> toggleShuffle() => setShuffle(!shuffle);
+
+  /// A page's Shuffle button: turns shuffle on and plays [songs] from a random one.
+  Future<void> playShuffled(List<Song> songs) async {
+    if (songs.isEmpty) return;
+    await setQueue(songs, Random().nextInt(songs.length), shuffleOn: true);
+  }
+
+  Future<void> setShuffle(bool on) async {
+    if (on == shuffle) return;
+    shuffle = on;
+    notifyListeners();
+    if (on) {
+      _unshuffled = [for (final m in _medias) '${m.extras?['id']}'];
+      return shuffleUpcoming();
+    }
+    // Back to the order from before shuffling; songs added since go after them, as they are.
+    final rank = <String, List<int>>{};
+    for (var i = 0; i < _unshuffled.length; i++) {
+      rank.putIfAbsent(_unshuffled[i], () => []).add(i);
+    }
+    final upcoming = _medias.sublist(_firstShufflable);
+    final keys = [
+      for (var i = 0; i < upcoming.length; i++)
+        (r: rank['${upcoming[i].extras?['id']}']?.isNotEmpty == true ? rank['${upcoming[i].extras?['id']}']!.removeAt(0) : (1 << 30) + i, i: i),
+    ]..sort((a, b) => a.r.compareTo(b.r));
+    await _reorderUpcoming([for (final k in keys) k.i]);
   }
 
   PlaylistMode repeat = PlaylistMode.none;

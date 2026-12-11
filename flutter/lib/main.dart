@@ -35,6 +35,10 @@ String? _bundledMpv() {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Headphone media buttons arrive as key presses, which would switch Flutter to keyboard focus
+  // rings and leave a grey highlight on the last tapped button (the play button). Phones never
+  // show those.
+  if (phoneUi) FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTouch;
   if (isDesktop && !phoneUi) SmoothWheel.install();
   MediaKit.ensureInitialized(libmpv: _bundledMpv());
   final app = await AppState.load();
@@ -130,7 +134,7 @@ class _SatsumaAppState extends State<SatsumaApp> with WidgetsBindingObserver {
   String _themeKey() {
     roundedCorners = !phoneUi || widget.app.get<bool>('phoneRounded');
     return phoneUi
-      ? '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')} ${_phoneLight()} ${widget.app.get<int>('phoneAccent')} ${widget.app.get<bool>('phoneRounded')}'
+      ? '${widget.app.get<bool>('phoneDynamicColor')}${widget.app.get<bool>('phoneAmoled')} ${_phoneLight()} ${widget.app.get<int>('phoneAccent')} ${widget.app.get<bool>('phoneRounded')} ${widget.app.get<String>('phoneFont')}'
       : _applyDesktopTheme();
   }
 
@@ -175,10 +179,24 @@ class _SatsumaAppState extends State<SatsumaApp> with WidgetsBindingObserver {
                     amoled: widget.app.get<bool>('phoneAmoled'),
                     light: _phoneLight(),
                     accent: Color(widget.app.get<int>('phoneAccent')),
+                    font: widget.app.get<String>('phoneFont') == 'system' ? null : widget.app.get<String>('phoneFont'),
                   )
                 : satsumaTheme(),
             debugShowCheckedModeBanner: false,
-            builder: (context, child) => isDesktop ? _Zoom(app: widget.app, child: child!) : child!,
+            builder: (context, child) => isDesktop
+                ? _Zoom(app: widget.app, child: child!)
+                // Phone text size, on top of the system's own setting.
+                : MediaQuery.withClampedTextScaling(
+                    minScaleFactor: 0,
+                    child: Builder(
+                      builder: (context) => MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          textScaler: TextScaler.linear(MediaQuery.textScalerOf(context).scale(1) * widget.app.get<int>('phoneTextScale') / 100),
+                        ),
+                        child: child!,
+                      ),
+                    ),
+                  ),
             home: ListenableBuilder(
               listenable: widget.app,
               builder: (context, _) => widget.app.subsonic == null ? LoginPage(app: widget.app) : Shell(app: widget.app),

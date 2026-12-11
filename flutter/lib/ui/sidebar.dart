@@ -122,6 +122,7 @@ class _SidebarState extends State<Sidebar> {
 
   Future<void> _collectionMenu(BuildContext context, AppState app, AppNav nav, Collection c, Offset at) async {
     final pick = await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
       context: context,
       position: menuAt(context, at),
       items: const [

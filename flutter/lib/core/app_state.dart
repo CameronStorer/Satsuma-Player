@@ -59,6 +59,7 @@ class AppState extends ChangeNotifier {
   HomeWidgetSync? homeWidget;
   bool _awake = false;
   String _supportDir = '';
+  String get supportDir => _supportDir;
   DeviceSync? sync;
   void Function(String message)? onMessage;
 
@@ -99,6 +100,7 @@ class AppState extends ChangeNotifier {
   /// Settings that stay on this device.
   static const local = <String, Object>{
     'closeToTray': false,
+    'queueLyricsSplit': 40, // % of the queue sidebar for lyrics; 0 = folded
     'homeCarousel': true,
     'sidebarPlaylistMode': 'expanded', // or compact (name only)
     'sidebarPlaylistSorting': false,
@@ -142,11 +144,23 @@ class AppState extends ChangeNotifier {
     'phoneAmoled': true,
     'phoneThemeMode': 'dark', // 1.2 Android Theme: dark, light or system
     'phoneAccent': 0xFFFF8C00, // used when wallpaper colors are off
-    'phoneRounded': true, // 1.2 Android Rounded corners (covers and cards)
+    'phoneRounded': true,
+    'phoneFont': 'Inter', // Inter, Poppins or 'system' (the phone's own font)
+    'phoneTextScale': 100, // percent
+    'showSongRating': false, // 1.2 Android: stars in song lists
+    'showTrackNumber': true, // 1.2 Android: track numbers on album pages
+    'recentChronological': true, // 1.2 Android: recent searches newest first (off: A-Z) // 1.2 Android Rounded corners (covers and cards)
+    'bluetoothAutoPlay': true, // play when Bluetooth audio connects (read by BluetoothAutoPlay.java)
+    'phonePlaylistSort': 'order', // song order on phone playlist pages
+    'phonePlayerDevices': false, // devices button on the phone player (off: the bottom row stays tidy)
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
     'phonePlaylistGrid': true,
     'phoneTracksGrid': false,
-    'phoneLibraryGenres': false, // the Library tab shows genres instead of albums
+    'phoneLibraryView': 'albums', // the Library tab: albums, artists or genres
+    'phoneAlbumSort': 'name',
+    'phoneAlbumsGrid': true,
+    'phoneArtistSort': 'name',
+    'phoneArtistsGrid': true,
     // From the 1.2 Android app's settings.
     'hotkeyBindings': '', // JSON: hotkey label -> keys, only those changed from the defaults
     'globalHotkeys': '', // comma list of hotkey labels registered with the system
@@ -414,6 +428,60 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // This device's own last queue, song, position and volume, kept locally so a restart picks
+  // up where it stopped even without the Satsuma server or live sync.
+  Timer? _sessionTimer, _sessionTick;
+  // Songs from the Satsuma server (mixes, On repeat, other devices) carry no rating or favorite:
+  // read the playing song's from the music server, so the player shows what is saved there.
+  String? _checkedStats;
+  void _refreshStats() {
+    final s = engine?.current;
+    if (s == null || s.id == _checkedStats || s.url != null) return;
+    _checkedStats = s.id;
+    subsonic?.song(s.id).then((fresh) {
+      if (fresh != null && (fresh.rating != s.rating || fresh.starred != s.starred)) _patch(s.id, rating: fresh.rating, starred: fresh.starred);
+    }, onError: (_) {});
+  }
+
+  void _sessionChanged() {
+    _refreshStats();
+    _sessionTimer?.cancel();
+    _sessionTimer = Timer(const Duration(seconds: 2), _saveSession);
+  }
+
+  Future<void> _saveSession() async {
+    _sessionTimer?.cancel();
+    final e = engine;
+    if (e == null) return;
+    if (_prefs.getDouble('volume') != e.volume) await _prefs.setDouble('volume', e.volume);
+    if (_prefs.getBool('shuffle') != e.shuffle) await _prefs.setBool('shuffle', e.shuffle);
+    final local = [for (final s in e.queue) if (s.url == null) s]; // not radio streams
+    if (local.isEmpty || e.current == null) return;
+    final at = local.indexOf(e.current!);
+    if (at < 0) return;
+    final from = max(0, at - 100);
+    final part = local.sublist(from, min(local.length, at + 400));
+    await _prefs.setString('lastSession', jsonEncode({
+      'queue': [for (final s in part) s.toJson()],
+      'index': at - from,
+      'position': e.position.inMilliseconds,
+    }));
+  }
+
+  Future<void> _restoreSession() async {
+    final raw = _prefs.getString('lastSession');
+    final e = engine;
+    if (raw == null || e == null || e.queue.isNotEmpty) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final songs = [for (final s in j['queue'] as List) Song.fromJson(s as Map<String, dynamic>)];
+      if (songs.isEmpty) return;
+      await e.setQueue(songs, (j['index'] as int).clamp(0, songs.length - 1), at: Duration(milliseconds: j['position'] as int? ?? 0), play: false);
+    } catch (_) {
+      // An old or broken save: start empty.
+    }
+  }
+
   /// Saves a rating or favorite on the server: tries again once, then says so when it fails,
   /// so a change is never lost without a word. True when saved.
   Future<bool> _save(Future<void> Function() call, String what) async {
@@ -460,6 +528,7 @@ class AppState extends ChangeNotifier {
 
   /// Before the app exits: tell the other devices where playback stopped, then stop the player.
   Future<void> shutdown() async {
+    await _saveSession();
     try {
       await sync?.report(force: true).timeout(const Duration(seconds: 2));
     } catch (_) {}
@@ -595,6 +664,13 @@ class AppState extends ChangeNotifier {
     downloads = DownloadJobs(hub: hub!, subsonic: client, onMessage: (m) => onMessage?.call(m), onLibraryChanged: libraryChanged);
     _sampleRate = null;
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
+    engine!.setVolume(_prefs.getDouble('volume') ?? 100);
+    engine!.shuffle = _prefs.getBool('shuffle') ?? false;
+    _restoreSession();
+    engine!.addListener(_sessionChanged);
+    _sessionTick ??= Timer.periodic(const Duration(seconds: 15), (_) {
+      if (engine?.playing ?? false) _saveSession(); // the position, in case the app is killed
+    });
     sleepTimer = SleepTimer(engine!);
     discord?.dispose();
     discord = !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? (DiscordPresence(engine!)..start()) : null;

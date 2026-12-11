@@ -108,6 +108,11 @@ class Song {
         if (track != null) 'track': track,
         if (starred) 'starred': true,
         if (rating > 0) 'userRating': rating,
+        if (size > 0) 'size': size,
+        if (playCount > 0) 'playCount': playCount,
+        if (created.isNotEmpty) 'created': created,
+        if (bitRate > 0) 'bitRate': bitRate,
+        if (suffix.isNotEmpty) 'suffix': suffix,
       };
 }
 
@@ -167,6 +172,24 @@ class Album {
         compilation: j['isCompilation'] == true,
         releaseType: (j['releaseTypes'] as List?)?.whereType<String>().firstOrNull ?? 'Album',
       );
+
+  /// Everything [Album.fromJson] reads back, for the saved library list.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'artist': artist,
+        if (coverArt != null) 'coverArt': coverArt,
+        if (year != null) 'year': year,
+        if (artistId != null) 'artistId': artistId,
+        if (genre != null) 'genre': genre,
+        'songCount': songCount,
+        'duration': duration,
+        if (starred) 'starred': true,
+        if (playCount > 0) 'playCount': playCount,
+        if (rating > 0) 'userRating': rating,
+        if (compilation) 'isCompilation': true,
+        'releaseTypes': [releaseType],
+      };
 }
 
 /// A daily mix from the hub: songs come as hub song objects.

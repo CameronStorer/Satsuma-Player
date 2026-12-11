@@ -379,7 +379,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 2),
                                   decoration: BoxDecoration(
-                                    color: const Color(0x800C0C0C),
+                                    color: SatsumaColors.background.withValues(alpha: 0.5),
                                     borderRadius: BorderRadius.circular(5),
                                     border: Border.all(color: SatsumaColors.border),
                                   ),
@@ -415,6 +415,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
     final o = app.offline;
     final saved = o != null && songs.isNotEmpty && songs.every((s) => o.has(s.id));
     final choice = await showMenu<String>(
+      popUpAnimationStyle: AnimationStyle.noAnimation, // 1.2 menus open and close at once
       context: context,
       position: menuAt(context, at),
       items: [
@@ -461,8 +462,11 @@ class FadePainter extends CustomPainter {
 
 /// 1.2's album/artist background image: the art blurred at 70% under a fade into the page.
 class HeaderBackground extends StatelessWidget {
-  const HeaderBackground({super.key, required this.image, required this.blur});
+  const HeaderBackground({super.key, required this.image, required this.blur, this.fallback});
   final String? image;
+
+  /// Shown when [image] fails to load (an artist with no image of its own).
+  final String? fallback;
 
   /// In rem (16 px), like 1.2's setting.
   final int blur;
@@ -479,7 +483,7 @@ class HeaderBackground extends StatelessWidget {
               opacity: 0.7,
               child: ImageFiltered(
                 imageFilter: ImageFilter.blur(sigmaX: blur * 16.0, sigmaY: blur * 16.0, tileMode: TileMode.decal),
-                child: Image.network(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()),
+                child: Image.network(image!, fit: BoxFit.cover, errorBuilder: (_, _, _) => fallback == null ? const SizedBox() : Image.network(fallback!, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
               ),
             ),
           ),

@@ -2,11 +2,14 @@ import 'dart:io';
 
 import 'package:dbus/dbus.dart';
 import 'package:http/http.dart' as http;
+import 'package:windows_notification/notification_message.dart';
+import 'package:windows_notification/windows_notification.dart';
 
 import 'player.dart';
 
 /// 1.2's "Enable song notifications": a desktop notification with the cover when the song
-/// changes. Linux (and other freedesktop desktops) through org.freedesktop.Notifications.
+/// changes. Linux (and other freedesktop desktops) through org.freedesktop.Notifications;
+/// Windows as a silent toast, under an app ID the app registers for itself (no shortcut needed).
 class SongNotifications {
   SongNotifications(this.engine);
   final PlayerEngine engine;
@@ -17,7 +20,10 @@ class SongNotifications {
   int _flip = 0;
   DBusClient? _bus;
 
-  static bool get supported => Platform.isLinux;
+  static bool get supported => Platform.isLinux || Platform.isWindows;
+
+  static const _windowsAppId = 'Finsuma.SatsumaPlayer';
+  WindowsNotification? _toasts;
 
   void start() => engine.addListener(_changed);
 
@@ -46,6 +52,7 @@ class SongNotifications {
         }
       }
       if (_shown != id) return; // the song changed again meanwhile
+      if (Platform.isWindows) return await _toast(title, body, image);
       final bus = _bus ??= DBusClient.session();
       final r = await bus.callMethod(
         destination: 'org.freedesktop.Notifications',
@@ -72,6 +79,24 @@ class SongNotifications {
     } catch (_) {
       // No notification server (or it refused): nothing to show.
     }
+  }
+
+  Future<void> _toast(String title, String body, String image) async {
+    if (_toasts == null) {
+      // Toasts from an unpackaged app need its app ID registered with a name and an icon.
+      final key = r'HKCU\Software\Classes\AppUserModelId\' + _windowsAppId;
+      final icon = '${File(Platform.resolvedExecutable).parent.path}\\data\\flutter_assets\\assets\\icon.png';
+      await Process.run('reg', ['add', key, '/v', 'DisplayName', '/t', 'REG_SZ', '/d', 'Satsuma Player', '/f']);
+      await Process.run('reg', ['add', key, '/v', 'IconUri', '/t', 'REG_SZ', '/d', icon, '/f']);
+      _toasts = WindowsNotification(applicationId: _windowsAppId);
+    }
+    final t = _toasts!;
+    await t.removeNotificationGroup('song').catchError((_) {});
+    final img = image.isEmpty ? '' : '<image placement="appLogoOverride" src="${_escape(Uri.file(image).toString())}"/>';
+    await t.showNotificationCustomTemplate(
+      NotificationMessage.fromCustomTemplate('song-$_flip', group: 'song'),
+      '<toast duration="short"><visual><binding template="ToastGeneric"><text>${_escape(title)}</text><text>${_escape(body)}</text>$img</binding></visual><audio silent="true"/></toast>',
+    );
   }
 
   // Notification servers may read the body as markup.
