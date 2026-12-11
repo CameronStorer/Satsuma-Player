@@ -26,6 +26,9 @@ class AppNav extends ChangeNotifier {
 
   NavEntry get current => _back.last;
 
+  /// The pages behind the current one, oldest first.
+  List<NavEntry> get history => List.unmodifiable(_back);
+
   /// Where this history started (the phone tab it was opened from).
   NavEntry get start => _back.first;
   bool get canBack => _back.length > 1;
@@ -54,6 +57,18 @@ class AppNav extends ChangeNotifier {
     interceptBack = null;
     _back
       ..clear()
+      ..add(e);
+    _forward.clear();
+    notifyListeners();
+  }
+
+  /// A top-level section with [base] behind it, so back returns there (the phone tabs sit on
+  /// Home, as in the old Android app).
+  void rootOver(NavEntry base, NavEntry e) {
+    interceptBack = null;
+    _back
+      ..clear()
+      ..add(base)
       ..add(e);
     _forward.clear();
     notifyListeners();

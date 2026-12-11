@@ -150,11 +150,16 @@ class AppState extends ChangeNotifier {
     'showSongRating': false, // 1.2 Android: stars in song lists
     'showTrackNumber': true, // 1.2 Android: track numbers on album pages
     'recentChronological': true, // 1.2 Android: recent searches newest first (off: A-Z) // 1.2 Android Rounded corners (covers and cards)
+    'phonePlaylistSort': 'order', // song order on phone playlist pages
     'phonePlayerDevices': false, // devices button on the phone player (off: the bottom row stays tidy)
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
     'phonePlaylistGrid': true,
     'phoneTracksGrid': false,
-    'phoneLibraryGenres': false, // the Library tab shows genres instead of albums
+    'phoneLibraryView': 'albums', // the Library tab: albums, artists or genres
+    'phoneAlbumSort': 'name',
+    'phoneAlbumsGrid': true,
+    'phoneArtistSort': 'name',
+    'phoneArtistsGrid': true,
     // From the 1.2 Android app's settings.
     'hotkeyBindings': '', // JSON: hotkey label -> keys, only those changed from the defaults
     'globalHotkeys': '', // comma list of hotkey labels registered with the system

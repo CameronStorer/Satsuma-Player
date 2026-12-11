@@ -7,7 +7,7 @@ import '../../core/models.dart';
 import '../browse_pages.dart' show GenreScreen;
 import '../library_pages.dart' show cachedLoad, libraryRefreshed, loadAllAlbums, loadAllSongs;
 import '../nav.dart';
-import '../screens.dart' show albumEntry, createPlaylistDialog, loadPlaylists, playlistEntry;
+import '../screens.dart' show albumEntry, artistEntry, createPlaylistDialog, loadPlaylists, playlistEntry;
 import '../track_table.dart' show sortSongs;
 import '../widgets.dart';
 import 'fast_scroller.dart';
@@ -231,8 +231,8 @@ class _PhoneTracksState extends State<PhoneTracks> {
   }
 }
 
-/// The 1.2 Android Library tab: the album catalogue (3 columns) or, with the label icon, genres;
-/// it remembers which one was used last.
+/// The 1.2 Android Library tab: the album catalogue (3 columns), artists or genres, picked from
+/// the view menu; it remembers the view, the sort and grid or list.
 class PhoneLibrary extends StatefulWidget {
   const PhoneLibrary({super.key, required this.app});
   final AppState app;
@@ -241,12 +241,12 @@ class PhoneLibrary extends StatefulWidget {
 }
 
 class _PhoneLibraryState extends State<PhoneLibrary> {
-  String _sort = 'name';
+  AppState get app => widget.app;
 
-  List<Album> _sorted(List<Album> all, String q) {
+  List<Album> _sorted(List<Album> all, String q, String sort) {
     final ql = q.toLowerCase();
     final list = [for (final a in all) if (q.isEmpty || '${a.name} ${a.artist}'.toLowerCase().contains(ql)) a];
-    switch (_sort) {
+    switch (sort) {
       case 'artist':
         list.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
       case 'year':
@@ -261,21 +261,40 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
     return list;
   }
 
+  Widget _viewMenu(String view) => PopupMenuButton<String>(
+        icon: Icon(switch (view) { 'artists' => Icons.person_outline, 'genres' => Icons.label_outline, _ => Icons.album_outlined }),
+        tooltip: 'Albums, artists or genres',
+        onSelected: (v) => app.set('phoneLibraryView', v, share: false),
+        itemBuilder: (_) => [
+          for (final (v, l) in const [('albums', 'Albums'), ('artists', 'Artists'), ('genres', 'Genres')]) CheckedPopupMenuItem(value: v, checked: v == view, child: Text(l)),
+        ],
+      );
+
+  Widget _gridToggle(String key) {
+    final grid = app.get<bool>(key);
+    return IconButton(
+      icon: Icon(grid ? Icons.view_list : Icons.grid_view),
+      tooltip: grid ? 'List view' : 'Grid view',
+      onPressed: () => app.set(key, !grid, share: false),
+    );
+  }
+
+  Widget _sortMenu(String key, List<(String, String)> options) =>
+      sortButton(app.get<String>(key), options, (v) => app.set(key, v, share: false));
+
   @override
   Widget build(BuildContext context) {
-    final app = widget.app;
-    final genres = app.get<bool>('phoneLibraryGenres');
-    final toggle = IconButton(
-      icon: Icon(genres ? Icons.album_outlined : Icons.label_outline),
-      tooltip: genres ? 'Albums' : 'Genres',
-      onPressed: () => app.set('phoneLibraryGenres', !genres, share: false),
-    );
-    if (genres) {
-      return FutureBuilder<List<({String name, int songs, int albums})>>(
+    final view = app.get<String>('phoneLibraryView');
+    if (view == 'genres') return _genres(context);
+    if (view == 'artists') return _artists(context);
+    return _albums(context);
+  }
+
+  Widget _genres(BuildContext context) => FutureBuilder<List<({String name, int songs, int albums})>>(
         future: cachedLoad(app, 'genreList', () => app.subsonic!.genreList()),
         builder: (context, snap) => PhoneTabPage(
           title: 'Genres',
-          actions: [toggle],
+          actions: [_viewMenu('genres')],
           body: (q) {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final list = [for (final g in snap.data!) if (q.isEmpty || g.name.toLowerCase().contains(q.toLowerCase())) g]
@@ -292,45 +311,117 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
           },
         ),
       );
-    }
-    return ListenableBuilder(
-      listenable: Listenable.merge([app.library, libraryRefreshed]),
-      builder: (context, _) => FutureBuilder<List<Album>>(
-        future: cachedLoad(app, 'albums', () => loadAllAlbums(app)),
+
+  Widget _artists(BuildContext context) => FutureBuilder<List<Artist>>(
+        future: cachedLoad(app, 'artists', () => app.subsonic!.artists()),
         builder: (context, snap) => PhoneTabPage(
-          title: 'Albums',
+          title: 'Artists',
+          subtitle: snap.hasData ? count(snap.data!.length, 'artist') : null,
           actions: [
-            toggle,
-            sortButton(_sort, const [('name', 'Name'), ('artist', 'Artist'), ('year', 'Year (newest)'), ('plays', 'Most played'), ('rating', 'Rating'), ('random', 'Random')],
-                (v) => setState(() => _sort = v)),
+            _viewMenu('artists'),
+            _sortMenu('phoneArtistSort', const [('name', 'Name'), ('albums', 'Most albums'), ('random', 'Random')]),
           ],
+          trailing: [_gridToggle('phoneArtistsGrid')],
           onRefresh: () async {
-            await cachedLoad(app, 'albums', () => loadAllAlbums(app), refresh: true);
+            await cachedLoad(app, 'artists', () => app.subsonic!.artists(), refresh: true);
             if (mounted) setState(() {});
           },
           body: (q) {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final list = _sorted(snap.data!, q);
-            return PinchGrid(
-              app: app,
-              id: 'albums',
-              count: list.length,
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              spacing: 8,
-              extraHeight: 66,
-              tile: (context, i, size) => _Tile(
-                image: Cover(app, list[i].coverArt, size: size, radius: 4),
+            final ql = q.toLowerCase();
+            final list = [for (final a in snap.data!) if (q.isEmpty || a.name.toLowerCase().contains(ql)) a];
+            switch (app.get<String>('phoneArtistSort')) {
+              case 'albums':
+                list.sort((a, b) => b.albumCount.compareTo(a.albumCount));
+              case 'random':
+                list.shuffle();
+              default:
+                list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+            }
+            void open(Artist a) => NavScope.of(context).open(artistEntry(app, a.id, a.name));
+            if (app.get<bool>('phoneArtistsGrid')) {
+              return PinchGrid(
+                app: app,
+                id: 'artists',
+                count: list.length,
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                spacing: 8,
+                extraHeight: 66,
+                tile: (context, i, size) => _Tile(
+                  image: Cover(app, list[i].coverArt, size: size, radius: size / 2),
+                  title: list[i].name,
+                  subtitle: count(list[i].albumCount, 'album'),
+                  onTap: () => open(list[i]),
+                ),
+              );
+            }
+            return ListView.builder(
+              itemCount: list.length,
+              itemExtent: 60,
+              itemBuilder: (context, i) => PhoneRow(
+                image: Cover(app, list[i].coverArt, size: 52, radius: 26),
                 title: list[i].name,
-                subtitle: list[i].artist,
-                onTap: () => NavScope.of(context).open(albumEntry(app, list[i])),
-                onMenu: (at) => showAlbumMenu(context, app, list[i], at),
+                subtitle: count(list[i].albumCount, 'album'),
+                onTap: () => open(list[i]),
               ),
             );
           },
         ),
-      ),
-    );
-  }
+      );
+
+  Widget _albums(BuildContext context) => ListenableBuilder(
+        listenable: Listenable.merge([app.library, libraryRefreshed]),
+        builder: (context, _) => FutureBuilder<List<Album>>(
+          future: cachedLoad(app, 'albums', () => loadAllAlbums(app)),
+          builder: (context, snap) => PhoneTabPage(
+            title: 'Albums',
+            subtitle: snap.hasData ? count(snap.data!.length, 'album') : null,
+            actions: [
+              _viewMenu('albums'),
+              _sortMenu('phoneAlbumSort', const [('name', 'Name'), ('artist', 'Artist'), ('year', 'Year (newest)'), ('plays', 'Most played'), ('rating', 'Rating'), ('random', 'Random')]),
+            ],
+            trailing: [_gridToggle('phoneAlbumsGrid')],
+            onRefresh: () async {
+              await cachedLoad(app, 'albums', () => loadAllAlbums(app), refresh: true);
+              if (mounted) setState(() {});
+            },
+            body: (q) {
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+              final list = _sorted(snap.data!, q, app.get<String>('phoneAlbumSort'));
+              void open(Album a) => NavScope.of(context).open(albumEntry(app, a));
+              void menu(Album a, Offset at) => showAlbumMenu(context, app, a, at);
+              if (app.get<bool>('phoneAlbumsGrid')) {
+                return PinchGrid(
+                  app: app,
+                  id: 'albums',
+                  count: list.length,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  spacing: 8,
+                  extraHeight: 66,
+                  tile: (context, i, size) => _Tile(
+                    image: Cover(app, list[i].coverArt, size: size, radius: 4),
+                    title: list[i].name,
+                    subtitle: list[i].artist,
+                    onTap: () => open(list[i]),
+                    onMenu: (at) => menu(list[i], at),
+                  ),
+                );
+              }
+              return ListView.builder(
+                itemCount: list.length,
+                itemExtent: 60,
+                itemBuilder: (context, i) => PhoneRow(
+                  image: Cover(app, list[i].coverArt, size: 52, radius: 4),
+                  title: list[i].name,
+                  subtitle: [list[i].artist, if (list[i].year != null) '${list[i].year}'].join(' • '),
+                  onTap: () => open(list[i]),
+                  onMenu: (at) => menu(list[i], at),
+                ),
+              );
+            },
+          ),
+        ),
+      );
 }
 
 /// A 1.2 Android list row (item_horizontal_track.xml): 52 dp cover at 16 dp, title and a grey

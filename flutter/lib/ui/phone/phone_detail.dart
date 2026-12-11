@@ -6,15 +6,18 @@ import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../nav.dart';
 import '../screens.dart' show albumEntry, artistEntry;
+import '../track_table.dart' show sortSongs;
 import '../widgets.dart';
 import 'phone_pages.dart' show PhoneRow, songLine;
+import 'phone_shell.dart' show sortButton;
 import 'phone_theme.dart';
 
 /// The toolbar of a 1.2 Android detail page: back on the left, the page's menu on the right.
 class PhoneTopBar extends StatelessWidget {
-  const PhoneTopBar({super.key, this.onMenu, this.title});
+  const PhoneTopBar({super.key, this.onMenu, this.title, this.actions = const []});
   final void Function(Offset at)? onMenu;
   final String? title;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -23,6 +26,7 @@ class PhoneTopBar extends StatelessWidget {
           const SizedBox(width: 4),
           IconButton(icon: const Icon(Icons.arrow_back), onPressed: NavScope.of(context).back),
           Expanded(child: Text(title ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 20, color: PhoneText.title))),
+          ...actions,
           if (onMenu != null)
             Builder(builder: (context) => IconButton(icon: const Icon(Icons.more_vert), onPressed: () => onMenu!(Offset.zero))),
           const SizedBox(width: 4),
@@ -190,6 +194,23 @@ class PhonePlaylistPage extends StatefulWidget {
 class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
   late Future<List<Song>> _songs = widget.app.subsonic!.playlistSongs(widget.playlist.id);
 
+  // Playlists keep songs in the order they were added, so that order is "date added".
+  static const _sorts = [
+    ('order', 'Date added (oldest first)'),
+    ('newest', 'Date added (newest first)'),
+    ('title', 'Name'),
+    ('artist', 'Artist'),
+    ('rating', 'Rating (highest first)'),
+    ('plays', 'Most played'),
+  ];
+
+  static List<Song> _sorted(List<Song> songs, String sort) => switch (sort) {
+        'order' => songs,
+        'newest' => songs.reversed.toList(),
+        'rating' || 'plays' => sortSongs(songs, sort).reversed.toList(),
+        _ => sortSongs(songs, sort),
+      };
+
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
@@ -197,9 +218,13 @@ class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
     return FutureBuilder<List<Song>>(
       future: _songs,
       builder: (context, snap) {
-        final songs = snap.data ?? const <Song>[];
+        final sort = app.get<String>('phonePlaylistSort');
+        final songs = _sorted(snap.data ?? const <Song>[], sort);
         return Column(children: [
-          PhoneTopBar(onMenu: (at) => showPlaylistMenu(context, app, p, at, songs: snap.data, onDeleted: NavScope.of(context).back)),
+          PhoneTopBar(
+            actions: [sortButton(sort, _sorts, (v) => setState(() => app.set('phonePlaylistSort', v, share: false)))],
+            onMenu: (at) => showPlaylistMenu(context, app, p, at, songs: snap.data, onDeleted: NavScope.of(context).back),
+          ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {

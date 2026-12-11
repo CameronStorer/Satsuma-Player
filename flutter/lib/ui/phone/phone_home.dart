@@ -116,7 +116,7 @@ class _PhoneHomeState extends State<PhoneHome> {
         _Row<Playlist>(
           title: 'Playlists',
           action: 'See all',
-          onAction: () => nav.root(PhoneShell.tab(app, 'playlists')),
+          onAction: () => PhoneShell.goTab(nav, app, 'playlists'),
           data: _get('playlists'),
           height: 130 + 50,
           item: (context, list, i) => _Square(
@@ -132,8 +132,8 @@ class _PhoneHomeState extends State<PhoneHome> {
             if (genres.isEmpty) return const SizedBox.shrink();
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _Title(title: 'Genres', action: 'See all', onAction: () {
-                app.set('phoneLibraryGenres', true, share: false);
-                nav.root(PhoneShell.tab(app, 'library'));
+                app.set('phoneLibraryView', 'genres', share: false);
+                PhoneShell.goTab(nav, app, 'library');
               }),
               SizedBox(
                 height: 112,

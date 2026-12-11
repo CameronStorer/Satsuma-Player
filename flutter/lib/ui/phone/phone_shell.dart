@@ -33,12 +33,23 @@ class PhoneShell extends StatelessWidget {
         _ => NavEntry('library', (_) => PhoneLibrary(app: app), id: 'library'),
       };
 
+  /// Opens a bottom bar tab. Other tabs sit on Home, so the back button goes Home first and
+  /// leaves the app only from there.
+  static void goTab(AppNav nav, AppState app, String id) =>
+      id == 'home' ? nav.root(tab(app, 'home')) : nav.rootOver(tab(app, 'home'), tab(app, id));
+
+  static const _tabIds = {'home', 'playlists', 'tracks', 'library'};
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
         listenable: nav,
         builder: (context, _) {
           var selected = _tabs.indexWhere((t) => t.$1 == nav.current.section);
-          if (selected < 0) selected = _tabs.indexWhere((t) => t.$1 == nav.start.section);
+          if (selected < 0) {
+            // A page opened from a tab: light up the tab it was opened from.
+            final from = nav.history.lastWhere((e) => _tabIds.contains(e.id), orElse: () => nav.start);
+            selected = _tabs.indexWhere((t) => t.$1 == from.section);
+          }
           if (selected < 0) selected = ['albums', 'genres', 'artists', 'favorites', 'folders'].contains(nav.current.section) ? 3 : 0;
           return PopScope(
             canPop: !nav.canBack,
@@ -47,7 +58,7 @@ class PhoneShell extends StatelessWidget {
             },
             child: Scaffold(
               floatingActionButton: ContinueCard(app: app),
-              appBar: nav.canBack && !nav.current.ownBar ? AppBar(leading: BackButton(onPressed: nav.goBack), toolbarHeight: 56, title: _barTitle(nav.current.section)) : null,
+              appBar: nav.canBack && !nav.current.ownBar && !_tabIds.contains(nav.current.id) ? AppBar(leading: BackButton(onPressed: nav.goBack), toolbarHeight: 56, title: _barTitle(nav.current.section)) : null,
               body: SafeArea(bottom: false, child: content),
               bottomNavigationBar: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -55,7 +66,7 @@ class PhoneShell extends StatelessWidget {
                   PhoneMiniPlayer(app: app),
                   NavigationBar(
                     selectedIndex: selected,
-                    onDestinationSelected: (i) => nav.root(tab(app, _tabs[i].$1)),
+                    onDestinationSelected: (i) => goTab(nav, app, _tabs[i].$1),
                     destinations: [
                       for (final t in _tabs) NavigationDestination(icon: Icon(t.$2), selectedIcon: Icon(t.$3), label: ''),
                     ],
