@@ -41,6 +41,11 @@ class PlayerEngine extends ChangeNotifier {
         if (_cast == null) _onPosition(p);
       }),
       mpv.stream.duration.listen((d) => duration = d),
+      // The queue ran out before Auto DJ had added anything (slow network, a failed lookup):
+      // try again now, and carry on playing from what it adds.
+      mpv.stream.completed.listen((done) {
+        if (done && index >= queue.length - 1) _maybeAutoDj();
+      }),
       mpv.stream.error.listen((e) => debugPrint('mpv: $e')),
     ];
   }
@@ -210,6 +215,7 @@ class PlayerEngine extends ChangeNotifier {
 
   Future<void> removeAt(int i) async {
     if (i != index && i < _medias.length) await mpv.remove(i);
+    _maybeAutoDj();
   }
 
   /// Moves the song at [from] so it ends up at [to].
@@ -223,6 +229,7 @@ class PlayerEngine extends ChangeNotifier {
     while (_medias.length > index + 1) {
       await mpv.remove(_medias.length - 1);
     }
+    _maybeAutoDj();
   }
 
   // Up next songs stay where they are.
@@ -615,14 +622,28 @@ class PlayerEngine extends ChangeNotifier {
   int autoDjCount = 5; // items added each time
   int autoDjTiming = 1; // songs left in the queue when Auto DJ adds more
 
+  /// Called with how many songs Auto DJ just added, for a toast.
+  void Function(int added)? onAutoDjAdded;
+
   /// Auto DJ: adds [autoDjCount] songs or albums when [autoDjTiming] songs or fewer are left.
   Future<void> _maybeAutoDj() async {
     final seed = current;
-    if (!autoDj || _fetchingDj || seed == null || seed.url != null || queue.length - index - 1 >= autoDjTiming) return;
+    if (!autoDj || _fetchingDj || seed == null || seed.url != null || queue.length - index - 1 > autoDjTiming) return;
     _fetchingDj = true;
     try {
       final picked = autoDjMode == 'albums' ? await _djAlbum(seed) : await _djSongs(seed);
-      if (picked.isNotEmpty) await append(picked);
+      if (picked.isNotEmpty) {
+        final before = queue.length;
+        final ended = mpv.state.completed && index >= before - 1;
+        await append(picked);
+        if (ended && _medias.length > before) {
+          await mpv.jump(before);
+          await mpv.play();
+        }
+        // append drops songs the player filters leave out, so count what really went in.
+        final added = _medias.length - before;
+        if (added > 0) onAutoDjAdded?.call(added);
+      }
     } catch (e) {
       debugPrint('Auto DJ: $e');
     } finally {
@@ -644,7 +665,8 @@ class PlayerEngine extends ChangeNotifier {
       }
     }
 
-    Future<List<Song>> safe(Future<List<Song>> f) => f.catchError((_) => <Song>[]);
+    // A slow lookup (Navidrome asking Last.fm for similar songs) moves on to the next source.
+    Future<List<Song>> safe(Future<List<Song>> f) => f.timeout(_djWait).catchError((_) => <Song>[]);
     if (autoDjSource == 'similar') {
       take(await safe(subsonic.similar(seed.id, count: want * 2)));
       if (onlySimilar && picked.isNotEmpty) return picked;
@@ -671,7 +693,7 @@ class PlayerEngine extends ChangeNotifier {
   Future<String?> _djAlbumId(Song seed, Set<String?> queued) async {
     String? albumId;
     if (autoDjSource == 'similar') {
-      final similar = await subsonic.similar(seed.id, count: 40).catchError((_) => <Song>[]);
+      final similar = await subsonic.similar(seed.id, count: 40).timeout(_djWait).catchError((_) => <Song>[]);
       albumId = (similar..shuffle()).map((s) => s.albumId).firstWhere((id) => id != null && !queued.contains(id), orElse: () => null);
     }
     if (albumId == null && !(onlySimilar && autoDjSource == 'similar')) {
@@ -681,10 +703,29 @@ class PlayerEngine extends ChangeNotifier {
     return albumId;
   }
 
+  static const _djWait = Duration(seconds: 8);
+
   void setAutoDj(bool on) {
     autoDj = on;
     if (on) _maybeAutoDj();
     notifyListeners();
+  }
+
+  /// Auto DJ turned on with nothing queued: there is no song to start from, so it starts
+  /// with random songs from the library and carries on from those.
+  Future<void> startAutoDj() async {
+    if (queue.isNotEmpty || _fetchingDj) return;
+    _fetchingDj = true;
+    try {
+      final songs = _filter(await subsonic.random(size: autoDjCount));
+      if (songs.isEmpty) return;
+      await setQueue(songs, 0);
+      onAutoDjAdded?.call(songs.length);
+    } catch (e) {
+      debugPrint('Auto DJ: $e');
+    } finally {
+      _fetchingDj = false;
+    }
   }
 
   @override
