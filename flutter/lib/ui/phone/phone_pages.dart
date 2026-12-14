@@ -24,7 +24,7 @@ class PhonePlaylists extends StatefulWidget {
 }
 
 class _PhonePlaylistsState extends State<PhonePlaylists> {
-  String _sort = 'name';
+  String get _sort => widget.app.get<String>('phonePlaylistsSort');
 
   List<Playlist> _shown(List<Playlist> all, String q) {
     final list = [
@@ -61,7 +61,7 @@ class _PhonePlaylistsState extends State<PhonePlaylists> {
           actions: [
             IconButton(icon: const Icon(Icons.add), tooltip: 'New playlist', onPressed: () => createPlaylistDialog(context, app)),
             IconButton(icon: const Icon(Icons.download), tooltip: 'Download', onPressed: () => showSiteChooser(context, app)),
-            sortButton(_sort, const [('name', 'Name'), ('songs', 'Most songs'), ('duration', 'Longest'), ('rating', 'Rating')], (v) => setState(() => _sort = v)),
+            sortButton(_sort, const [('name', 'Name'), ('songs', 'Most songs'), ('duration', 'Longest'), ('rating', 'Rating')], (v) => widget.app.set('phonePlaylistsSort', v, share: false)),
           ],
           trailing: [
             PopupMenuButton<String>(
@@ -119,8 +119,8 @@ class PhoneTracks extends StatefulWidget {
 }
 
 class _PhoneTracksState extends State<PhoneTracks> {
-  String _sort = 'title';
-  bool _desc = false;
+  String get _sort => widget.app.get<String>('phoneTracksSort');
+  bool get _desc => const {'year', 'added', 'plays', 'rating'}.contains(_sort);
   final _scroll = ScrollController();
 
   @override
@@ -169,10 +169,7 @@ class _PhoneTracksState extends State<PhoneTracks> {
             },
             actions: [
               IconButton(icon: const Icon(Icons.download), tooltip: 'Download', onPressed: () => showSiteChooser(context, app)),
-              sortButton(_sort, _sorts, (v) => setState(() {
-                _sort = v;
-                _desc = const {'year', 'added', 'plays', 'rating'}.contains(v);
-              })),
+              sortButton(_sort, _sorts, (v) => app.set('phoneTracksSort', v, share: false)),
               IconButton(
                 icon: const Icon(Icons.shuffle),
                 tooltip: 'Shuffle',

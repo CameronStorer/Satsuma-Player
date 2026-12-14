@@ -239,7 +239,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
           ]),
           const SizedBox(height: 44),
           Wrap(spacing: 18, children: [
-            link('VIEW DISCOGRAPHY', () => nav.open(NavEntry('albums', (_) => AlbumListPage(app: app, title: widget.name, subtitle: 'Discography', panelOpen: false, load: () async => d.albums)))),
+            link('VIEW DISCOGRAPHY', () => nav.open(NavEntry('albums', (_) => AlbumListPage(app: app, title: widget.name, subtitle: 'Discography', kind: 'artist-albums', panelOpen: false, load: () async => d.albums)))),
             link('VIEW ALL TRACKS', () => nav.open(NavEntry('albums', (_) => SongListPage(app: app, title: widget.name, subtitle: 'Tracks', panelOpen: false, kind: 'artist-tracks', load: () async => d.songs)))),
             link('ARTIST RADIO', _radio, icon: LucideIcons.radio),
           ]),

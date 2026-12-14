@@ -21,6 +21,7 @@ Color get _line => SatsumaColors.raised;
 class _BrowsePage<T> extends StatefulWidget {
   const _BrowsePage({
     super.key,
+    required this.app,
     required this.title,
     required this.load,
     required this.sorts,
@@ -31,6 +32,7 @@ class _BrowsePage<T> extends StatefulWidget {
     this.onPlay,
     this.gridFirst = true,
   });
+  final AppState app;
   final String title;
   final Future<List<T>> Function() load;
   final List<(String, String)> sorts;
@@ -47,8 +49,9 @@ class _BrowsePage<T> extends StatefulWidget {
 
 class _BrowsePageState<T> extends State<_BrowsePage<T>> {
   late Future<List<T>> _items = widget.load();
-  late String _sort = widget.sorts.first.$1;
-  bool _asc = true;
+  late final _view = widget.app.listView(widget.title.toLowerCase());
+  late String _sort = _view['sort'] as String? ?? widget.sorts.first.$1;
+  late bool _asc = _view['asc'] as bool? ?? true;
   String _query = '';
   late bool _grid = widget.gridFirst;
 
@@ -56,6 +59,7 @@ class _BrowsePageState<T> extends State<_BrowsePage<T>> {
   Widget build(BuildContext context) => FutureBuilder<List<T>>(
     future: _items,
     builder: (context, snap) {
+      widget.app.setListView(widget.title.toLowerCase(), {'sort': _sort, 'asc': _asc});
       final q = _query.toLowerCase();
       var shown = widget.sort([
         for (final i in snap.data ?? <T>[])
@@ -181,6 +185,7 @@ class ArtistsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     void open(BuildContext context, Artist a) => NavScope.of(context).open(artistEntry(app, a.id, a.name));
     return _BrowsePage<Artist>(
+      app: app,
       title: 'Artists',
       load: app.subsonic!.artists,
       sorts: const [('name', 'Name'), ('albums', 'Album count'), ('random', 'Random')],
@@ -225,6 +230,7 @@ class GenresScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     void open(BuildContext context, _Genre g) => NavScope.of(context).open(NavEntry('genres', (_) => GenreScreen(app: app, genre: g.name)));
     return _BrowsePage<_Genre>(
+      app: app,
       title: 'Genres',
       load: app.subsonic!.genreList,
       gridFirst: false,
@@ -306,6 +312,7 @@ class _GenreScreenState extends State<GenreScreen> {
         ? AlbumListPage(
             key: const ValueKey('albums'),
             app: app,
+            kind: 'genre-albums',
             title: g,
             subtitle: 'Albums',
             titleMenu: menu,

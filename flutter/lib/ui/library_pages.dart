@@ -593,6 +593,14 @@ const trackSorts = [
   ('random', 'Random'),
 ];
 
+/// What a list page remembers between visits: sort, order and filters. Artist and genre picks
+/// only on whole-library pages ([library]), as on one artist's or genre's page they hide all.
+Map<String, Object?> rememberedView(ListFilters f, String sort, bool asc, bool library) => {
+  ...f.toJson()..removeWhere((k, _) => !library && (k == 'artists' || k == 'genres')),
+  'sort': sort,
+  'asc': asc,
+};
+
 /// Songs with a list page's search and filters applied.
 List<Song> filterSongs(List<Song> songs, ListFilters f, String query) {
   final q = query.toLowerCase();
@@ -631,7 +639,8 @@ class SongListPage extends StatefulWidget {
 
 class _SongListPageState extends State<SongListPage> {
   late Future<List<Song>> _songs = _load();
-  late final _filters = ListFilters()..load(widget.collection?.filters ?? const {});
+  late final _view = widget.collection == null ? widget.app.listView(widget.kind) : const <String, dynamic>{};
+  late final _filters = ListFilters()..load(widget.collection?.filters ?? _view);
 
   Future<List<Song>> _load({bool refresh = false}) => widget.cacheKey == null ? widget.load() : cachedLoad(widget.app, widget.cacheKey!, widget.load, refresh: refresh);
 
@@ -640,8 +649,8 @@ class _SongListPageState extends State<SongListPage> {
   Object? _shownKey, _facetsKey;
   List<Song> _shown = const [];
   List<Facet> _artists = const [], _genres = const [];
-  late String _sort = widget.collection?.sort ?? 'title';
-  late bool _asc = widget.collection?.asc ?? true;
+  late String _sort = widget.collection?.sort ?? _view['sort'] as String? ?? 'title';
+  late bool _asc = widget.collection?.asc ?? _view['asc'] as bool? ?? true;
   String _query = '';
   bool _grid = false;
   late bool _panel = widget.panelOpen;
@@ -674,6 +683,7 @@ class _SongListPageState extends State<SongListPage> {
       final key = (identityHashCode(all), _filters.signature, _query, _sort, _asc, _seed);
       if (key != _shownKey) {
         _shownKey = key;
+        if (widget.collection == null) widget.app.setListView(widget.kind, rememberedView(_filters, _sort, _asc, widget.cacheKey != null));
         final list = sortSongs(filterSongs(all, _filters, _query), _sort, _seed);
         _shown = _asc ? list : list.reversed.toList();
       }
@@ -781,6 +791,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         ? AlbumListPage(
             key: const ValueKey('fav-albums'),
             app: app,
+            kind: 'favorite-albums',
             title: 'Favorites',
             subtitle: 'Albums',
             titleMenu: menu,
@@ -831,7 +842,7 @@ List<Album> sortAlbums(List<Album> albums, String sort, int seed) {
 
 /// Albums in a grid (or table) with the 1.2 album filters.
 class AlbumListPage extends StatefulWidget {
-  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey, this.collections = false, this.collection});
+  const AlbumListPage({super.key, required this.app, required this.title, required this.load, this.kind = 'albums', this.subtitle, this.titleMenu, this.panelOpen = true, this.cacheKey, this.collections = false, this.collection});
   final AppState app;
 
   /// Offer "Save as collection" (Albums); [collection]: open with a saved one's filters and sort.
@@ -842,6 +853,9 @@ class AlbumListPage extends StatefulWidget {
   final String? cacheKey;
   final String title;
   final Future<List<Album>> Function() load;
+
+  /// Key for the remembered sort and filters ('albums', 'favorite-albums', ...).
+  final String kind;
   final String? subtitle;
   final Widget? titleMenu;
   final bool panelOpen;
@@ -858,10 +872,11 @@ class _AlbumListPageState extends State<AlbumListPage> {
   Object? _shownKey, _facetsKey;
   List<Album> _shown = const [];
   List<Facet> _artists = const [], _genres = const [];
-  late final _filters = ListFilters()..load(widget.collection?.filters ?? const {});
+  late final _view = widget.collection == null ? widget.app.listView(widget.kind) : const <String, dynamic>{};
+  late final _filters = ListFilters()..load(widget.collection?.filters ?? _view);
   Set<String>? _recent;
-  late String _sort = widget.collection?.sort ?? 'name';
-  late bool _asc = widget.collection?.asc ?? true;
+  late String _sort = widget.collection?.sort ?? _view['sort'] as String? ?? 'name';
+  late bool _asc = widget.collection?.asc ?? _view['asc'] as bool? ?? true;
 
   @override
   void initState() {
@@ -927,6 +942,7 @@ class _AlbumListPageState extends State<AlbumListPage> {
       final key = (identityHashCode(all), _filters.signature, _recent?.length, _query, _sort, _asc, _seed);
       if (key != _shownKey) {
         _shownKey = key;
+        if (widget.collection == null) widget.app.setListView(widget.kind, rememberedView(_filters, _sort, _asc, widget.cacheKey != null));
         _shown = _filter(all);
       }
       if (_facetsKey != identityHashCode(all)) {
@@ -1137,12 +1153,14 @@ class PlaylistsScreen extends StatefulWidget {
 }
 
 class _PlaylistsScreenState extends State<PlaylistsScreen> {
-  String _sort = 'name';
-  bool _asc = true;
+  late final _view = widget.app.listView('playlists');
+  late String _sort = _view['sort'] as String? ?? 'name';
+  late bool _asc = _view['asc'] as bool? ?? true;
   String _query = '';
   int _page = 0;
 
   List<Playlist> _shown(List<Playlist> all) {
+    widget.app.setListView('playlists', {'sort': _sort, 'asc': _asc});
     final q = _query.toLowerCase();
     final list = [
       for (final p in all)
