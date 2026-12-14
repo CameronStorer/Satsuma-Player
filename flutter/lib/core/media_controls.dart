@@ -1,3 +1,6 @@
+// AudioDeviceType is marked experimental in audio_session.
+// ignore_for_file: experimental_member_use
+
 import 'dart:async';
 import 'dart:io';
 
@@ -49,8 +52,17 @@ class MediaControls extends BaseAudioHandler with SeekHandler {
     try {
       final session = _session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-      session.becomingNoisyEventStream.listen((_) => _engine?.pause());
       var resume = false;
+      void unplugged() {
+        resume = false; // an interruption that ends after this must not start playing again
+        _engine?.pause();
+      }
+      // Android only sends "becoming noisy" while we hold audio focus, so also watch the outputs:
+      // headphones, a speaker or a car going away always pauses.
+      session.becomingNoisyEventStream.listen((_) => unplugged());
+      session.devicesChangedEventStream.listen((e) {
+        if (e.devicesRemoved.any((d) => d.isOutput && _personal.contains(d.type))) unplugged();
+      });
       session.interruptionEventStream.listen((e) {
         final engine = _engine;
         if (engine == null) return;
@@ -67,6 +79,20 @@ class MediaControls extends BaseAudioHandler with SeekHandler {
       // Playback still works, only without these events.
     }
   }
+
+  /// Outputs whose removal means the music would move to the phone speaker.
+  static const _personal = {
+    AudioDeviceType.bluetoothA2dp,
+    AudioDeviceType.bluetoothLe,
+    AudioDeviceType.wiredHeadset,
+    AudioDeviceType.wiredHeadphones,
+    AudioDeviceType.usbAudio,
+    AudioDeviceType.hearingAid,
+  };
+
+  /// Plays the last queue once it is loaded, if [asked] is within a minute: Bluetooth audio
+  /// connected while the app was closed (BluetoothAutoPlay.java started it).
+  void playWhenReady(DateTime asked) => _playWhenReady = asked;
 
   /// Sends the position again when it jumped (a seek in the app, a stall) so the notification's
   /// own clock doesn't drift from the app's.

@@ -11,15 +11,19 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.KeyEvent;
 
+import com.ryanheise.audioservice.AudioServicePlugin;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** "Play when headphones or a car connect", as in the 1.2 Android app: when a Bluetooth device
- *  connects and becomes the audio output, send a Play press. With the app closed, audio_service
- *  starts it, and the app plays the queue it had last. Asking a moment after the connection
- *  means Satsuma Player gets audio focus after any app that started on connect.
+ *  connects and becomes the audio output, send a Play press. With the app closed, it also starts
+ *  the app's Flutter engine and leaves a note (flutter.bluetoothPlayAt), so the app plays the
+ *  queue it had last once it is loaded, even if the Play press came before it was ready.
+ *  Asking a moment after the connection means Satsuma Player gets audio focus after any app
+ *  that started on connect.
  *  Setting: "Play when Bluetooth connects" (flutter.bluetoothAutoPlay). */
 public class BluetoothAutoPlay extends BroadcastReceiver {
-    private static final int CHECK_EVERY_MS = 1000, MAX_CHECKS = 8; // a broadcast may run ~10 s
+    private static final int CHECK_EVERY_MS = 1000, MAX_CHECKS = 20; // cars can take a while; a background broadcast may run ~60 s
     private static final AtomicBoolean waiting = new AtomicBoolean(false); // a car reports several connections
 
     static boolean enabled(Context context) {
@@ -80,6 +84,13 @@ public class BluetoothAutoPlay extends BroadcastReceiver {
     }
 
     private static void play(Context context) {
+        context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE).edit()
+                .putLong("flutter.bluetoothPlayAt", System.currentTimeMillis()).apply();
+        try {
+            AudioServicePlugin.getFlutterEngine(context); // starts the app's Dart side if it isn't running
+        } catch (RuntimeException e) {
+            // The Play press below still works when the app is running.
+        }
         for (int action : new int[] {KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP}) {
             Intent press = new Intent(Intent.ACTION_MEDIA_BUTTON)
                     .setClass(context, com.ryanheise.audioservice.MediaButtonReceiver.class)
