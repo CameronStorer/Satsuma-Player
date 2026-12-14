@@ -139,11 +139,12 @@ class TrackTable extends StatefulWidget {
 }
 
 class _TrackTableState extends State<TrackTable> {
-  String _sort = 'id';
-  bool _asc = true;
+  late final _view = widget.app.listView('table-${widget.kind}');
+  late String _sort = _view['sort'] as String? ?? 'id';
+  late bool _asc = _view['asc'] as bool? ?? true;
   String _query = '';
-  bool? _favorited;
-  bool? _rated;
+  late bool? _favorited = _view['favorited'] as bool?;
+  late bool? _rated = _view['rated'] as bool?;
   bool _collapsed = false;
   bool _gridOn = false;
   bool get _grid => _gridOn || widget.grid;
@@ -156,6 +157,7 @@ class _TrackTableState extends State<TrackTable> {
 
   List<Song> get _shown {
     if (_editing != null) return _editing!;
+    widget.app.setListView('table-${widget.kind}', {'sort': _sort, 'asc': _asc, 'favorited': ?_favorited, 'rated': ?_rated});
     final q = _query.toLowerCase();
     var list = <Song>[
       for (final s in widget.songs)

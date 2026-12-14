@@ -155,7 +155,9 @@ class AppState extends ChangeNotifier {
     'phonePlayerDevices': false, // devices button on the phone player (off: the bottom row stays tidy)
     'phoneSpan': 3, // phone grid columns (pinch changes them per page)
     'phonePlaylistGrid': true,
+    'phonePlaylistsSort': 'name',
     'phoneTracksGrid': false,
+    'phoneTracksSort': 'title',
     'phoneLibraryView': 'albums', // the Library tab: albums, artists or genres
     'phoneAlbumSort': 'name',
     'phoneAlbumsGrid': true,
@@ -261,6 +263,21 @@ class AppState extends ChangeNotifier {
       n++;
     }
     return n;
+  }
+
+  /// A list page's last sort, order and filters (by page kind), kept across restarts.
+  Map<String, dynamic> listView(String page) {
+    try {
+      return jsonDecode(_prefs.getString('listView.$page') ?? '{}') as Map<String, dynamic>;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Saves [listView]; cheap to call on every build, it writes only when something changed.
+  void setListView(String page, Map<String, Object?> view) {
+    final v = jsonEncode(view);
+    if (_prefs.getString('listView.$page') != v) _prefs.setString('listView.$page', v);
   }
 
   List<double> get eqGains => [for (final g in get<String>('eqGains').split(',')) double.tryParse(g) ?? 0];

@@ -52,8 +52,9 @@ class _BrowsePage<T> extends StatefulWidget {
 
 class _BrowsePageState<T> extends State<_BrowsePage<T>> {
   late Future<List<T>> _items = widget.load();
-  late String _sort = widget.sorts.first.$1;
-  bool _asc = true;
+  late final _view = widget.app.listView(widget.title.toLowerCase());
+  late String _sort = _view['sort'] as String? ?? widget.sorts.first.$1;
+  late bool _asc = _view['asc'] as bool? ?? true;
   String _query = '';
   late bool _grid = widget.gridFirst;
 
@@ -61,6 +62,7 @@ class _BrowsePageState<T> extends State<_BrowsePage<T>> {
   Widget build(BuildContext context) => FutureBuilder<List<T>>(
     future: _items,
     builder: (context, snap) {
+      widget.app.setListView(widget.title.toLowerCase(), {'sort': _sort, 'asc': _asc});
       final q = _query;
       final index = q.isEmpty
           ? null
@@ -318,6 +320,7 @@ class _GenreScreenState extends State<GenreScreen> {
         ? AlbumListPage(
             key: const ValueKey('albums'),
             app: app,
+            kind: 'genre-albums',
             title: g,
             subtitle: 'Albums',
             titleMenu: menu,
