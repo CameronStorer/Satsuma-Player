@@ -4,6 +4,7 @@ import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/search.dart';
 import 'dominant_color.dart';
 import 'item_config.dart';
 import 'library_pages.dart';
@@ -299,8 +300,11 @@ class _ArtistScreenState extends State<ArtistScreen> {
   /// Albums grouped by release type (Album, EP, Single, ...), each with a header row.
   List<Widget> _albumGroups(BuildContext context, List<Album> all) {
     final app = widget.app;
-    final q = _albumQuery.toLowerCase();
-    var list = sortAlbums([for (final a in all) if (q.isEmpty || a.name.toLowerCase().contains(q)) a], _albumSort, 0);
+    final q = _albumQuery;
+    final index = q.isEmpty ? null : librarySearchIndex(app, () {
+      if (mounted) setState(() {});
+    });
+    var list = sortAlbums([for (final a in all) if (q.isEmpty || matchesQuery(albumSearchText(a), q) || (index?.album(a.id, q) ?? false)) a], _albumSort, 0);
     if (!_albumAsc) list = list.reversed.toList();
     final byType = <String, List<Album>>{};
     for (final a in list) {
@@ -366,7 +370,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
     final app = widget.app;
     final q = _topQuery.toLowerCase();
     final source = _personal ? ([...d.songs.where((s) => s.playCount > 0)]..sort((a, b) => b.playCount - a.playCount)).take(20).toList() : d.top;
-    final songs = [for (final s in source) if (q.isEmpty || s.title.toLowerCase().contains(q)) s];
+    final songs = [for (final s in source) if (q.isEmpty || matchesQuery(songSearchText(s), q)) s];
     final columns = songColumns('artist-top');
     return [
       SliverPadding(

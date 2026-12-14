@@ -7,6 +7,7 @@ import 'package:remixicon/remixicon.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/search.dart';
 import 'nav.dart';
 import 'screens.dart';
 import 'theme.dart';
@@ -172,7 +173,7 @@ class _TrackTableState extends State<TrackTable> {
     final q = _query.toLowerCase();
     var list = <Song>[
       for (final s in widget.songs)
-        if ((q.isEmpty || '${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) &&
+        if ((q.isEmpty || matchesQuery(songSearchText(s), q)) &&
             (_favorited == null || s.starred == _favorited) &&
             (_rated == null || (s.rating > 0) == _rated))
           s,

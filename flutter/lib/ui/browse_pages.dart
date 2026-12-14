@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
 import '../core/models.dart';
+import '../core/search.dart';
 import 'library_pages.dart';
 import 'nav.dart';
 import 'screens.dart';
@@ -37,7 +38,9 @@ class _BrowsePage<T> extends StatefulWidget {
   final Future<List<T>> Function() load;
   final List<(String, String)> sorts;
   final List<T> Function(List<T> items, String sort) sort;
-  final bool Function(T item, String query) match;
+
+  /// Whether [item] matches the search; [index] (once the tracks load) also matches its songs.
+  final bool Function(T item, String query, LibrarySearchIndex? index) match;
   final Widget Function(List<T> items) grid;
   final Widget Function(List<T> items) table;
   final void Function(List<T> items)? onPlay;
@@ -60,10 +63,15 @@ class _BrowsePageState<T> extends State<_BrowsePage<T>> {
     future: _items,
     builder: (context, snap) {
       widget.app.setListView(widget.title.toLowerCase(), {'sort': _sort, 'asc': _asc});
-      final q = _query.toLowerCase();
+      final q = _query;
+      final index = q.isEmpty
+          ? null
+          : librarySearchIndex(widget.app, () {
+              if (mounted) setState(() {});
+            });
       var shown = widget.sort([
         for (final i in snap.data ?? <T>[])
-          if (q.isEmpty || widget.match(i, q)) i,
+          if (q.isEmpty || widget.match(i, q, index)) i,
       ], _sort);
       if (!_asc) shown = shown.reversed.toList();
       return ListPageFrame(
@@ -194,7 +202,7 @@ class ArtistsScreen extends StatelessWidget {
         'random' => [...items]..shuffle(),
         _ => [...items]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
       },
-      match: (a, q) => a.name.toLowerCase().contains(q),
+      match: (a, q, index) => matchesQuery(a.name, q) || (index?.artist(a.id, q) ?? false),
       grid: (items) => _cardGrid(items.length, 220, 60, (context, i, w) {
         final a = items[i];
         return MediaCard(
@@ -240,7 +248,7 @@ class GenresScreen extends StatelessWidget {
         'albums' => [...items]..sort((a, b) => a.albums.compareTo(b.albums)),
         _ => [...items]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
       },
-      match: (g, q) => g.name.toLowerCase().contains(q),
+      match: (g, q, index) => matchesQuery(g.name, q) || (index?.genre(g.name, q) ?? false),
       onPlay: (items) async => app.engine!.setQueue(await app.subsonic!.random(size: 100, genre: items.first.name), 0),
       grid: (items) => _cardGrid(items.length, 220, 0, (context, i, w) {
         final g = items[i];
