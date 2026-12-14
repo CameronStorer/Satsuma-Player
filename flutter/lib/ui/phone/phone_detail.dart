@@ -8,6 +8,7 @@ import '../nav.dart';
 import '../screens.dart' show albumEntry, artistEntry;
 import '../track_table.dart' show sortSongs;
 import '../widgets.dart';
+import 'fast_scroller.dart';
 import 'phone_pages.dart' show PhoneRow, songLine;
 import 'phone_shell.dart' show sortButton;
 import 'phone_theme.dart';
@@ -193,6 +194,13 @@ class PhonePlaylistPage extends StatefulWidget {
 
 class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
   late Future<List<Song>> _songs = widget.app.subsonic!.playlistSongs(widget.playlist.id);
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   // Playlists keep songs in the order they were added, so that order is "date added".
   static const _sorts = [
@@ -232,18 +240,32 @@ class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
                 setState(() => _songs = f);
                 await f;
               },
-              child: ListView.builder(
+              child: FastScroller(
+                controller: _scroll,
                 itemCount: songs.length + 1,
-                itemBuilder: (context, i) {
-                  if (i > 0) return _withCover(context, app, songs, i - 1, () => setState(() {}));
-                  return Column(children: [
-                    LayoutBuilder(builder: (context, box) => Padding(padding: const EdgeInsets.fromLTRB(64, 8, 64, 8), child: PlaylistCover(app, p, size: box.maxWidth - 128, radius: 8))),
-                    _titles(p.name, count(snap.hasData ? songs.length : p.songCount, 'song'), fmtLength(p.duration)),
-                    _PlayShuffle(app: app, songs: songs),
-                    if (!snap.hasData) const Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
-                    if (snap.hasData && songs.isEmpty) Padding(padding: EdgeInsets.all(32), child: Text('This playlist is empty', style: PhoneText.labelSmall)),
-                  ]);
-                },
+                // Row 0 is the cover and titles.
+                label: (i) => i == 0
+                    ? ''
+                    : switch (sort) {
+                        'title' => FastScroller.letter(songs[i - 1].title),
+                        'artist' => FastScroller.letter(songs[i - 1].artist),
+                        'rating' => songs[i - 1].rating == 0 ? '' : '${songs[i - 1].rating}★',
+                        _ => '',
+                      },
+                child: ListView.builder(
+                  controller: _scroll,
+                  itemCount: songs.length + 1,
+                  itemBuilder: (context, i) {
+                    if (i > 0) return _withCover(context, app, songs, i - 1, () => setState(() {}));
+                    return Column(children: [
+                      LayoutBuilder(builder: (context, box) => Padding(padding: const EdgeInsets.fromLTRB(64, 8, 64, 8), child: PlaylistCover(app, p, size: box.maxWidth - 128, radius: 8))),
+                      _titles(p.name, count(snap.hasData ? songs.length : p.songCount, 'song'), fmtLength(p.duration)),
+                      _PlayShuffle(app: app, songs: songs),
+                      if (!snap.hasData) const Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
+                      if (snap.hasData && songs.isEmpty) Padding(padding: EdgeInsets.all(32), child: Text('This playlist is empty', style: PhoneText.labelSmall)),
+                    ]);
+                  },
+                ),
               ),
             ),
           ),

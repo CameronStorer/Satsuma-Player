@@ -202,7 +202,7 @@ class _PhoneTabPageState extends State<PhoneTabPage> {
 /// A grid with the 1.2 Android pinch gesture: pinch out for bigger tiles (fewer columns), in for
 /// more; the column count is kept per page.
 class PinchGrid extends StatefulWidget {
-  const PinchGrid({super.key, required this.app, required this.id, required this.count, required this.tile, this.padding = const EdgeInsets.all(4), this.spacing = 4, this.extraHeight = 56});
+  const PinchGrid({super.key, required this.app, required this.id, required this.count, required this.tile, this.padding = const EdgeInsets.all(4), this.spacing = 4, this.extraHeight = 56, this.controller});
   final AppState app;
   final String id;
   final int count;
@@ -212,6 +212,9 @@ class PinchGrid extends StatefulWidget {
 
   /// Height under each square cover (labels).
   final double extraHeight;
+
+  /// For a fast scrollbar around the grid.
+  final ScrollController? controller;
 
   @override
   State<PinchGrid> createState() => _PinchGridState();
@@ -252,6 +255,7 @@ class _PinchGridState extends State<PinchGrid> {
         child: LayoutBuilder(builder: (context, box) {
           final size = (box.maxWidth - widget.padding.horizontal - widget.spacing * (_span - 1)) / _span;
           return GridView.builder(
+            controller: widget.controller,
             padding: widget.padding,
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: _span,
