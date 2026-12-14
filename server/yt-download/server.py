@@ -4,9 +4,10 @@ Endpoints (all JSON, CORS open; the token is the guard):
   GET  /health                          -> {"ok": true, "ffmpeg": bool}
   GET  /jobs             (X-Token)      -> {"jobs": [...]}  newest first
   GET  /preview?url=...  (X-Token)      -> {"artist", "title", "album", "thumbnail"}
-  GET  /prefs            (X-Token)      -> {"playlists": {id: {"rating"?, "pinned"?}}}
+  GET  /prefs            (X-Token)      -> {"playlists": {id: {"rating"?, "pinned"?, "cover"?, "sort"?}}}
   PUT  /prefs/playlists/<id> (X-Token)  {"rating"?: 0-5, "pinned"?: bool, "favorite"?: bool,
-                                         "cover"?: {"angle", "colors": [3 hex], "letters"} | null}
+                                         "cover"?: {"angle", "colors": [3 hex], "letters"} | null,
+                                         "sort"?: {"by": "title"|"artist"|..., "asc": bool} | null}
   POST /download         (X-Token)      {"url", "mode": "single"|"playlist", "artist"?, "title"?, "album"?}
   POST /metadata/fill    (X-Token)      merge albums split by featured artists, credit
                                         "A & B" songs to both artists, then fill
@@ -367,6 +368,13 @@ def update_playlist_pref(playlist_id, changes):
                 }
             else:
                 entry.pop("cover", None)
+        if "sort" in changes:
+            # The song order picked on the playlist's page, the same on every device.
+            sort = changes["sort"]
+            if isinstance(sort, dict) and isinstance(sort.get("by"), str) and re.fullmatch(r"[a-z]{1,16}", sort["by"]):
+                entry["sort"] = {"by": sort["by"], "asc": sort.get("asc") is not False}
+            else:
+                entry.pop("sort", None)
         if entry:
             playlists[playlist_id] = entry
         else:

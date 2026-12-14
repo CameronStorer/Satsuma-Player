@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../nav.dart';
-import '../screens.dart' show albumEntry, artistEntry;
+import '../screens.dart' show albumEntry, artistEntry, savePlaylistSort;
 import '../track_table.dart' show sortSongs;
 import '../widgets.dart';
 import 'fast_scroller.dart';
@@ -202,22 +202,16 @@ class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
     super.dispose();
   }
 
-  // Playlists keep songs in the order they were added, so that order is "date added".
+  // Playlists keep songs in the order they were added, so that order is "date added". Each is a
+  // (sort, ascending) pair, the same as the desktop table, so a playlist's sort shows on both.
   static const _sorts = [
-    ('order', 'Date added (oldest first)'),
-    ('newest', 'Date added (newest first)'),
-    ('title', 'Name'),
-    ('artist', 'Artist'),
-    ('rating', 'Rating (highest first)'),
-    ('plays', 'Most played'),
+    (('id', true), 'Date added (oldest first)'),
+    (('id', false), 'Date added (newest first)'),
+    (('title', true), 'Name'),
+    (('artist', true), 'Artist'),
+    (('rating', false), 'Rating (highest first)'),
+    (('plays', false), 'Most played'),
   ];
-
-  static List<Song> _sorted(List<Song> songs, String sort) => switch (sort) {
-        'order' => songs,
-        'newest' => songs.reversed.toList(),
-        'rating' || 'plays' => sortSongs(songs, sort).reversed.toList(),
-        _ => sortSongs(songs, sort),
-      };
 
   @override
   Widget build(BuildContext context) {
@@ -226,11 +220,12 @@ class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
     return FutureBuilder<List<Song>>(
       future: _songs,
       builder: (context, snap) {
-        final sort = app.get<String>('phonePlaylistSort');
-        final songs = _sorted(snap.data ?? const <Song>[], sort);
+        final sort = p.sort ?? ('id', true);
+        final sorted = sortSongs(snap.data ?? const <Song>[], sort.$1);
+        final songs = sort.$2 ? sorted : sorted.reversed.toList();
         return Column(children: [
           PhoneTopBar(
-            actions: [sortButton(sort, _sorts, (v) => setState(() => app.set('phonePlaylistSort', v, share: false)))],
+            actions: [sortButton(sort, _sorts, (v) => setState(() => savePlaylistSort(app, p, v.$1, v.$2)))],
             onMenu: (at) => showPlaylistMenu(context, app, p, at, songs: snap.data, onDeleted: NavScope.of(context).back),
           ),
           Expanded(
@@ -246,7 +241,7 @@ class _PhonePlaylistPageState extends State<PhonePlaylistPage> {
                 // Row 0 is the cover and titles.
                 label: (i) => i == 0
                     ? ''
-                    : switch (sort) {
+                    : switch (sort.$1) {
                         'title' => FastScroller.letter(songs[i - 1].title),
                         'artist' => FastScroller.letter(songs[i - 1].artist),
                         'rating' => songs[i - 1].rating == 0 ? '' : '${songs[i - 1].rating}★',

@@ -21,6 +21,7 @@ const _allColumns = [
   ('album', 'Album'),
   ('genre', 'Genre'),
   ('year', 'Year'),
+  ('plays', 'Play count'),
   ('rating', 'Rating'),
   ('favorite', 'Favorite'),
 ];
@@ -102,6 +103,8 @@ class TrackTable extends StatefulWidget {
     this.onRefresh,
     this.onMore,
     this.onSave,
+    this.sort,
+    this.onSort,
     this.albumToolbar = false,
     this.hPad = 0,
     this.grid = false,
@@ -133,14 +136,21 @@ class TrackTable extends StatefulWidget {
   /// Set when the songs can be reordered and removed (playlists): saves the new list.
   final Future<void> Function(List<Song> songs)? onSave;
 
+  /// With [onSort], the table opens in [sort] (null: as given) instead of the one remembered for
+  /// [kind], and reports each change: a playlist keeps its own sort.
+  final (String, bool)? sort;
+  final void Function(String sort, bool asc)? onSort;
+
   @override
   State<TrackTable> createState() => _TrackTableState();
 }
 
 class _TrackTableState extends State<TrackTable> {
   late final _view = widget.app.listView('table-${widget.kind}');
-  late String _sort = _view['sort'] as String? ?? 'id';
-  late bool _asc = _view['asc'] as bool? ?? true;
+  late final (String, bool) _start = widget.onSort != null ? widget.sort ?? ('id', true) : (_view['sort'] as String? ?? 'id', _view['asc'] as bool? ?? true);
+  late var _reported = _start;
+  late String _sort = _start.$1;
+  late bool _asc = _start.$2;
   String _query = '';
   late bool? _favorited = _view['favorited'] as bool?;
   late bool? _rated = _view['rated'] as bool?;
@@ -157,6 +167,8 @@ class _TrackTableState extends State<TrackTable> {
   List<Song> get _shown {
     if (_editing != null) return _editing!;
     widget.app.setListView('table-${widget.kind}', {'sort': _sort, 'asc': _asc, 'favorited': ?_favorited, 'rated': ?_rated});
+    if ((_sort, _asc) != _reported) widget.onSort?.call(_sort, _asc);
+    _reported = (_sort, _asc);
     final q = _query.toLowerCase();
     var list = <Song>[
       for (final s in widget.songs)
@@ -263,7 +275,7 @@ class _TrackTableState extends State<TrackTable> {
               child: Text(label, style: const TextStyle(fontSize: 13)),
             ),
         ],
-        builder: (context, c, _) => ToolTextButton(label: songSorts.firstWhere((s) => s.$1 == _sort).$2, onTap: disabled ? null : () => c.isOpen ? c.close() : c.open()),
+        builder: (context, c, _) => ToolTextButton(label: songSorts.firstWhere((s) => s.$1 == _sort, orElse: () => songSorts.first).$2, onTap: disabled ? null : () => c.isOpen ? c.close() : c.open()),
       );
 
   Widget _columnsMenu() => songColumnsMenu(widget.kind, _columns, () => setState(() {}));

@@ -223,14 +223,19 @@ class Hub {
     return _req('GET', '/recap?month=$m').then((r) => r as Map<String, dynamic>?);
   }
 
-  /// Playlist ratings and pins: {id: {rating?, pinned?, favorite?}}.
+  /// Playlist ratings, pins, covers and song sorts: {id: {rating?, pinned?, favorite?, cover?, sort?}}.
   Future<Map<String, dynamic>> playlistPrefs() async =>
       ((await _req('GET', '/prefs'))?['playlists'] as Map<String, dynamic>?) ?? const {};
 
   /// Throws when the Satsuma server did not take it.
   Future<void> setPlaylistPref(Playlist p) async {
     _quietUntil = DateTime.fromMillisecondsSinceEpoch(0); // a user action: try now, even after a failure
-    final r = await _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {'rating': p.rating, 'pinned': p.pinned, 'cover': p.cover});
+    final r = await _req('PUT', '/prefs/playlists/${Uri.encodeComponent(p.id)}', {
+      'rating': p.rating,
+      'pinned': p.pinned,
+      'cover': p.cover,
+      'sort': p.sort == null ? null : {'by': p.sort!.$1, 'asc': p.sort!.$2},
+    });
     if (r == null) throw Exception('Satsuma server did not answer');
   }
 

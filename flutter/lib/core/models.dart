@@ -285,6 +285,9 @@ class Playlist {
   /// A generated cover the app draws: {"angle", "colors": [3 x "#rrggbb"], "letters"}. Null: the server's cover.
   Map<String, dynamic>? cover;
 
+  /// The song order picked on this playlist's page (a [songSorts] id, ascending). Null: playlist order.
+  (String, bool)? sort;
+
   /// A Navidrome smart playlist (its songs come from rules).
   bool smart = false;
 
