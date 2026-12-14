@@ -25,6 +25,20 @@ class PhonePlaylists extends StatefulWidget {
 
 class _PhonePlaylistsState extends State<PhonePlaylists> {
   String _sort = 'name';
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The fast scrollbar's bubble for a playlist, by the sort in use.
+  String _label(Playlist p) => switch (_sort) {
+        'name' => FastScroller.letter(p.name),
+        'rating' => p.rating == 0 ? '' : '${p.rating}★',
+        _ => '',
+      };
 
   List<Playlist> _shown(List<Playlist> all, String q) {
     final list = [
@@ -78,10 +92,12 @@ class _PhonePlaylistsState extends State<PhonePlaylists> {
             final list = _shown(snap.data!, q);
             void open(Playlist p) => NavScope.of(context).open(playlistEntry(app, p));
             void menu(Playlist p, Offset at) => showPlaylistMenu(context, app, p, at);
+            Widget fast(Widget child) => FastScroller(controller: _scroll, itemCount: list.length, label: (i) => _label(list[i]), child: child);
             if (grid) {
-              return PinchGrid(
+              return fast(PinchGrid(
                 app: app,
                 id: 'playlists',
+                controller: _scroll,
                 count: list.length,
                 tile: (context, i, size) => _Tile(
                   image: PlaylistCover(app, list[i], size: size, radius: 6),
@@ -90,9 +106,10 @@ class _PhonePlaylistsState extends State<PhonePlaylists> {
                   onTap: () => open(list[i]),
                   onMenu: (at) => menu(list[i], at),
                 ),
-              );
+              ));
             }
-            return ListView.builder(
+            return fast(ListView.builder(
+              controller: _scroll,
               itemCount: list.length,
               itemBuilder: (context, i) => PhoneRow(
                 image: PlaylistCover(app, list[i], size: 52, radius: 4),
@@ -101,7 +118,7 @@ class _PhonePlaylistsState extends State<PhonePlaylists> {
                 onTap: () => open(list[i]),
                 onMenu: (at) => menu(list[i], at),
               ),
-            );
+            ));
           },
         ),
       ),
@@ -192,10 +209,12 @@ class _PhoneTracksState extends State<PhoneTracks> {
               final list = q.isEmpty ? all : [for (final s in all) if ('${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(ql)) s];
               void play(int i) => app.engine!.setQueue(list, i);
               void menu(Song s, Offset at) => showSongMenu(context, app, s, at, onChanged: () => setState(() {}));
+              Widget fast(Widget child) => FastScroller(controller: _scroll, itemCount: list.length, label: (i) => _label(list[i]), child: child);
               if (grid) {
-                return PinchGrid(
+                return fast(PinchGrid(
                   app: app,
                   id: 'tracks',
+                  controller: _scroll,
                   count: list.length,
                   tile: (context, i, size) => _Tile(
                     image: Cover(app, list[i].coverArt, size: size, radius: 6),
@@ -204,25 +223,20 @@ class _PhoneTracksState extends State<PhoneTracks> {
                     onTap: () => play(i),
                     onMenu: (at) => menu(list[i], at),
                   ),
-                );
+                ));
               }
-              return FastScroller(
+              return fast(ListView.builder(
                 controller: _scroll,
                 itemCount: list.length,
-                label: (i) => _label(list[i]),
-                child: ListView.builder(
-                  controller: _scroll,
-                  itemCount: list.length,
-                  itemExtent: 60,
-                  itemBuilder: (context, i) => PhoneRow(
-                    image: Cover(app, list[i].coverArt, size: 52, radius: 4),
-                    title: list[i].title,
-                    subtitle: songLine(app, list[i]),
-                    onTap: () => play(i),
-                    onMenu: (at) => menu(list[i], at),
-                  ),
+                itemExtent: 60,
+                itemBuilder: (context, i) => PhoneRow(
+                  image: Cover(app, list[i].coverArt, size: 52, radius: 4),
+                  title: list[i].title,
+                  subtitle: songLine(app, list[i]),
+                  onTap: () => play(i),
+                  onMenu: (at) => menu(list[i], at),
                 ),
-              );
+              ));
             },
           );
         },
@@ -242,6 +256,17 @@ class PhoneLibrary extends StatefulWidget {
 
 class _PhoneLibraryState extends State<PhoneLibrary> {
   AppState get app => widget.app;
+
+  /// Shared by the albums, artists and genres views: only one is shown at a time.
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Widget _fast(int count, String Function(int i) label, Widget child) => FastScroller(controller: _scroll, itemCount: count, label: label, child: child);
 
   List<Album> _sorted(List<Album> all, String q, String sort) {
     final ql = q.toLowerCase();
@@ -299,7 +324,8 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final list = [for (final g in snap.data!) if (q.isEmpty || g.name.toLowerCase().contains(q.toLowerCase())) g]
               ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-            return GridView.builder(
+            return _fast(list.length, (i) => FastScroller.letter(list[i].name), GridView.builder(
+              controller: _scroll,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisExtent: 56, crossAxisSpacing: 8, mainAxisSpacing: 8),
               itemCount: list.length,
@@ -307,7 +333,7 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
                 name: list[i].name,
                 onTap: () => NavScope.of(context).open(NavEntry('genres', (_) => GenreScreen(app: app, genre: list[i].name))),
               ),
-            );
+            ));
           },
         ),
       );
@@ -330,7 +356,8 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final ql = q.toLowerCase();
             final list = [for (final a in snap.data!) if (q.isEmpty || a.name.toLowerCase().contains(ql)) a];
-            switch (app.get<String>('phoneArtistSort')) {
+            final sort = app.get<String>('phoneArtistSort');
+            switch (sort) {
               case 'albums':
                 list.sort((a, b) => b.albumCount.compareTo(a.albumCount));
               case 'random':
@@ -339,10 +366,12 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
                 list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
             }
             void open(Artist a) => NavScope.of(context).open(artistEntry(app, a.id, a.name));
+            String label(int i) => sort == 'name' ? FastScroller.letter(list[i].name) : '';
             if (app.get<bool>('phoneArtistsGrid')) {
-              return PinchGrid(
+              return _fast(list.length, label, PinchGrid(
                 app: app,
                 id: 'artists',
+                controller: _scroll,
                 count: list.length,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 spacing: 8,
@@ -353,9 +382,10 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
                   subtitle: count(list[i].albumCount, 'album'),
                   onTap: () => open(list[i]),
                 ),
-              );
+              ));
             }
-            return ListView.builder(
+            return _fast(list.length, label, ListView.builder(
+              controller: _scroll,
               itemCount: list.length,
               itemExtent: 60,
               itemBuilder: (context, i) => PhoneRow(
@@ -364,7 +394,7 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
                 subtitle: count(list[i].albumCount, 'album'),
                 onTap: () => open(list[i]),
               ),
-            );
+            ));
           },
         ),
       );
@@ -387,13 +417,22 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
             },
             body: (q) {
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-              final list = _sorted(snap.data!, q, app.get<String>('phoneAlbumSort'));
+              final sort = app.get<String>('phoneAlbumSort');
+              final list = _sorted(snap.data!, q, sort);
               void open(Album a) => NavScope.of(context).open(albumEntry(app, a));
               void menu(Album a, Offset at) => showAlbumMenu(context, app, a, at);
+              String label(int i) => switch (sort) {
+                    'name' => FastScroller.letter(list[i].name),
+                    'artist' => FastScroller.letter(list[i].artist),
+                    'year' => list[i].year == null ? '' : '${list[i].year}',
+                    'rating' => list[i].rating == 0 ? '' : '${list[i].rating}★',
+                    _ => '',
+                  };
               if (app.get<bool>('phoneAlbumsGrid')) {
-                return PinchGrid(
+                return _fast(list.length, label, PinchGrid(
                   app: app,
                   id: 'albums',
+                  controller: _scroll,
                   count: list.length,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   spacing: 8,
@@ -405,9 +444,10 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
                     onTap: () => open(list[i]),
                     onMenu: (at) => menu(list[i], at),
                   ),
-                );
+                ));
               }
-              return ListView.builder(
+              return _fast(list.length, label, ListView.builder(
+                controller: _scroll,
                 itemCount: list.length,
                 itemExtent: 60,
                 itemBuilder: (context, i) => PhoneRow(
@@ -417,7 +457,7 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
                   onTap: () => open(list[i]),
                   onMenu: (at) => menu(list[i], at),
                 ),
-              );
+              ));
             },
           ),
         ),
