@@ -70,12 +70,27 @@ class _PhonePlayerState extends State<PhonePlayer> {
             Center(child: Container(width: 32, height: 4, margin: const EdgeInsets.only(top: 8), decoration: BoxDecoration(color: Colors.white38, borderRadius: BorderRadius.circular(2)))),
             _qualityRow(context, s),
             Expanded(
-              child: PageView(controller: _pages, children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                  child: Center(child: LayoutBuilder(builder: (context, box) => Cover(app, s.coverArt, size: box.biggest.shortestSide, radius: 8))),
+              // Swiping the cover changes songs (left: next, right: previous), so the pages don't
+              // scroll by hand: the lyrics button opens lyrics, and swiping right on them goes back.
+              child: PageView(controller: _pages, physics: const NeverScrollableScrollPhysics(), children: [
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragEnd: (d) {
+                    final v = d.primaryVelocity ?? 0;
+                    if (v < -300) engine.next();
+                    if (v > 300) engine.previous();
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                    child: Center(child: LayoutBuilder(builder: (context, box) => Cover(app, s.coverArt, size: box.biggest.shortestSide, radius: 8))),
+                  ),
                 ),
-                LyricsView(app: app),
+                GestureDetector(
+                  onHorizontalDragEnd: (d) {
+                    if ((d.primaryVelocity ?? 0) > 300) _pages.animateToPage(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+                  },
+                  child: LyricsView(app: app),
+                ),
               ]),
             ),
             Padding(
