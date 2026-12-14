@@ -7,6 +7,7 @@ import '../devices.dart';
 import '../../core/app_state.dart';
 import '../../core/models.dart';
 import '../nav.dart';
+import '../player_bar.dart' show showPlayRandom;
 import '../player_ui.dart' show LyricsView;
 import '../screens.dart' show artistEntry;
 import '../widgets.dart';
@@ -288,46 +289,99 @@ class _PhonePlayerState extends State<PhonePlayer> {
   }
 }
 
-/// The 1.2 Android queue: the songs in play order, the current one lit up; drag the handle to
-/// reorder, swipe to remove; shuffle and clear at the top.
+/// The 1.2 Android queue: the songs in play order, the current one lit up and scrolled to the
+/// top; drag the handle to reorder, swipe to remove. Play random, Auto DJ, shuffle and clear
+/// at the top. Settings > Queue history shows the songs already played above the current one.
 Future<void> showPhoneQueue(BuildContext context, AppState app) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      builder: (c) => SizedBox(
-        height: MediaQuery.sizeOf(c).height * 0.85,
-        child: ListenableBuilder(
-          listenable: app.engine!,
-          builder: (context, _) {
-            final engine = app.engine!;
-            final scheme = Theme.of(context).colorScheme;
-            return Column(children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-                child: Row(children: [
-                  Expanded(child: Text('Queue', style: PhoneText.titleLarge)),
-                  IconButton(icon: const Icon(Icons.shuffle), tooltip: 'Shuffle upcoming', onPressed: engine.shuffleUpcoming),
-                  IconButton(icon: const Icon(Icons.clear_all), tooltip: 'Clear upcoming', onPressed: engine.clearUpcoming),
-                ]),
-              ),
-              Expanded(
-                child: ReorderableListView.builder(
-                  buildDefaultDragHandles: false,
-                  itemCount: engine.queue.length,
-                  onReorderItem: engine.move,
-                  itemBuilder: (context, i) {
-                    final q = engine.queue[i];
-                    final current = i == engine.index;
-                    return Dismissible(
-                      key: ValueKey('$i-${q.id}'),
-                      direction: current ? DismissDirection.none : DismissDirection.horizontal,
-                      onDismissed: (_) => engine.removeAt(i),
+      builder: (c) => SizedBox(height: MediaQuery.sizeOf(c).height * 0.85, child: _PhoneQueue(app: app)),
+    );
+
+class _PhoneQueue extends StatefulWidget {
+  const _PhoneQueue({required this.app});
+  final AppState app;
+
+  @override
+  State<_PhoneQueue> createState() => _PhoneQueueState();
+}
+
+class _PhoneQueueState extends State<_PhoneQueue> {
+  static const _rowHeight = 60.0;
+  late final bool _history = widget.app.get('queueHistory');
+  // Opens with the current song at the top: played songs (if shown) are above it.
+  late final _scroll = ScrollController(initialScrollOffset: _history ? widget.app.engine!.index * _rowHeight : 0);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _note(String text) => ScaffoldMessenger.maybeOf(context)
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final scheme = Theme.of(context).colorScheme;
+    // A Scaffold of its own, so toasts show over the sheet instead of under it.
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: ListenableBuilder(
+        listenable: app.engine!,
+        builder: (context, _) {
+          final engine = app.engine!;
+          // Without history the list starts at the current song.
+          final first = _history ? 0 : engine.index.clamp(0, engine.queue.length);
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+              child: Row(children: [
+                Expanded(child: Text('Queue', style: PhoneText.titleLarge)),
+                IconButton(icon: const Icon(Icons.casino_outlined), tooltip: 'Play random', onPressed: () => showPlayRandom(context, app)),
+                AutoDjButton(app: app),
+                IconButton(
+                  isSelected: engine.shuffle,
+                  color: engine.shuffle ? null : PhoneText.title,
+                  tooltip: engine.shuffle ? 'Shuffle is on' : 'Shuffle is off',
+                  style: engine.shuffle ? IconButton.styleFrom(backgroundColor: scheme.primaryContainer, foregroundColor: scheme.onPrimaryContainer) : null,
+                  icon: const Icon(Icons.shuffle),
+                  onPressed: () {
+                    final on = !engine.shuffle;
+                    engine.setShuffle(on);
+                    _note(on ? 'Shuffle on: upcoming songs play in random order' : 'Shuffle off: upcoming songs back in order');
+                  },
+                ),
+                IconButton(icon: const Icon(Icons.clear_all), tooltip: 'Clear upcoming', onPressed: engine.clearUpcoming),
+              ]),
+            ),
+            Expanded(
+              child: ReorderableListView.builder(
+                scrollController: _scroll,
+                buildDefaultDragHandles: false,
+                itemExtent: _rowHeight,
+                itemCount: engine.queue.length - first,
+                onReorderItem: (from, to) => engine.move(from + first, to + first),
+                itemBuilder: (context, row) {
+                  final i = row + first;
+                  final q = engine.queue[i];
+                  final current = i == engine.index;
+                  return Dismissible(
+                    key: ValueKey('$i-${q.id}'),
+                    direction: current ? DismissDirection.none : DismissDirection.horizontal,
+                    onDismissed: (_) => engine.removeAt(i),
+                    child: Opacity(
+                      // Played songs, dimmed.
+                      opacity: i < engine.index ? 0.55 : 1,
                       child: InkWell(
                         onTap: () => engine.jump(i),
                         child: SizedBox(
-                          height: 60,
+                          height: _rowHeight,
                           child: Row(children: [
                             const SizedBox(width: 16),
                             Cover(app, q.coverArt, size: 52),
@@ -338,20 +392,22 @@ Future<void> showPhoneQueue(BuildContext context, AppState app) => showModalBott
                                 Text('${q.artist} • ${fmtLength(q.duration)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: PhoneText.labelSmall),
                               ]),
                             ),
-                            ReorderableDragStartListener(index: i, child: Padding(padding: EdgeInsets.all(12), child: Icon(Icons.drag_handle, color: PhoneText.subtitle))),
+                            ReorderableDragStartListener(index: row, child: Padding(padding: const EdgeInsets.all(12), child: Icon(Icons.drag_handle, color: PhoneText.subtitle))),
                             const SizedBox(width: 4),
                           ]),
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
               ),
-            ]);
-          },
-        ),
+            ),
+          ]);
+        },
       ),
     );
+  }
+}
 
 /// Your devices and cast targets, as a bottom sheet (player and Home's cast button).
 Future<void> showPhoneDevices(BuildContext context, AppState app) => showModalBottomSheet<void>(
@@ -382,10 +438,11 @@ class AutoDjButton extends StatelessWidget {
       selectedIcon: const Icon(Icons.headphones),
       onPressed: () {
         app.set('autoDj', !on);
+        if (!on) app.engine?.startAutoDj();
         ScaffoldMessenger.maybeOf(context)
           ?..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(
-            content: Text(on ? 'Auto DJ off' : 'Auto DJ on: similar songs keep playing after the queue'),
+            content: Text(on ? 'Auto DJ off' : 'Auto DJ on: it adds ${app.get<int>('autoDjCount')} similar songs as the queue runs out'),
             duration: const Duration(seconds: 2),
           ));
       },

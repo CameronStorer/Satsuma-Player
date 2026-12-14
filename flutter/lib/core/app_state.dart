@@ -202,6 +202,7 @@ class AppState extends ChangeNotifier {
     'playerFilters': '[]', // 1.2 Player Filters (core/player_filters.dart)
     'confirmQueue': true, // 1.2 Confirm queue changes
     'upNextQueue': true,
+    'queueHistory': true, // phone queue: played songs above the current one
     'playButtonBehavior': 'now', // now, next, last or shuffle
     'fadeOnStatus': true, // 1.2 Audio fade on status change
     'sampleRate': 0, // Hz; under 8000: the song's own
@@ -666,6 +667,7 @@ class AppState extends ChangeNotifier {
     engine = PlayerEngine(subsonic: client, hub: hub!, deviceId: deviceId, offline: offline)..maxBitRate = _bitRate;
     engine!.setVolume(_prefs.getDouble('volume') ?? 100);
     engine!.shuffle = _prefs.getBool('shuffle') ?? false;
+    engine!.onAutoDjAdded = (n) => onMessage?.call('Auto DJ added $n ${n == 1 ? 'song' : 'songs'}');
     _restoreSession();
     engine!.addListener(_sessionChanged);
     _sessionTick ??= Timer.periodic(const Duration(seconds: 15), (_) {
