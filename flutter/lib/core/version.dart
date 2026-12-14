@@ -1,5 +1,5 @@
 /// The app version shown in Settings and the app menu (keep in step with pubspec.yaml).
-const appVersion = '2.1.0';
+const appVersion = '2.2.0';
 
 /// True when [a] (like 2.1.0) is a later version than [b].
 bool isNewerVersion(String a, String b) {
