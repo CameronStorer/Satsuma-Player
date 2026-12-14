@@ -8,7 +8,8 @@ Endpoints (all JSON, CORS open; the token is the guard):
   PUT  /prefs/playlists/<id> (X-Token)  {"rating"?: 0-5, "pinned"?: bool, "favorite"?: bool,
                                          "cover"?: {"angle", "colors": [3 hex], "letters"} | null}
   POST /download         (X-Token)      {"url", "mode": "single"|"playlist", "artist"?, "title"?, "album"?}
-  POST /metadata/fill    (X-Token)      merge albums split by featured artists, then fill
+  POST /metadata/fill    (X-Token)      merge albums split by featured artists, credit
+                                        "A & B" songs to both artists, then fill
                                         missing artists / cover art (iTunes search)
   GET  /metadata/status  (X-Token)      -> {"running", "total", "scanned", "fixed", "finished"?}
   Hub (devices, shared settings, play history, home rows, monthly recap): see hub.py.
@@ -153,7 +154,7 @@ ALLOWED_HOSTS = {
     "soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com",
 }
 
-META_FIELDS = "filepath,id,title,track,artist,artists,album_artist,creator,uploader,channel,album,release_year,upload_date,playlist_title,playlist_index"
+META_FIELDS = "filepath,id,title,track,artist,artists,album_artist,album_artists,creator,uploader,channel,album,release_year,upload_date,playlist_title,playlist_index"
 
 COMMON = [
     "--extract-audio",
@@ -294,6 +295,13 @@ def tag_and_place(info, job):
         if os.path.exists(tmp):
             os.remove(tmp)
     shutil.move(src, dest)
+    if job["mode"] != "playlist" and not job.get("set_artist"):
+        # YouTube Music lists each credited artist on its own, so "A & B" stays one band
+        # when it is one. Navidrome then files the song under each of them.
+        try:
+            write_artist_lists(dest, info.get("artists") or [], info.get("album_artists") or [])
+        except Exception as exc:
+            print(f"[tagging] artist lists for {dest}: {exc}", flush=True)
     return os.path.relpath(dest, MUSIC_ROOT)
 
 
@@ -459,6 +467,60 @@ def shared_artist(names):
     return None
 
 
+JOINERS = re.compile(r"\s*(?:&|,|;|\s/\s|\band\b)\s*", re.I)
+GUESTS = re.compile(r"\s*\(?\b(?:feat|ft|featuring|with)\b\.?\s*", re.I)
+
+
+def write_artist_lists(path, artists, album_artists):
+    """Write the ARTISTS / ALBUM ARTISTS tags Navidrome reads as one entry per artist.
+    Lists of one are skipped: the plain artist tag already says the same."""
+    from mutagen.id3 import ID3, TXXX
+    lists = {"ARTISTS": artists, "ALBUM ARTISTS": album_artists}
+    lists = {k: v for k, v in lists.items() if len(v) > 1}
+    if not lists:
+        return False
+    tags = ID3(path)
+    for desc, values in lists.items():
+        tags.setall(f"TXXX:{desc}", [TXXX(encoding=3, desc=desc, text=list(values))])
+    tags.save(path, v2_version=4)  # v2.4 keeps multiple values apart
+    return True
+
+
+def split_credit(name, known):
+    """'Drake & Future feat. Young Thug' -> ['Drake', 'Future', 'Young Thug'], but only splits
+    an 'A & B' or 'A, B' part when every piece is an artist the library already has on its
+    own, so a band like 'Simon & Garfunkel' or 'Earth, Wind & Fire' stays whole."""
+    out = []
+    for part in [p for p in GUESTS.split(name) if p.strip()]:
+        part = part.strip(" ()")
+        pieces = [p for p in JOINERS.split(part) if p]
+        out += pieces if len(pieces) > 1 and all(p.lower() in known for p in pieces) else [part]
+    return list(dict.fromkeys(out))
+
+
+def credit_joint_artists(files):
+    """Credit a song by 'A & B' to both A and B instead of a combined artist 'A & B'.
+    Returns the number of files changed."""
+    from mutagen.id3 import ID3
+    found = []
+    for path in files:
+        try:
+            tags = ID3(path)
+        except Exception:
+            continue
+        found.append((path, tags))
+    known = {str(t[f]).strip().lower() for _, t in found for f in ("TPE1", "TPE2") if f in t}
+    changed = 0
+    for path, tags in found:
+        if tags.getall("TXXX:ARTISTS") or tags.getall("TXXX:ALBUM ARTISTS"):
+            continue  # already credited one by one
+        artists = split_credit(str(tags["TPE1"]), known) if "TPE1" in tags else []
+        album_artists = split_credit(str(tags["TPE2"]), known) if "TPE2" in tags else []
+        if write_artist_lists(path, artists, album_artists):
+            changed += 1
+    return changed
+
+
 def merge_split_albums(files):
     """Give every track of an album one album artist, so Navidrome stops showing it as one
     album per track. Only touches an album whose tracks disagree on the album artist (or the
@@ -498,6 +560,12 @@ def run_metadata_fill():
             meta_state["fixed"] += merged
     except Exception as exc:
         print(f"[metadata] merging split albums failed: {exc}", flush=True)
+    try:
+        credited = credit_joint_artists(files)
+        with meta_lock:
+            meta_state["fixed"] += credited
+    except Exception as exc:
+        print(f"[metadata] crediting joint artists failed: {exc}", flush=True)
     for path in files:
         try:
             if fill_file(path):
