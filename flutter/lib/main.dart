@@ -58,6 +58,11 @@ Future<void> main() async {
         androidBrowsableRootExtras: {'android.media.browse.SEARCH_SUPPORTED': true}, // Android Auto voice search
       ),
     );
+    final asked = app.prefs.getInt('bluetoothPlayAt');
+    if (asked != null) {
+      app.prefs.remove('bluetoothPlayAt');
+      controls.playWhenReady(DateTime.fromMillisecondsSinceEpoch(asked));
+    }
     controls.bind(app.engine);
     app.addListener(() => controls.bind(app.engine));
   } catch (e) {

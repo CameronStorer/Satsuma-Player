@@ -559,7 +559,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             (
               title: 'Fill missing artists and covers now',
-              description: 'Ask the Satsuma server to scan its downloaded songs',
+              description: 'Ask the Satsuma server to scan its downloaded songs. It also joins albums that show up as one single per song.',
               control: ToolTextButton(label: 'Start', onTap: () => app.fillMetadata(manual: true)),
             ),
           ],
