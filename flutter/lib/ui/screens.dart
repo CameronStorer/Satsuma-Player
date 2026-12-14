@@ -551,6 +551,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
             songs: songs,
             toolbar: true,
             kind: 'playlist',
+            sort: playlist.sort,
+            onSort: (by, asc) => savePlaylistSort(app, playlist, by, asc),
             onRefresh: () => setState(() => _songs = _load()),
             onMore: (context, at) => showPlaylistMenu(context, app, playlist, at, songs: songs, onDeleted: () => NavScope.of(context).back()),
             onSave: (list) async {
@@ -588,6 +590,8 @@ Future<List<Playlist>> _fetchPlaylists(AppState app) async {
       p.rating = (pref['rating'] as num?)?.toInt() ?? 0;
       p.pinned = pref['pinned'] == true;
       p.cover = pref['cover'] is Map ? Map<String, dynamic>.from(pref['cover'] as Map) : null;
+      final sort = pref['sort'];
+      p.sort = sort is Map && sort['by'] is String ? (sort['by'] as String, sort['asc'] != false) : null;
     }
   }
   return list..sort((a, b) {
@@ -595,6 +599,12 @@ Future<List<Playlist>> _fetchPlaylists(AppState app) async {
     if (a.rating != b.rating) return b.rating - a.rating;
     return a.name.toLowerCase().compareTo(b.name.toLowerCase());
   });
+}
+
+/// Keeps [p]'s song order on the Satsuma server, so every device opens it sorted the same way.
+void savePlaylistSort(AppState app, Playlist p, String by, bool asc) {
+  p.sort = by == 'id' && asc ? null : (by, asc);
+  app.hub!.setPlaylistPref(p).catchError((_) {});
 }
 
 /// 1.2's Create playlist: a name, and a switch that goes on to the smart playlist rules.
