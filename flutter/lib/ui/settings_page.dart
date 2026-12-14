@@ -445,6 +445,12 @@ class _SettingsPageState extends State<SettingsPage> {
           'Controls',
           'all',
           [
+            if (!_desktop)
+              (
+                title: 'Queue history',
+                description: 'The queue opens on the current song. Scroll up to see the songs already played; turn off to show only what plays next',
+                control: _switch('queueHistory'),
+              ),
             if (_desktop) ...[
               (
                 title: 'Play button behavior',
