@@ -8,7 +8,8 @@ Endpoints (all JSON, CORS open; the token is the guard):
   PUT  /prefs/playlists/<id> (X-Token)  {"rating"?: 0-5, "pinned"?: bool, "favorite"?: bool,
                                          "cover"?: {"angle", "colors": [3 hex], "letters"} | null}
   POST /download         (X-Token)      {"url", "mode": "single"|"playlist", "artist"?, "title"?, "album"?}
-  POST /metadata/fill    (X-Token)      start filling missing artists / cover art (iTunes search)
+  POST /metadata/fill    (X-Token)      merge albums split by featured artists, then fill
+                                        missing artists / cover art (iTunes search)
   GET  /metadata/status  (X-Token)      -> {"running", "total", "scanned", "fixed", "finished"?}
   Hub (devices, shared settings, play history, home rows, monthly recap): see hub.py.
 
@@ -152,7 +153,7 @@ ALLOWED_HOSTS = {
     "soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com",
 }
 
-META_FIELDS = "filepath,id,title,track,artist,creator,uploader,channel,album,release_year,upload_date,playlist_title,playlist_index"
+META_FIELDS = "filepath,id,title,track,artist,artists,album_artist,creator,uploader,channel,album,release_year,upload_date,playlist_title,playlist_index"
 
 COMMON = [
     "--extract-audio",
@@ -228,7 +229,18 @@ def clean_meta(info):
     title = _strip_junk(title) or raw_title
     artist = _strip_junk(artist) or "Unknown Artist"
     year = str(info.get("release_year") or (info.get("upload_date") or "")[:4] or "")
-    return {"artist": artist, "title": title, "album": info.get("album") or title, "year": year}
+    album_artist = info.get("album_artist") or (info.get("artists") or [None])[0] or primary_artist(artist)
+    return {"artist": artist, "title": title, "album": info.get("album") or title, "year": year,
+            "album_artist": album_artist}
+
+
+FEATURING = re.compile(r"\s*(?:,|;|\s/\s|\(?\b(?:feat|ft|featuring|with)\b\.?)\s*.*$", re.I)
+
+
+def primary_artist(artist):
+    """'Drake, Future' or 'Drake feat. Future' -> 'Drake'. Navidrome keys albums on the album
+    artist, so tagging each track with its featured guests splits one album into many."""
+    return FEATURING.sub("", artist or "").strip() or artist
 
 
 def _safe(name):
@@ -260,7 +272,8 @@ def tag_and_place(info, job):
         for key in ("artist", "title", "album"):
             if job.get(f"set_{key}"):
                 meta[key] = job[f"set_{key}"]
-        tags.update(artist=meta["artist"], title=meta["title"], album=meta["album"], album_artist=meta["artist"])
+        album_artist = meta["artist"] if job.get("set_artist") else meta["album_artist"]
+        tags.update(artist=meta["artist"], title=meta["title"], album=meta["album"], album_artist=album_artist)
         dest = os.path.join(MUSIC_ROOT, _safe(meta["artist"]), f"{_safe(meta['title'])}.mp3")
 
     os.makedirs(os.path.dirname(dest), exist_ok=True)
@@ -435,10 +448,56 @@ def fill_file(path):
     return changed
 
 
+def shared_artist(names):
+    """The artist that differing names have in common before their guests, or None."""
+    if len(names) < 2:
+        return None
+    lowered = [n.lower() for n in names]
+    for end in range(len(os.path.commonprefix(lowered)), 0, -1):
+        if all(len(n) == end or FEATURING.match(n[end:]) for n in lowered):
+            return next(iter(names))[:end].strip() or None
+    return None
+
+
+def merge_split_albums(files):
+    """Give every track of an album one album artist, so Navidrome stops showing it as one
+    album per track. Only touches an album whose tracks disagree on the album artist (or the
+    artist, when there is none) only by featured guests: 'Drake' and 'Drake, Future' become
+    'Drake'. Returns the number of files changed."""
+    from mutagen.id3 import ID3, TPE2
+    albums = {}
+    for path in files:
+        try:
+            tags = ID3(path)
+        except Exception:
+            continue
+        album = str(tags["TALB"]).strip().lower() if "TALB" in tags else ""
+        artist = str(tags["TPE2"] if "TPE2" in tags else tags["TPE1"] if "TPE1" in tags else "").strip()
+        if album and artist:
+            albums.setdefault(album, []).append((path, tags, artist))
+    changed = 0
+    for tracks in albums.values():
+        target = shared_artist({artist for _, _, artist in tracks})
+        if not target:
+            continue
+        for path, tags, artist in tracks:
+            if artist != target or "TPE2" not in tags:
+                tags.setall("TPE2", [TPE2(encoding=3, text=target)])
+                tags.save(path, v2_version=3)
+                changed += 1
+    return changed
+
+
 def run_metadata_fill():
     files = [os.path.join(d, f) for d, _, names in os.walk(MUSIC_ROOT) for f in names if f.lower().endswith(".mp3")]
     with meta_lock:
         meta_state.update(running=True, total=len(files), scanned=0, fixed=0, finished=None)
+    try:
+        merged = merge_split_albums(files)
+        with meta_lock:
+            meta_state["fixed"] += merged
+    except Exception as exc:
+        print(f"[metadata] merging split albums failed: {exc}", flush=True)
     for path in files:
         try:
             if fill_file(path):
