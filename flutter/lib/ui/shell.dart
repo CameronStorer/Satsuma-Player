@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_state.dart';
+import '../core/search.dart';
 import 'collections.dart';
 import 'downloads.dart';
 import 'browse_pages.dart';
@@ -441,7 +442,7 @@ class _QueuePanelState extends State<QueuePanel> {
       builder: (context, _) {
         final q = _query.toLowerCase();
         final songs = engine.queue;
-        final shown = [for (var i = 0; i < songs.length; i++) if (q.isEmpty || '${songs[i].title} ${songs[i].artist} ${songs[i].album}'.toLowerCase().contains(q)) i];
+        final shown = [for (var i = 0; i < songs.length; i++) if (q.isEmpty || matchesQuery(songSearchText(songs[i]), q)) i];
         // Songs dragged from a table go to the end of the queue.
         return SongDropTarget(
           onDrop: engine.append,

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/library_cache.dart';
 import '../core/models.dart';
+import '../core/search.dart';
 import 'nav.dart';
 import 'screens.dart';
 import 'shell.dart' show section;
@@ -532,7 +533,7 @@ const _onDisk = {'tracks', 'albums'};
 /// coming back is instant; the page's refresh button loads them again. Tracks and albums are
 /// also saved on disk: after a restart the saved copy shows at once while the server's loads.
 Future<T> cachedLoad<T>(AppState app, String key, Future<T> Function() load, {bool refresh = false}) {
-  final k = '${app.subsonic?.server}|${app.subsonic?.user}|${app.library.value}|$key';
+  final k = _cacheKey(app, key);
   app.onItemSaved ??= _patchCached;
   final disk = _onDisk.contains(key) ? LibraryCache(app.supportDir) : null;
   Future<Object?> fetch() => load().then((v) {
@@ -558,6 +559,18 @@ Future<T> cachedLoad<T>(AppState app, String key, Future<T> Function() load, {bo
     }
   });
   return f.then((v) => v as T);
+}
+
+String _cacheKey(AppState app, String key) => '${app.subsonic?.server}|${app.subsonic?.user}|${app.library.value}|$key';
+
+/// The search index over every track, so the Albums, Artists and Genres search boxes also match
+/// song titles. Null while the tracks load; [onLoaded] runs once they have.
+LibrarySearchIndex? librarySearchIndex(AppState app, void Function() onLoaded) {
+  final f = cachedLoad(app, 'tracks', () => loadAllSongs(app));
+  final songs = _loaded[_cacheKey(app, 'tracks')];
+  if (songs is List<Song>) return LibrarySearchIndex.of(songs);
+  f.then((_) => onLoaded(), onError: (_) {});
+  return null;
 }
 
 /// Every song in the library, a page at a time.
@@ -598,7 +611,7 @@ List<Song> filterSongs(List<Song> songs, ListFilters f, String query) {
   final q = query.toLowerCase();
   return [
     for (final s in songs)
-      if ((q.isEmpty || '${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(q)) &&
+      if ((q.isEmpty || matchesQuery(songSearchText(s), q)) &&
           (f.favorited == null || s.starred == f.favorited) &&
           (f.rated == null || (s.rating > 0) == f.rated) &&
           (f.artists.isEmpty || f.artists.contains(s.artistId)) &&
@@ -857,6 +870,7 @@ class _AlbumListPageState extends State<AlbumListPage> {
 
   Object? _shownKey, _facetsKey;
   List<Album> _shown = const [];
+  LibrarySearchIndex? _index;
   List<Facet> _artists = const [], _genres = const [];
   late final _filters = ListFilters()..load(widget.collection?.filters ?? const {});
   Set<String>? _recent;
@@ -895,10 +909,11 @@ class _AlbumListPageState extends State<AlbumListPage> {
 
   List<Album> _filter(List<Album> all) {
     final f = _filters;
-    final q = _query.toLowerCase();
+    final q = _query;
+    final index = _index;
     var list = [
       for (final a in all)
-        if ((q.isEmpty || '${a.name} ${a.artist}'.toLowerCase().contains(q)) &&
+        if ((q.isEmpty || matchesQuery(albumSearchText(a), q) || (index?.album(a.id, q) ?? false)) &&
             (f.favorited == null || a.starred == f.favorited) &&
             (f.rated == null || (a.rating > 0) == f.rated) &&
             (f.compilation == null || a.compilation == f.compilation) &&
@@ -924,7 +939,10 @@ class _AlbumListPageState extends State<AlbumListPage> {
     future: _albums,
     builder: (context, snap) {
       final all = snap.data ?? const <Album>[];
-      final key = (identityHashCode(all), _filters.signature, _recent?.length, _query, _sort, _asc, _seed);
+      _index = _query.isEmpty ? null : librarySearchIndex(widget.app, () {
+        if (mounted) setState(() {});
+      });
+      final key = (identityHashCode(all), _filters.signature, _recent?.length, _query, identityHashCode(_index), _sort, _asc, _seed);
       if (key != _shownKey) {
         _shownKey = key;
         _shown = _filter(all);
