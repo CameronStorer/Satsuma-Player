@@ -21,6 +21,7 @@ Jobs run one at a time so the server isn't hammered.
 
 import array
 import difflib
+import hashlib
 import json
 import os
 import queue
@@ -525,7 +526,7 @@ def merge_split_albums(files):
     """Give every track of an album one album artist, so Navidrome stops showing it as one
     album per track. Only touches an album whose tracks disagree on the album artist (or the
     artist, when there is none) only by featured guests: 'Drake' and 'Drake, Future' become
-    'Drake'. Returns the number of files changed."""
+    'Drake'; or whose tracks all carry the same cover picture. Returns files changed."""
     from mutagen.id3 import ID3, TPE2
     albums = {}
     for path in files:
@@ -540,6 +541,14 @@ def merge_split_albums(files):
     changed = 0
     for tracks in albums.values():
         target = shared_artist({artist for _, _, artist in tracks})
+        if not target and len(tracks) > 1:
+            # Same title and the very same cover picture: one album, even when the artists
+            # differ completely. Credit it to the artist most of its tracks name.
+            covers = {hashlib.sha1(t.getall("APIC")[0].data).digest() if t.getall("APIC") else None
+                      for _, t, _ in tracks}
+            names = [artist for _, _, artist in tracks]
+            if len(covers) == 1 and None not in covers and len(set(names)) > 1:
+                target = max(set(names), key=lambda n: (names.count(n), -len(n)))
         if not target:
             continue
         for path, tags, artist in tracks:
