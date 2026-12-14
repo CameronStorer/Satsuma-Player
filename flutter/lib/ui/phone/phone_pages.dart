@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/app_state.dart';
 import '../../core/models.dart';
+import '../../core/search.dart';
 import '../browse_pages.dart' show GenreScreen;
-import '../library_pages.dart' show cachedLoad, libraryRefreshed, loadAllAlbums, loadAllSongs;
+import '../library_pages.dart' show cachedLoad, libraryRefreshed, librarySearchIndex, loadAllAlbums, loadAllSongs;
 import '../nav.dart';
 import '../screens.dart' show albumEntry, artistEntry, createPlaylistDialog, loadPlaylists, playlistEntry;
 import '../track_table.dart' show sortSongs;
@@ -188,8 +189,7 @@ class _PhoneTracksState extends State<PhoneTracks> {
             ],
             body: (q) {
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-              final ql = q.toLowerCase();
-              final list = q.isEmpty ? all : [for (final s in all) if ('${s.title} ${s.artist} ${s.album}'.toLowerCase().contains(ql)) s];
+              final list = q.isEmpty ? all : [for (final s in all) if (matchesQuery(songSearchText(s), q)) s];
               void play(int i) => app.engine!.setQueue(list, i);
               void menu(Song s, Offset at) => showSongMenu(context, app, s, at, onChanged: () => setState(() {}));
               if (grid) {
@@ -243,9 +243,13 @@ class PhoneLibrary extends StatefulWidget {
 class _PhoneLibraryState extends State<PhoneLibrary> {
   AppState get app => widget.app;
 
+  void _rebuild() {
+    if (mounted) setState(() {});
+  }
+
   List<Album> _sorted(List<Album> all, String q, String sort) {
-    final ql = q.toLowerCase();
-    final list = [for (final a in all) if (q.isEmpty || '${a.name} ${a.artist}'.toLowerCase().contains(ql)) a];
+    final index = q.isEmpty ? null : librarySearchIndex(app, _rebuild);
+    final list = [for (final a in all) if (q.isEmpty || matchesQuery(albumSearchText(a), q) || (index?.album(a.id, q) ?? false)) a];
     switch (sort) {
       case 'artist':
         list.sort((a, b) => a.artist.toLowerCase().compareTo(b.artist.toLowerCase()));
@@ -297,7 +301,8 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
           actions: [_viewMenu('genres')],
           body: (q) {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final list = [for (final g in snap.data!) if (q.isEmpty || g.name.toLowerCase().contains(q.toLowerCase())) g]
+            final index = q.isEmpty ? null : librarySearchIndex(app, _rebuild);
+            final list = [for (final g in snap.data!) if (q.isEmpty || matchesQuery(g.name, q) || (index?.genre(g.name, q) ?? false)) g]
               ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
             return GridView.builder(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -328,8 +333,8 @@ class _PhoneLibraryState extends State<PhoneLibrary> {
           },
           body: (q) {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final ql = q.toLowerCase();
-            final list = [for (final a in snap.data!) if (q.isEmpty || a.name.toLowerCase().contains(ql)) a];
+            final index = q.isEmpty ? null : librarySearchIndex(app, _rebuild);
+            final list = [for (final a in snap.data!) if (q.isEmpty || matchesQuery(a.name, q) || (index?.artist(a.id, q) ?? false)) a];
             switch (app.get<String>('phoneArtistSort')) {
               case 'albums':
                 list.sort((a, b) => b.albumCount.compareTo(a.albumCount));
